@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\StudentMobileService;
 use App\Services\StudentUpdateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -67,9 +66,9 @@ class StudentProfileUpdateTest extends TestCase
         $this->assertSame('9811000099', $updated->alternate_mobile);
     }
 
-    public function test_duplicate_primary_mobile_is_rejected(): void
+    public function test_same_primary_mobile_is_allowed_for_siblings(): void
     {
-        Student::query()->create([
+        $other = Student::query()->create([
             'name' => 'Other Student',
             'mobile' => '9811000008',
             'status' => StudentStatus::Enrolled,
@@ -81,12 +80,13 @@ class StudentProfileUpdateTest extends TestCase
             'status' => StudentStatus::Enrolled,
         ]);
 
-        $this->expectException(ValidationException::class);
+        $phones = app(StudentMobileService::class)->validateForUpdate($student, '9811000008', null);
 
-        app(StudentMobileService::class)->validateForUpdate($student, '9811000008', null);
+        $this->assertSame('9811000008', $phones['mobile']);
+        $this->assertSame('9811000008', $other->fresh()->mobile);
     }
 
-    public function test_alternate_mobile_cannot_match_another_students_number(): void
+    public function test_alternate_mobile_may_match_another_students_number(): void
     {
         Student::query()->create([
             'name' => 'Other Student',
@@ -100,9 +100,9 @@ class StudentProfileUpdateTest extends TestCase
             'status' => StudentStatus::Enrolled,
         ]);
 
-        $this->expectException(ValidationException::class);
+        $phones = app(StudentMobileService::class)->validateForUpdate($student, '9811000001', '9811000011');
 
-        app(StudentMobileService::class)->validateForUpdate($student, '9811000001', '9811000011');
+        $this->assertSame('9811000011', $phones['alternate_mobile']);
     }
 
     public function test_super_admin_can_reuse_another_students_mobile_as_alternate(): void
@@ -154,8 +154,9 @@ class StudentProfileUpdateTest extends TestCase
         ], $admin);
 
         $this->assertSame('9811000022', $updated->mobile);
-        $this->assertNull($other->fresh()->mobile);
-        $this->assertStringContainsString('reassigned', (string) $other->fresh()->mobile_import_note);
+        $this->assertSame('9811000022', $other->fresh()->mobile);
+        $this->assertNull($other->fresh()->mobile_import_note);
+        $this->assertTrue(app(StudentMobileService::class)->siblingsOf($updated)->contains('id', $other->id));
     }
 
     public function test_super_admin_can_reuse_soft_deleted_students_primary_mobile(): void
@@ -182,7 +183,7 @@ class StudentProfileUpdateTest extends TestCase
         ], $admin);
 
         $this->assertSame('9811000033', $updated->mobile);
-        $this->assertNull($other->fresh()->mobile);
+        $this->assertSame('9811000033', $other->fresh()->mobile);
     }
 
     protected function createStaffUser(): User

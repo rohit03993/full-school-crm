@@ -91,6 +91,7 @@ use App\Services\StudentDropService;
 use App\Support\ConductTypeOptions;
 use App\Services\StudentCounterService;
 use App\Services\StudentProfileDeleteService;
+use App\Services\StudentMobileService;
 use App\Services\StudentUpdateService;
 use App\Services\MetaWhatsAppInboxService;
 use App\Services\WhatsAppCampusVisitFlowService;
@@ -4632,6 +4633,7 @@ class StudentProfilePage extends Page
                 ->viewData(fn (): array => [
                     'record' => $this->record,
                     'profile' => $this->profileSummary(),
+                    'siblings' => app(StudentMobileService::class)->siblingsOf($this->record),
                 ]),
             Tabs::make('Student Profile')
                 ->livewireProperty('profileTab')

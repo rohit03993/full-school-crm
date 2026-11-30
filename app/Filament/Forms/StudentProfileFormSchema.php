@@ -5,7 +5,6 @@ namespace App\Filament\Forms;
 use App\Enums\BatchStatus;
 use App\Enums\DocumentType;
 use App\Enums\Gender;
-use App\Enums\RoleName;
 use App\Enums\StudentCategory;
 use App\Models\Admission;
 use App\Models\Course;
@@ -28,7 +27,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
-use Illuminate\Validation\Rule;
 
 class StudentProfileFormSchema
 {
@@ -143,12 +141,7 @@ class StudentProfileFormSchema
                         ->rule('regex:/^[6-9]\d{9}$/')
                         ->visible(fn (): bool => \App\Support\CrmAccess::canViewStudentMobile(Auth::user()))
                         ->dehydrated(fn (): bool => \App\Support\CrmAccess::canViewStudentMobile(Auth::user()))
-                        ->rules(fn (): array => Auth::user()?->hasRole(RoleName::SuperAdmin->value)
-                            ? []
-                            : [Rule::unique('students', 'mobile')->ignore($studentId)])
-                        ->helperText(fn (): string => Auth::user()?->hasRole(RoleName::SuperAdmin->value)
-                            ? 'Super Admin can reuse numbers across students when needed.'
-                            : CrmHint::field('mobile_unique')),
+                        ->helperText('Brothers and sisters can share this number. Each child stays a separate student. Portal login and WhatsApp use it.'),
                     TextInput::make('alternate_mobile')
                         ->label('Alternate mobile')
                         ->tel()

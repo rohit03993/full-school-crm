@@ -56,6 +56,14 @@
                             · {{ ($metaSessionOpen ?? false) ? '24h open' : 'Templates only' }}
                         @endif
                     </p>
+                    @if (count($chatContact->students ?? []) > 1)
+                        <p class="crm-wa-global-inbox__chat-phone">
+                            Siblings:
+                            @foreach ($chatContact->students as $sibling)
+                                <a href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $sibling->id]) }}" class="font-semibold text-primary-600 hover:underline dark:text-primary-400">{{ $sibling->name }}</a>@if (! $loop->last), @endif
+                            @endforeach
+                        </p>
+                    @endif
                     @foreach (array_slice($seenBy ?? [], 0, 3) as $seen)
                         <p class="crm-wa-global-inbox__chat-phone crm-wa-global-inbox__seen">{{ $seen['label'] }}</p>
                     @endforeach

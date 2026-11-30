@@ -103,7 +103,7 @@ class CrmHint
         'course_code' => 'Short unique code for reports and enquiries — e.g. SCH-12-COM, COACH-JEE-1Y.',
         'course_fee' => 'Default fee for this programme. Staff can adjust per student at admission.',
         'batch_shift' => 'Morning / Evening / etc. Helps staff pick the right batch on enquiries.',
-        'mobile_unique' => 'One mobile number per student in the system. Used for portal login and WhatsApp.',
+        'mobile_unique' => 'Brothers and sisters can share this number. Each child stays a separate student. Used for portal login and WhatsApp.',
         'custom_field_key' => 'Optional internal key. Leave blank to auto-generate from the label.',
         'student_photo' => 'JPG or PNG, max 5 MB. Replaces the current photo. Regenerate the ID card after saving if one was already issued.',
         'student_documents' => 'JPG, PNG, or PDF, max 5 MB each. Replaces the existing file for that document type.',

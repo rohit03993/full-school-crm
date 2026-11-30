@@ -61,7 +61,12 @@ class EnquiryService
     protected function resolveStudent(array $data): Student
     {
         $mobile = $this->normalizeMobile($data['mobile']);
-        $student = $this->mobiles->findStudentByNumber($mobile, restoreIfTrashed: true);
+        $student = $this->mobiles->findSamePerson(
+            $mobile,
+            (string) ($data['name'] ?? ''),
+            fatherName: (string) ($data['father_name'] ?? ''),
+            restoreIfTrashed: true,
+        );
 
         $attributes = $this->studentAttributes($data, $student);
         $portalPassword = $student?->portal_password ?? $this->studentAuth->hashForNewStudent();

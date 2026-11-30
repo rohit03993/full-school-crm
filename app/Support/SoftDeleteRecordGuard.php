@@ -14,7 +14,7 @@ class SoftDeleteRecordGuard
     {
         if ($student->enquiries()->exists()) {
             throw ValidationException::withMessages([
-                'mobile' => 'This mobile number already has an enquiry on file. Open the student profile to add a visit or continue admission.',
+                'mobile' => 'This student already has an enquiry on file. Open the student profile to add a visit or continue admission.',
             ]);
         }
 

@@ -10,6 +10,7 @@ use App\Models\Course;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\EnquiryService;
+use App\Services\StudentMobileService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -60,6 +61,28 @@ class StaffEnquiryTest extends TestCase
         $this->assertNull($student->father_name);
         $this->assertNull($student->date_of_birth);
         $this->assertStringStartsWith('CRM-ENQ-', $enquiry->enquiry_number);
+    }
+
+    public function test_same_mobile_and_different_name_creates_a_sibling(): void
+    {
+        $staff = $this->createStaffUser();
+
+        app(EnquiryService::class)->create([
+            'name' => 'Aarav',
+            'mobile' => '9988776655',
+        ], $staff, LeadSource::WalkIn);
+
+        $second = app(EnquiryService::class)->create([
+            'name' => 'Anaya',
+            'mobile' => '9988776655',
+        ], $staff, LeadSource::WalkIn);
+
+        $this->assertSame('Anaya', $second->student->name);
+        $this->assertSame('9988776655', $second->student->mobile);
+        $this->assertSame(2, Student::query()->where('mobile', '9988776655')->count());
+        $this->assertTrue(
+            app(StudentMobileService::class)->siblingsOf($second->student)->contains('name', 'Aarav'),
+        );
     }
 
     public function test_existing_student_cannot_receive_second_enquiry(): void

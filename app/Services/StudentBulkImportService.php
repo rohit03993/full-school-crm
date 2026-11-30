@@ -108,14 +108,7 @@ class StudentBulkImportService
                 ->map(fn (string $roll): string => strtoupper(trim($roll)))
                 ->flip();
 
-        $existingStudentsByMobile = $mobileKeys === []
-            ? collect()
-            : collect($mobileKeys)
-                ->mapWithKeys(function (string $mobileKey): array {
-                    $student = $this->mobiles->findStudentByNumber($mobileKey);
-
-                    return $student ? [$mobileKey => $student] : [];
-                });
+        $existingStudentsByMobile = $this->mobiles->activeStudentsByMobile(array_values(array_unique($mobileKeys)));
 
         $studentsByRoll = (! $updateByRoll || $rollKeys === [])
             ? collect()
@@ -165,19 +158,19 @@ class StudentBulkImportService
                 $errors[] = 'Add at least one detail to update, such as address.';
             }
 
-            $existingStudent = $updateByRoll
-                ? $matchedStudent
-                : ($mobileKey !== '' ? $existingStudentsByMobile->get($mobileKey) : null);
+            $holders = (! $updateByRoll && $mobileKey !== '')
+                ? ($existingStudentsByMobile->get($mobileKey) ?? collect())
+                : collect();
 
-            if (
-                $updateByRoll
-                && $matchedStudent !== null
-                && $mobileKey !== ''
-                && $existingStudentsByMobile->has($mobileKey)
-                && (int) $existingStudentsByMobile->get($mobileKey)->id !== (int) $matchedStudent->id
-            ) {
-                $errors[] = 'This mobile number already belongs to another student.';
-            }
+            $samePerson = $holders->first(
+                fn (Student $student): bool => $this->mobiles->isSamePerson(
+                    $student,
+                    (string) ($data[StudentImportFields::NAME] ?? ''),
+                    (string) ($data[StudentImportFields::FATHER_NAME] ?? ''),
+                ),
+            );
+
+            $existingStudent = $updateByRoll ? $matchedStudent : $samePerson;
 
             $resolvedBatch = null;
             $batchLabel = trim((string) ($data[StudentImportFields::BATCH_SECTION] ?? ''));
@@ -206,6 +199,20 @@ class StudentBulkImportService
                 $status = 'error';
             } elseif (! $updateByRoll && $existingStudent) {
                 $status = 'duplicate';
+            }
+
+            if ($status === 'ready' && $holders->isNotEmpty()) {
+                $siblingNames = $holders
+                    ->pluck('name')
+                    ->map(fn (mixed $name): string => trim((string) $name))
+                    ->filter()
+                    ->unique()
+                    ->take(3)
+                    ->implode(', ');
+
+                if ($siblingNames !== '') {
+                    $warnings[] = 'Sibling of '.$siblingNames.'. Same parent number. This row stays a separate student.';
+                }
             }
 
             $preview[] = [
@@ -241,7 +248,8 @@ class StudentBulkImportService
     }
 
     /**
-     * Duplicate mobiles in the spreadsheet import without a number so staff can fix later.
+     * The same parent number on different children stays on every row.
+     * Those children are imported separately and show as siblings.
      *
      * @param  list<array<string, mixed>>  $preview
      * @return list<array<string, mixed>>
@@ -263,26 +271,35 @@ class StudentBulkImportService
                 continue;
             }
 
-            $rowNumbers = array_map(
-                fn (int $index): int => (int) $preview[$index]['row_number'],
-                $indices,
-            );
-
             foreach ($indices as $index) {
                 if (($preview[$index]['status'] ?? '') === 'error') {
                     continue;
                 }
 
                 $rowNumber = (int) $preview[$index]['row_number'];
-                $otherRows = array_values(array_filter(
-                    $rowNumbers,
-                    fn (int $number): bool => $number !== $rowNumber,
-                ));
+                $otherNames = [];
+                $otherRows = [];
 
-                $preview[$index]['data'][StudentImportFields::MOBILE] = '';
+                foreach ($indices as $otherIndex) {
+                    if ($otherIndex === $index) {
+                        continue;
+                    }
+
+                    $otherRows[] = (int) $preview[$otherIndex]['row_number'];
+                    $name = trim((string) ($preview[$otherIndex]['data'][StudentImportFields::NAME] ?? ''));
+
+                    if ($name !== '') {
+                        $otherNames[] = $name;
+                    }
+                }
+
+                $who = $otherNames !== []
+                    ? implode(', ', array_slice(array_values(array_unique($otherNames)), 0, 3))
+                    : 'another row';
+
                 $preview[$index]['warnings'] = array_values(array_unique(array_merge(
                     $preview[$index]['warnings'] ?? [],
-                    ['Duplicate mobile in file (also on row '.implode(', ', $otherRows).') — importing without mobile; add from profile later.'],
+                    ['Same parent number as '.$who.' (row '.implode(', ', $otherRows).'). Each child is saved separately and tagged as siblings.'],
                 )));
             }
         }
@@ -789,8 +806,22 @@ class StudentBulkImportService
         $data = $this->stripImportMeta($data);
 
         $existingStudent = filled($data[StudentImportFields::MOBILE])
-            ? $this->mobiles->findStudentByNumber($data[StudentImportFields::MOBILE])
+            ? $this->mobiles->findSamePerson(
+                (string) $data[StudentImportFields::MOBILE],
+                (string) $data[StudentImportFields::NAME],
+                (string) ($data[StudentImportFields::FATHER_NAME] ?? ''),
+            )
             : null;
+
+        if ($existingStudent?->activeEnrollment) {
+            $roll = $existingStudent->activeEnrollment->enrollment_number;
+
+            throw ValidationException::withMessages([
+                'name' => $existingStudent->name.' already uses this number'
+                    .($roll ? ' (roll '.$roll.')' : '')
+                    .'. Open that profile, or enter a different name for a brother or sister.',
+            ]);
+        }
 
         return DB::transaction(function () use ($staff, $batch, $data, $existingStudent, $warnings): Student {
             $result = $this->importRow(
@@ -990,17 +1021,6 @@ class StudentBulkImportService
         $mobile = $this->resolvedImportMobile($data);
 
         if ($mobile !== null) {
-            $taken = Student::query()
-                ->where('mobile', $mobile)
-                ->whereKeyNot($student->id)
-                ->exists();
-
-            if ($taken) {
-                throw ValidationException::withMessages([
-                    'mobile' => 'This mobile number already belongs to another student.',
-                ]);
-            }
-
             $attributes['mobile'] = $mobile;
             $attributes['mobile_import_note'] = null;
         }

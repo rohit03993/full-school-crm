@@ -116,7 +116,7 @@ class StudentBulkImportServiceTest extends TestCase
         $this->assertSame('601', $student->activeEnrollment->enrollment_number);
     }
 
-    public function test_preview_treats_duplicate_mobile_in_file_as_ready_without_mobile(): void
+    public function test_preview_keeps_shared_mobile_for_siblings_in_the_file(): void
     {
         [, , $batch] = $this->seedImportBatch();
 
@@ -128,22 +128,23 @@ class StudentBulkImportServiceTest extends TestCase
                 3 => StudentImportFields::BATCH_SECTION,
             ],
             [
-                ['701', 'First Duplicate', '9876500701', $batch->name],
-                ['702', 'Second Duplicate', '9876500701', $batch->name],
+                ['701', 'First Sibling', '9876500701', $batch->name],
+                ['702', 'Second Sibling', '9876500701', $batch->name],
             ],
             $batch->academic_session_id,
         );
 
         $this->assertSame('ready', $preview[0]['status']);
         $this->assertSame('ready', $preview[1]['status']);
-        $this->assertSame('', $preview[0]['data']['mobile']);
-        $this->assertSame('', $preview[1]['data']['mobile']);
-        $this->assertStringContainsString('Duplicate mobile in file', implode(' ', $preview[0]['warnings']));
+        $this->assertSame('9876500701', $preview[0]['data']['mobile']);
+        $this->assertSame('9876500701', $preview[1]['data']['mobile']);
+        $this->assertStringContainsString('Same parent number', implode(' ', $preview[0]['warnings']));
+        $this->assertStringContainsString('Second Sibling', implode(' ', $preview[0]['warnings']));
         $this->assertStringContainsString('row 3', implode(' ', $preview[0]['warnings']));
-        $this->assertStringContainsString('row 2', implode(' ', $preview[1]['warnings']));
+        $this->assertStringContainsString('First Sibling', implode(' ', $preview[1]['warnings']));
     }
 
-    public function test_import_creates_both_students_without_mobile_when_file_has_duplicate_mobile(): void
+    public function test_import_creates_siblings_with_the_same_mobile(): void
     {
         $staff = $this->createStaffUser();
         [, , $batch] = $this->seedImportBatch();
@@ -172,17 +173,51 @@ class StudentBulkImportServiceTest extends TestCase
         );
 
         $this->assertSame(2, $result['created']);
-        $this->assertSame(2, $result['without_mobile']);
+        $this->assertSame(0, $result['without_mobile']);
 
         $first = Student::query()->where('name', 'Dup Student A')->first();
         $second = Student::query()->where('name', 'Dup Student B')->first();
 
         $this->assertNotNull($first);
         $this->assertNotNull($second);
-        $this->assertNull($first->mobile);
-        $this->assertNull($second->mobile);
-        $this->assertStringContainsString('Duplicate mobile in file', (string) $first->mobile_import_note);
-        $this->assertStringContainsString('Duplicate mobile in file', (string) $second->mobile_import_note);
+        $this->assertSame('9876500801', $first->mobile);
+        $this->assertSame('9876500801', $second->mobile);
+        $this->assertNull($first->mobile_import_note);
+        $this->assertNull($second->mobile_import_note);
+        $this->assertTrue(
+            app(\App\Services\StudentMobileService::class)->siblingsOf($first)->contains('id', $second->id),
+        );
+    }
+
+    public function test_preview_treats_same_name_and_mobile_as_the_same_student(): void
+    {
+        [, , $batch] = $this->seedImportBatch();
+
+        Student::query()->create([
+            'name' => 'Aarav Singh',
+            'mobile' => '9876500991',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
+        $preview = app(StudentBulkImportService::class)->buildPreview(
+            [
+                0 => StudentImportFields::ROLL_NUMBER,
+                1 => StudentImportFields::NAME,
+                2 => StudentImportFields::MOBILE,
+                3 => StudentImportFields::BATCH_SECTION,
+            ],
+            [
+                ['901', 'Aarav Singh', '9876500991', $batch->name],
+                ['902', 'Anaya Singh', '9876500991', $batch->name],
+            ],
+            $batch->academic_session_id,
+        );
+
+        $this->assertSame('duplicate', $preview[0]['status']);
+        $this->assertSame('Aarav Singh', $preview[0]['existing_student']['name']);
+        $this->assertSame('ready', $preview[1]['status']);
+        $this->assertSame('9876500991', $preview[1]['data']['mobile']);
+        $this->assertStringContainsString('Sibling of Aarav Singh', implode(' ', $preview[1]['warnings']));
     }
 
     public function test_preview_normalizes_mixed_mobile_formats(): void
@@ -278,7 +313,7 @@ class StudentBulkImportServiceTest extends TestCase
         $this->assertSame(50000.0, (float) $student->activeEnrollment->feeStructure->net_fee);
     }
 
-    public function test_duplicate_mobile_can_be_skipped(): void
+    public function test_same_student_can_be_skipped(): void
     {
         $staff = $this->createStaffUser();
         [$session, , $batch] = $this->seedImportBatch('Diploma Batch', 30000);
@@ -299,7 +334,7 @@ class StudentBulkImportServiceTest extends TestCase
                 4 => StudentImportFields::BATCH_SECTION,
             ],
             [
-                ['202', 'New Name', 'New Parent', '9876500202', $batch->name],
+                ['202', 'Existing Student', 'Existing Parent', '9876500202', $batch->name],
             ],
             $session->id,
         );
@@ -530,6 +565,55 @@ class StudentBulkImportServiceTest extends TestCase
         $this->assertSame(50000.0, (float) $student->activeEnrollment?->feeStructure?->net_fee);
         $this->assertSame($batch->id, $student->activeBatchStudent?->batch_id);
         $this->assertSame(LeadSource::DirectAdmission, $student->enquiries()->first()?->lead_source);
+    }
+
+    public function test_enroll_one_creates_a_sibling_when_the_name_is_different(): void
+    {
+        $staff = $this->createStaffUser();
+        [, , $batch] = $this->seedImportBatch();
+
+        $first = app(StudentBulkImportService::class)->enrollOne($staff, $batch, [
+            'roll_number' => 'SIB-01',
+            'name' => 'Aarav Singh',
+            'father_name' => 'Mr Singh',
+            'mobile' => '9876501234',
+        ]);
+
+        $second = app(StudentBulkImportService::class)->enrollOne($staff, $batch, [
+            'roll_number' => 'SIB-02',
+            'name' => 'Anaya Singh',
+            'father_name' => 'Mr Singh',
+            'mobile' => '9876501234',
+        ]);
+
+        $this->assertSame('9876501234', $first->fresh()->mobile);
+        $this->assertSame('9876501234', $second->mobile);
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertTrue(
+            app(\App\Services\StudentMobileService::class)->siblingsOf($second)->contains('id', $first->id),
+        );
+    }
+
+    public function test_enroll_one_rejects_same_name_on_a_shared_number(): void
+    {
+        $staff = $this->createStaffUser();
+        [, , $batch] = $this->seedImportBatch();
+
+        app(StudentBulkImportService::class)->enrollOne($staff, $batch, [
+            'roll_number' => 'SAME-01',
+            'name' => 'Aarav Singh',
+            'father_name' => 'Mr Singh',
+            'mobile' => '9876501234',
+        ]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+
+        app(StudentBulkImportService::class)->enrollOne($staff, $batch, [
+            'roll_number' => 'SAME-02',
+            'name' => 'Aarav Singh',
+            'father_name' => 'Mr Singh',
+            'mobile' => '9876501234',
+        ]);
     }
 
     public function test_enroll_one_rejects_duplicate_roll_number(): void

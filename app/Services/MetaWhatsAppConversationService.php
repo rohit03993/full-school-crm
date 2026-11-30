@@ -155,6 +155,8 @@ class MetaWhatsAppConversationService
      */
     protected function conversationsFromCampaignsOnly(?string $search, int $limit): Collection
     {
+        $seenPhones = [];
+
         $recipients = WhatsAppCampaignRecipient::query()
             ->with(['student:id,name,mobile,status', 'campaign.template'])
             ->whereNotNull('student_id')
@@ -163,6 +165,21 @@ class MetaWhatsAppConversationService
             ->get()
             ->unique('student_id')
             ->filter(fn (WhatsAppCampaignRecipient $recipient): bool => $recipient->student !== null)
+            ->filter(function (WhatsAppCampaignRecipient $recipient) use (&$seenPhones): bool {
+                $phone = $this->thread->normalizePhoneForStorage((string) $recipient->student?->mobile);
+
+                if ($phone === '') {
+                    return true;
+                }
+
+                if (isset($seenPhones[$phone])) {
+                    return false;
+                }
+
+                $seenPhones[$phone] = true;
+
+                return true;
+            })
             ->values();
 
         $phones = $recipients

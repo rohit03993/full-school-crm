@@ -10,6 +10,7 @@ readonly class WhatsAppInboxContact
 {
     /**
      * @param  list<WhatsAppContactKind>  $tags
+     * @param  list<Student>  $students
      */
     public function __construct(
         public string $displayName,
@@ -17,6 +18,7 @@ readonly class WhatsAppInboxContact
         public array $tags,
         public ?Student $student = null,
         public ?User $staff = null,
+        public array $students = [],
     ) {}
 
     public function isLinked(): bool

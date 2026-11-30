@@ -123,7 +123,7 @@ class AddStudentFormSchema
                         ->label('Mobile')
                         ->tel()
                         ->maxLength(15)
-                        ->helperText('Optional. 10-digit Indian number. If this mobile already exists, the existing record is updated.'),
+                        ->helperText('Optional. 10-digit Indian number. The same number can be used for brothers and sisters. A different name creates a new student.'),
                     DatePicker::make('date_of_birth')
                         ->label('Date of birth')
                         ->maxDate(now()->subDay())

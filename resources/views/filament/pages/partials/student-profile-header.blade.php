@@ -43,6 +43,7 @@
                             <span class="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">
                                 {{ $status->label() }}
                             </span>
+                            @include('filament.pages.partials.student-sibling-links', ['siblings' => $siblings ?? collect()])
                         </div>
 
                         @if (($leadSources['website_count'] ?? 0) > 0 || ($leadSources['walk_in_count'] ?? 0) > 0)

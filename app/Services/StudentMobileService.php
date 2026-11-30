@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Enums\RoleName;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class StudentMobileService
@@ -36,7 +36,6 @@ class StudentMobileService
         $alternateMobile = filled($alternateMobile)
             ? $this->normalize($alternateMobile, 'alternate_mobile')
             : null;
-        $relaxUniqueness = $this->actorMayRelaxUniqueness($actor);
 
         if ($mobile === '') {
             throw ValidationException::withMessages([
@@ -50,18 +49,6 @@ class StudentMobileService
             ]);
         }
 
-        if (! $relaxUniqueness && $this->numberUsedByOtherStudent($mobile, $student->id)) {
-            throw ValidationException::withMessages([
-                'mobile' => 'This mobile is already registered to another student.',
-            ]);
-        }
-
-        if ($alternateMobile !== null && ! $relaxUniqueness && $this->numberUsedByOtherStudent($alternateMobile, $student->id)) {
-            throw ValidationException::withMessages([
-                'alternate_mobile' => 'This number is already used by another student.',
-            ]);
-        }
-
         return [
             'mobile' => $mobile,
             'alternate_mobile' => $alternateMobile,
@@ -69,53 +56,30 @@ class StudentMobileService
     }
 
     /**
-     * Free a primary mobile held by other students (including soft-deleted).
-     * Required for Super Admin reuse because students.mobile has a DB unique index.
+     * The same child: this number is already saved, and the name matches.
+     * If both records have a father's name and those names differ, it is a different child.
      */
-    public function releasePrimaryMobileFromOthers(string $mobile, int $exceptStudentId): void
-    {
-        $mobile = $this->normalize($mobile, 'mobile') ?? '';
-
-        if ($mobile === '') {
-            return;
-        }
-
-        Student::withTrashed()
-            ->where('id', '!=', $exceptStudentId)
-            ->where('mobile', $mobile)
-            ->each(function (Student $other) use ($mobile): void {
-                $other->forceFill([
-                    'mobile' => null,
-                    'mobile_import_note' => 'Mobile '.$mobile.' reassigned to another student by Super Admin.',
-                ])->save();
-            });
-    }
-
-    public function findStudentByNumber(string $mobile, bool $restoreIfTrashed = false): ?Student
-    {
-        $mobile = $this->normalize($mobile, 'mobile') ?? '';
+    public function findSamePerson(
+        string $mobile,
+        string $name,
+        ?string $fatherName = null,
+        bool $restoreIfTrashed = false,
+    ): ?Student {
+        $mobile = $this->plainTen($mobile) ?? '';
 
         if ($mobile === '') {
             return null;
         }
 
-        $student = Student::query()
-            ->where(function ($query) use ($mobile): void {
-                $query->where('mobile', $mobile)
-                    ->orWhere('alternate_mobile', $mobile);
-            })
-            ->first();
+        $match = $this->peopleWithNumber($mobile, onlyTrashed: false)
+            ->first(fn (Student $student): bool => $this->isSamePerson($student, $name, $fatherName));
 
-        if ($student !== null || ! $restoreIfTrashed) {
-            return $student;
+        if ($match !== null || ! $restoreIfTrashed) {
+            return $match;
         }
 
-        $trashed = Student::onlyTrashed()
-            ->where(function ($query) use ($mobile): void {
-                $query->where('mobile', $mobile)
-                    ->orWhere('alternate_mobile', $mobile);
-            })
-            ->first();
+        $trashed = $this->peopleWithNumber($mobile, onlyTrashed: true)
+            ->first(fn (Student $student): bool => $this->isSamePerson($student, $name, $fatherName));
 
         if ($trashed !== null) {
             $trashed->restore();
@@ -124,19 +88,179 @@ class StudentMobileService
         return $trashed;
     }
 
-    protected function numberUsedByOtherStudent(string $number, int $exceptStudentId): bool
+    public function isSamePerson(Student $student, string $name, ?string $fatherName = null): bool
     {
-        return Student::withTrashed()
-            ->where('id', '!=', $exceptStudentId)
-            ->where(function ($query) use ($number): void {
-                $query->where('mobile', $number)
-                    ->orWhere('alternate_mobile', $number);
-            })
-            ->exists();
+        if (! $this->namesMatch($student->name, $name)) {
+            return false;
+        }
+
+        $father = $this->compactName((string) $fatherName);
+        $existingFather = $this->compactName((string) $student->father_name);
+
+        return $father === '' || $existingFather === '' || $father === $existingFather;
     }
 
-    protected function actorMayRelaxUniqueness(?User $actor): bool
+    /**
+     * Other children who share this student's mobile or alternate number.
+     *
+     * @return Collection<int, Student>
+     */
+    public function siblingsOf(Student $student): Collection
     {
-        return $actor?->hasRole(RoleName::SuperAdmin->value) ?? false;
+        $numbers = array_values(array_unique(array_filter([
+            $this->plainTen($student->mobile),
+            $this->plainTen($student->alternate_mobile),
+        ])));
+
+        if ($numbers === []) {
+            return collect();
+        }
+
+        return Student::query()
+            ->with('activeEnrollment')
+            ->whereKeyNot($student->id)
+            ->where(function ($query) use ($numbers): void {
+                $query->whereIn('mobile', $numbers)
+                    ->orWhereIn('alternate_mobile', $numbers);
+            })
+            ->orderBy('name')
+            ->get()
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * Students grouped by each requested number (primary or alternate).
+     *
+     * @param  list<string>  $mobiles
+     * @return Collection<string, Collection<int, Student>>
+     */
+    public function activeStudentsByMobile(array $mobiles): Collection
+    {
+        $mobiles = array_values(array_unique(array_filter($mobiles, fn (string $mobile): bool => $this->plainTen($mobile) !== null)));
+
+        $grouped = collect($mobiles)->mapWithKeys(
+            fn (string $mobile): array => [$mobile => collect()],
+        );
+
+        if ($mobiles === []) {
+            return $grouped;
+        }
+
+        $wanted = array_fill_keys($mobiles, true);
+
+        Student::query()
+            ->with('activeEnrollment')
+            ->where(function ($query) use ($mobiles): void {
+                $query->whereIn('mobile', $mobiles)
+                    ->orWhereIn('alternate_mobile', $mobiles);
+            })
+            ->orderBy('id')
+            ->get()
+            ->each(function (Student $student) use ($grouped, $wanted): void {
+                foreach ([$student->mobile, $student->alternate_mobile] as $value) {
+                    $number = $this->plainTen($value);
+
+                    if ($number === null || ! isset($wanted[$number])) {
+                        continue;
+                    }
+
+                    $grouped[$number]->push($student);
+                }
+            });
+
+        return $grouped;
+    }
+
+    public function numberIsShared(?string $mobile): bool
+    {
+        $ten = $this->plainTen($mobile);
+
+        return $ten !== null && isset($this->sharedNumberSet()[$ten]);
+    }
+
+    public function namesMatch(string $left, string $right): bool
+    {
+        $left = $this->compactName($left);
+        $right = $this->compactName($right);
+
+        return $left !== '' && $left === $right;
+    }
+
+    public function compactName(string $name): string
+    {
+        $name = mb_strtolower(trim($name));
+        $compact = preg_replace('/[^\p{L}\p{N}]+/u', '', $name);
+
+        return $compact ?? '';
+    }
+
+    public function plainTen(?string $mobile): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $mobile) ?? '';
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        }
+
+        if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        return preg_match('/^[6-9]\d{9}$/', $digits) ? $digits : null;
+    }
+
+    /**
+     * @return Collection<int, Student>
+     */
+    protected function peopleWithNumber(string $mobile, bool $onlyTrashed): Collection
+    {
+        $query = $onlyTrashed ? Student::onlyTrashed() : Student::query();
+
+        return $query
+            ->with('activeEnrollment')
+            ->where(function ($query) use ($mobile): void {
+                $query->where('mobile', $mobile)
+                    ->orWhere('alternate_mobile', $mobile);
+            })
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    protected function sharedNumberSet(): array
+    {
+        return once(function (): array {
+            $counts = [];
+
+            Student::query()
+                ->get(['id', 'mobile', 'alternate_mobile'])
+                ->each(function (Student $student) use (&$counts): void {
+                    $seenOnStudent = [];
+
+                    foreach ([$student->mobile, $student->alternate_mobile] as $value) {
+                        $ten = $this->plainTen($value);
+
+                        if ($ten === null || isset($seenOnStudent[$ten])) {
+                            continue;
+                        }
+
+                        $seenOnStudent[$ten] = true;
+                        $counts[$ten] = ($counts[$ten] ?? 0) + 1;
+                    }
+                });
+
+            $shared = [];
+
+            foreach ($counts as $number => $count) {
+                if ($count > 1) {
+                    $shared[$number] = true;
+                }
+            }
+
+            return $shared;
+        });
     }
 }

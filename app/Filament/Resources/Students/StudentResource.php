@@ -15,6 +15,7 @@ use App\Models\Student;
 use App\Services\BatchService;
 use App\Services\BatchStaffAssignmentService;
 use App\Services\FaceVerify\FaceVerifyGateService;
+use App\Services\StudentMobileService;
 use App\Services\StudentProfileDeleteService;
 use App\Services\StudentSearchService;
 use App\Support\BatchSelectOptions;
@@ -396,10 +397,15 @@ class StudentResource extends Resource
                 ? $record->activeEnrollment->course->name.' · No section'
                 : null);
 
+        $mobiles = app(StudentMobileService::class);
+
         return collect([
             $dropped ? 'Inactive' : null,
             filled($roll) ? 'Roll '.$roll : null,
             $class ? ($dropped ? 'Was in '.$class : $class) : null,
+            ($mobiles->numberIsShared($record->mobile) || $mobiles->numberIsShared($record->alternate_mobile))
+                ? 'Siblings'
+                : null,
         ])->filter()->implode(' · ');
     }
 

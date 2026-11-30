@@ -55,15 +55,20 @@ class WhatsAppInboxContactResolver
 
         return $normalizedPhones->mapWithKeys(function (string $phone) use ($studentsByTen, $staffByTen): array {
             $ten = $this->tenDigit($phone);
-            $student = $ten !== '' ? ($studentsByTen[$ten] ?? null) : null;
+            $students = $ten !== '' ? ($studentsByTen[$ten] ?? []) : [];
             $staff = $ten !== '' ? ($staffByTen[$ten] ?? null) : null;
 
-            return [$phone => $this->buildContact($student, $staff)];
+            return [$phone => $this->buildContact($students, $staff)];
         });
     }
 
-    protected function buildContact(?Student $student, ?User $staff): WhatsAppInboxContact
+    /**
+     * @param  list<Student>  $students
+     */
+    protected function buildContact(array $students, ?User $staff): WhatsAppInboxContact
     {
+        $student = $this->preferredStudent($students);
+
         if ($student === null && $staff === null) {
             return WhatsAppInboxContact::unknown();
         }
@@ -83,7 +88,8 @@ class WhatsAppInboxContactResolver
             $tags[] = $studentKind;
             // Prefer student/lead as the primary CRM contact for WhatsApp parent chats.
             $kind = $studentKind;
-            $displayName = (string) $student->name;
+            $familyLabel = $this->familyLabel($students);
+            $displayName = $familyLabel !== '' ? $familyLabel : (string) $student->name;
         }
 
         return new WhatsAppInboxContact(
@@ -92,7 +98,63 @@ class WhatsAppInboxContactResolver
             tags: $tags,
             student: $student,
             staff: $staff,
+            students: $students,
         );
+    }
+
+    /**
+     * @param  list<Student>  $students
+     */
+    protected function preferredStudent(array $students): ?Student
+    {
+        if ($students === []) {
+            return null;
+        }
+
+        usort($students, function (Student $left, Student $right): int {
+            return [$this->studentRank($left), mb_strtolower($left->name), $left->id]
+                <=> [$this->studentRank($right), mb_strtolower($right->name), $right->id];
+        });
+
+        return $students[0];
+    }
+
+    /**
+     * @param  list<Student>  $students
+     */
+    protected function familyLabel(array $students): string
+    {
+        $names = [];
+
+        foreach ($students as $student) {
+            $name = trim((string) $student->name);
+
+            if ($name !== '' && ! in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+
+        if (count($names) <= 1) {
+            return $names[0] ?? '';
+        }
+
+        if (count($names) === 2) {
+            return $names[0].' & '.$names[1];
+        }
+
+        return $names[0].' & '.(count($names) - 1).' more';
+    }
+
+    protected function studentRank(Student $student): int
+    {
+        $status = $student->status instanceof StudentStatus
+            ? $student->status
+            : StudentStatus::tryFrom((string) $student->status);
+
+        return match ($status) {
+            StudentStatus::Enrolled, StudentStatus::Completed => 0,
+            default => 1,
+        };
     }
 
     protected function studentKind(Student $student): WhatsAppContactKind
@@ -108,7 +170,7 @@ class WhatsAppInboxContactResolver
 
     /**
      * @param  list<string>  $tenDigits
-     * @return array<string, Student>
+     * @return array<string, list<Student>>
      */
     protected function studentsByTenDigit(array $tenDigits): array
     {
@@ -120,21 +182,31 @@ class WhatsAppInboxContactResolver
         $map = [];
 
         Student::query()
-            ->whereNotNull('mobile')
-            ->where('mobile', '!=', '')
-            ->orderByDesc('id')
-            ->get(['id', 'name', 'mobile', 'status'])
+            ->where(function ($query): void {
+                $query->where(function ($query): void {
+                    $query->whereNotNull('mobile')->where('mobile', '!=', '');
+                })->orWhere(function ($query): void {
+                    $query->whereNotNull('alternate_mobile')->where('alternate_mobile', '!=', '');
+                });
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'mobile', 'alternate_mobile', 'status'])
             ->each(function (Student $student) use (&$map, $wanted): void {
-                $ten = $this->tenDigit((string) $student->mobile);
+                foreach ([$student->mobile, $student->alternate_mobile] as $value) {
+                    $ten = $this->tenDigit((string) $value);
 
-                if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten])) {
-                    return;
+                    if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten][$student->id])) {
+                        continue;
+                    }
+
+                    $map[$ten][$student->id] = $student;
                 }
-
-                $map[$ten] = $student;
             });
 
-        return $map;
+        return array_map(
+            fn (array $students): array => array_values($students),
+            $map,
+        );
     }
 
     /**

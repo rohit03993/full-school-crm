@@ -559,7 +559,7 @@
                                             <p class="mt-1.5 text-xs text-amber-600 dark:text-amber-400">{{ implode(' ', $row['warnings']) }}</p>
                                         @endif
                                     @elseif ($row['status'] === 'duplicate')
-                                        <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Duplicate mobile</span>
+                                        <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Same student</span>
                                         @if ($row['existing_student'] ?? null)
                                             <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                                                 CRM: {{ $row['existing_student']['name'] }}

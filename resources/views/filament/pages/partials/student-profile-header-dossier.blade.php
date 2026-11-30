@@ -111,6 +111,7 @@
 
                 <div class="mt-1 sm:mt-1.5">
                     <h2 class="line-clamp-2 text-lg font-bold leading-tight tracking-tight text-gray-950 sm:text-xl dark:text-white">{{ $record->name }}</h2>
+                    @include('filament.pages.partials.student-sibling-links', ['siblings' => $siblings ?? collect()])
                     <p class="mt-0.5 line-clamp-2 text-xs leading-snug text-gray-600 sm:mt-1 sm:text-sm dark:text-gray-400">
                         {{ $course?->name ?? '—' }}@if ($course?->duration_label)<span class="text-gray-400"> · </span>{{ $course->duration_label }}@endif
                     </p>
