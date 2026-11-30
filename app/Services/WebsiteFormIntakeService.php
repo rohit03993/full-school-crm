@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\LeadSource;
+use App\Models\Enquiry;
+use App\Models\WebsiteForm;
+use App\Models\WebsiteFormSubmission;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class WebsiteFormIntakeService
+{
+    public function __construct(
+        protected EnquiryService $enquiries,
+        protected WhatsAppLiveCampaignService $campaigns,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{enquiry: Enquiry, submission: WebsiteFormSubmission}
+     */
+    public function accept(WebsiteForm $form, array $payload): array
+    {
+        $answers = $this->answers($payload);
+        $name = trim((string) ($answers[$form->name_field] ?? ''));
+        $mobile = $this->mobile((string) ($answers[$form->mobile_field] ?? ''));
+
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                $form->name_field => 'The '.$form->name_field.' field is required.',
+            ]);
+        }
+
+        if ($mobile === null) {
+            throw ValidationException::withMessages([
+                $form->mobile_field => 'A valid 10-digit mobile number is required.',
+            ]);
+        }
+
+        $parentField = trim((string) $form->parent_field);
+        $parent = $parentField !== '' ? trim((string) ($answers[$parentField] ?? '')) : '';
+
+        $saved = DB::transaction(function () use ($form, $answers, $name, $mobile, $parent): array {
+            $enquiry = $this->enquiries->create([
+                'name' => $name,
+                'mobile' => $mobile,
+                'father_name' => $parent !== '' ? $parent : null,
+                'message' => $this->note($form, $answers, $mobile),
+            ], null, LeadSource::Website);
+
+            $enquiry->forceFill(['website_form_id' => $form->id])->save();
+
+            $submission = $form->submissions()->create([
+                'enquiry_id' => $enquiry->id,
+                'payload' => $answers,
+                'whatsapp_status' => 'skipped',
+            ]);
+
+            return ['enquiry' => $enquiry, 'submission' => $submission];
+        });
+
+        try {
+            $whatsapp = $this->sendWhatsapp($form, $answers, $mobile, $name);
+        } catch (\Throwable $exception) {
+            $whatsapp = [
+                'status' => 'failed',
+                'error' => $exception->getMessage(),
+                'message_id' => null,
+            ];
+        }
+        $saved['submission']->update([
+            'whatsapp_status' => $whatsapp['status'],
+            'whatsapp_error' => $whatsapp['error'],
+            'message_id' => $whatsapp['message_id'],
+        ]);
+
+        return [
+            'enquiry' => $saved['enquiry']->fresh(['student']),
+            'submission' => $saved['submission']->fresh(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    protected function answers(array $payload): array
+    {
+        if (isset($payload['fields']) && is_array($payload['fields'])) {
+            return $payload['fields'];
+        }
+
+        unset($payload['apiKey'], $payload['fields']);
+
+        return $payload;
+    }
+
+    protected function mobile(string $value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', $value) ?? '';
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        }
+
+        if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        return preg_match('/^[6-9]\d{9}$/', $digits) === 1 ? $digits : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $answers
+     */
+    protected function note(WebsiteForm $form, array $answers, string $mobile): string
+    {
+        $lines = ['Online form: '.$form->name];
+        $skip = array_filter([$form->name_field, $form->mobile_field]);
+
+        foreach ($answers as $key => $value) {
+            if (! is_string($key) || in_array($key, $skip, true)) {
+                continue;
+            }
+
+            if (is_array($value)) {
+                $value = implode(', ', array_map('strval', $value));
+            }
+
+            $text = trim((string) $value);
+
+            if ($text === '') {
+                continue;
+            }
+
+            $lines[] = $key.': '.$text;
+        }
+
+        $lines[] = 'Mobile: '.$mobile;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $answers
+     * @return array{status: string, error: ?string, message_id: ?string}
+     */
+    protected function sendWhatsapp(WebsiteForm $form, array $answers, string $mobile, string $name): array
+    {
+        if (! $form->whatsapp_enabled) {
+            return ['status' => 'skipped', 'error' => null, 'message_id' => null];
+        }
+
+        $campaign = $form->campaign;
+
+        if ($campaign === null || ! $campaign->isLive()) {
+            return [
+                'status' => 'failed',
+                'error' => 'WhatsApp is on for this form, but the chosen campaign is not live.',
+                'message_id' => null,
+            ];
+        }
+
+        $params = [];
+
+        foreach ($form->template_fields ?? [] as $field) {
+            $params[] = trim((string) ($answers[$field] ?? ''));
+        }
+
+        $result = $this->campaigns->trigger($campaign, $mobile, $name, $params);
+
+        if (($result['status'] ?? '') !== 'success') {
+            return [
+                'status' => 'failed',
+                'error' => (string) ($result['error'] ?? 'WhatsApp send failed.'),
+                'message_id' => null,
+            ];
+        }
+
+        return [
+            'status' => 'sent',
+            'error' => null,
+            'message_id' => isset($result['message_id']) ? (string) $result['message_id'] : null,
+        ];
+    }
+}

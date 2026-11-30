@@ -21,6 +21,7 @@ class Enquiry extends Model
         'enquiry_number',
         'course_id',
         'lead_source',
+        'website_form_id',
         'meeting_with_user_id',
         'calling_assigned_at',
         'calling_assigned_by_user_id',
@@ -46,6 +47,11 @@ class Enquiry extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    public function websiteForm(): BelongsTo
+    {
+        return $this->belongsTo(WebsiteForm::class);
     }
 
     public function course(): BelongsTo

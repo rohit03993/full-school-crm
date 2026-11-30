@@ -83,7 +83,7 @@ class EnquiryResource extends Resource
     {
         return parent::getEloquentQuery()
             ->activeLeads()
-            ->with(['student', 'course', 'meetingWith']);
+            ->with(['student', 'course', 'meetingWith', 'websiteForm']);
     }
 
     public static function table(Table $table): Table
@@ -115,6 +115,10 @@ class EnquiryResource extends Resource
                     ->placeholder('Not decided')
                     ->limit(30)
                     ->toggleable(),
+                TextColumn::make('websiteForm.name')
+                    ->label('Form')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('lead_source')
                     ->label('Source')
                     ->badge()
@@ -184,6 +188,9 @@ class EnquiryResource extends Resource
                             ->where('meeting_with_user_id', $data['value'])
                             ->whereNotNull('calling_assigned_at'),
                     )),
+                SelectFilter::make('website_form_id')
+                    ->label('Website form')
+                    ->relationship('websiteForm', 'name'),
                 SelectFilter::make('lead_source')
                     ->label('Source')
                     ->options(collect(LeadSource::cases())

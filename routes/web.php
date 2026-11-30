@@ -18,6 +18,7 @@ use App\Http\Controllers\Display\AttendanceDisplayController;
 use App\Http\Controllers\MarketingJoinController;
 use App\Http\Controllers\PublicHomeworkController;
 use App\Http\Controllers\PublicSite\ContactController;
+use App\Http\Controllers\PublicWebsiteFormController;
 use App\Http\Controllers\PublicSite\CourseController;
 use App\Http\Controllers\PublicSite\HomeController;
 use App\Http\Controllers\PublicSite\IdCardVerifyController;
@@ -178,6 +179,16 @@ Route::prefix('staff')->name('staff.')->group(function () {
 Route::post('/contact/enquiry', [ContactController::class, 'store'])
     ->middleware(['throttle:10,1', 'license.feature:enquiries', EnsureWebsiteLicensed::class])
     ->name('contact.enquiry');
+
+Route::middleware('license.feature:enquiries')->group(function (): void {
+    Route::get('/f/{slug}', [PublicWebsiteFormController::class, 'show'])
+        ->where('slug', '[A-Za-z0-9\-]+')
+        ->name('website-forms.show');
+    Route::post('/f/{slug}', [PublicWebsiteFormController::class, 'store'])
+        ->where('slug', '[A-Za-z0-9\-]+')
+        ->middleware('throttle:10,1')
+        ->name('website-forms.store');
+});
 
 Route::get('/join', [MarketingJoinController::class, 'show'])->name('marketing.join');
 Route::post('/join', [MarketingJoinController::class, 'store'])

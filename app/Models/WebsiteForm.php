@@ -1,0 +1,231 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\WebsiteFormStatus;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+class WebsiteForm extends Model
+{
+    protected $fillable = [
+        'name',
+        'slug',
+        'website_url',
+        'status',
+        'name_field',
+        'mobile_field',
+        'parent_field',
+        'extra_fields',
+        'whatsapp_enabled',
+        'whatsapp_live_campaign_id',
+        'template_fields',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => WebsiteFormStatus::class,
+            'whatsapp_enabled' => 'boolean',
+            'template_fields' => 'array',
+            'extra_fields' => 'array',
+        ];
+    }
+
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(WhatsAppLiveCampaign::class, 'whatsapp_live_campaign_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function keys(): HasMany
+    {
+        return $this->hasMany(WebsiteFormKey::class)->orderByDesc('id');
+    }
+
+    public function currentKey(): ?WebsiteFormKey
+    {
+        return $this->keys->first(fn (WebsiteFormKey $key): bool => $key->revoked_at === null);
+    }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(WebsiteFormSubmission::class);
+    }
+
+    public function enquiries(): HasMany
+    {
+        return $this->hasMany(Enquiry::class);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === WebsiteFormStatus::Active;
+    }
+
+    public function endpointUrl(): string
+    {
+        return url('/api/v1/forms/'.$this->slug.'/leads');
+    }
+
+    public function publicUrl(): string
+    {
+        return url('/f/'.$this->slug);
+    }
+
+    public function returnUrl(): ?string
+    {
+        $url = trim((string) $this->website_url);
+
+        return preg_match('#^https?://#i', $url) === 1 ? $url : null;
+    }
+
+    /**
+     * @return list<array{key: string, label: string, options: list<string>}>
+     */
+    public function questions(): array
+    {
+        $rows = is_array($this->extra_fields) ? $this->extra_fields : [];
+        $questions = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $key = trim((string) ($row['key'] ?? ''));
+            $label = trim((string) ($row['label'] ?? ''));
+
+            if ($key === '' || $label === '') {
+                continue;
+            }
+
+            $options = [];
+
+            foreach ($row['options'] ?? [] as $option) {
+                $option = trim((string) $option);
+
+                if ($option !== '') {
+                    $options[] = $option;
+                }
+            }
+
+            $questions[] = [
+                'key' => $key,
+                'label' => $label,
+                'options' => $options,
+            ];
+        }
+
+        return $questions;
+    }
+
+    /**
+     * @param  list<string>  $reserved
+     * @return list<array{key: string, label: string, options: list<string>}>
+     */
+    public static function questionsFromText(string $text, array $reserved = []): array
+    {
+        $used = [];
+
+        foreach ($reserved as $key) {
+            $key = trim($key);
+
+            if ($key !== '') {
+                $used[$key] = true;
+            }
+        }
+
+        $questions = [];
+
+        foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
+            $line = trim($line);
+
+            if ($line === '' || count($questions) >= 12) {
+                continue;
+            }
+
+            [$label, $optionText] = array_pad(explode('|', $line, 2), 2, '');
+            $label = trim($label);
+
+            if ($label === '') {
+                continue;
+            }
+
+            $label = mb_substr($label, 0, 80);
+            $base = str($label)->slug('_')->toString();
+            $base = $base !== '' ? $base : 'question';
+            $key = $base;
+            $suffix = 2;
+
+            while (isset($used[$key])) {
+                $key = $base.'_'.$suffix;
+                $suffix++;
+            }
+
+            $used[$key] = true;
+            $options = [];
+
+            foreach (explode(',', (string) $optionText) as $option) {
+                $option = trim($option);
+
+                if ($option === '' || in_array($option, $options, true)) {
+                    continue;
+                }
+
+                $options[] = mb_substr($option, 0, 80);
+
+                if (count($options) >= 30) {
+                    break;
+                }
+            }
+
+            $questions[] = [
+                'key' => $key,
+                'label' => $label,
+                'options' => $options,
+            ];
+        }
+
+        return $questions;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $questions
+     */
+    public static function questionsToText(array $questions): string
+    {
+        $lines = [];
+
+        foreach ($questions as $question) {
+            if (! is_array($question)) {
+                continue;
+            }
+
+            $label = trim((string) ($question['label'] ?? ''));
+
+            if ($label === '') {
+                continue;
+            }
+
+            $options = [];
+
+            foreach ($question['options'] ?? [] as $option) {
+                $option = trim((string) $option);
+
+                if ($option !== '') {
+                    $options[] = $option;
+                }
+            }
+
+            $lines[] = $options === [] ? $label : $label.' | '.implode(', ', $options);
+        }
+
+        return implode("\n", $lines);
+    }
+}
