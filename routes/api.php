@@ -14,6 +14,10 @@ Route::post('v1/forms/{slug}/leads', WebsiteFormLeadController::class)
     ->middleware('throttle:60,1')
     ->name('api.website-forms.leads');
 
+Route::post('v1/forms/{slug}/register', [WebsiteFormLeadController::class, 'register'])
+    ->middleware('throttle:60,1')
+    ->name('api.website-forms.register');
+
 Route::post('face-verify/approve', FaceVerifyApproveController::class)
     ->name('api.face-verify.approve');
 

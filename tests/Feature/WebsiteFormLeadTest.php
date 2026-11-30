@@ -46,6 +46,37 @@ class WebsiteFormLeadTest extends TestCase
         ]);
     }
 
+    public function test_the_scholarship_page_can_register_without_an_api_key(): void
+    {
+        $form = WebsiteForm::query()->create([
+            'name' => 'Scholarship',
+            'slug' => 'scholarship',
+            'status' => WebsiteFormStatus::Active,
+            'name_field' => 'name',
+            'mobile_field' => 'mobile',
+            'parent_field' => 'parent_name',
+            'whatsapp_enabled' => false,
+        ]);
+
+        $this->postJson(route('api.website-forms.register', $form->slug), [
+            'student_name' => 'Aarav Sharma',
+            'parent_name' => 'Rohit Sharma',
+            'phone' => '9876543210',
+            'class_applying' => 'Class 5',
+            'area' => 'Rohta 282009',
+        ])->assertCreated()
+            ->assertJsonPath('success', true);
+
+        $enquiry = Enquiry::query()->where('website_form_id', $form->id)->first();
+
+        $this->assertNotNull($enquiry);
+        $this->assertSame('Aarav Sharma', $enquiry->student->name);
+        $this->assertSame('Rohit Sharma', $enquiry->student->father_name);
+        $this->assertSame('9876543210', $enquiry->student->mobile);
+        $this->assertStringContainsString('Class 5', (string) $enquiry->visits()->value('discussion_summary'));
+        $this->assertStringContainsString('Rohta 282009', (string) $enquiry->visits()->value('discussion_summary'));
+    }
+
     public function test_a_draft_form_and_a_bad_key_do_not_create_a_lead(): void
     {
         $form = $this->form(WebsiteFormStatus::Draft);

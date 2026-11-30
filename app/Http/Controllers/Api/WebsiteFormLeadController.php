@@ -63,4 +63,83 @@ class WebsiteFormLeadController extends Controller
             'whatsapp_error' => $submission->whatsapp_error,
         ], 201);
     }
+
+    public function register(
+        Request $request,
+        string $slug,
+        WebsiteFormIntakeService $intake,
+    ): JsonResponse {
+        $form = WebsiteForm::query()->with('campaign')->where('slug', $slug)->first();
+
+        if ($form === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unknown form.',
+            ], 404);
+        }
+
+        if (! $form->isActive()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This form is not active.',
+            ], 403);
+        }
+
+        $payload = $request->except(['apiKey']);
+        $payload[$form->name_field] = $this->firstFilled($payload, [
+            $form->name_field,
+            'student_name',
+            'name',
+        ]);
+        $payload[$form->mobile_field] = $this->firstFilled($payload, [
+            $form->mobile_field,
+            'phone',
+            'mobile',
+        ]);
+
+        if (filled($form->parent_field)) {
+            $payload[$form->parent_field] = $this->firstFilled($payload, [
+                $form->parent_field,
+                'parent_name',
+                'father_name',
+            ]);
+        }
+
+        try {
+            $result = $intake->accept($form, $payload);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($exception->errors())->flatten()->first() ?: 'The form could not be saved.',
+                'errors' => $exception->errors(),
+            ], 422);
+        }
+
+        $submission = $result['submission'];
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Lead saved.',
+            'enquiry_number' => $result['enquiry']->enquiry_number,
+            'whatsapp' => $submission->whatsapp_status,
+            'whatsapp_error' => $submission->whatsapp_error,
+        ], 201);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  list<string>  $keys
+     */
+    protected function firstFilled(array $payload, array $keys): string
+    {
+        foreach ($keys as $key) {
+            $value = trim((string) ($payload[$key] ?? ''));
+
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
 }
