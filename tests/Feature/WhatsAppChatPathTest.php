@@ -2,9 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Enums\LicenseFeature;
+use App\Enums\LicensePlan;
+use App\Enums\RoleName;
+use App\Filament\Pages\ManageWhatsAppInchatForms;
 use App\Models\Setting;
+use App\Models\User;
 use App\Models\WhatsAppChatButton;
+use App\Models\WhatsAppChatQuestion;
+use App\Services\LicenseService;
 use App\Services\WhatsAppInchatFormService;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -67,6 +76,9 @@ class WhatsAppChatPathTest extends TestCase
             ], 200),
         ]);
 
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(Role::findOrCreate(RoleName::SuperAdmin->value));
+
         $this->postWebhook($this->textPayload('wamid.WORD2', '919876504040', 'admission'));
         $this->postWebhook($this->buttonPayload('wamid.OFFICE', '919876504040', 'chatbtn:'.$office->id, 'Talk to office'));
         $sent = count(Http::recorded());
@@ -74,6 +86,104 @@ class WhatsAppChatPathTest extends TestCase
 
         $this->assertDatabaseCount('enquiries', 0);
         $this->assertSame($sent, count(Http::recorded()));
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $admin->id,
+            'notifiable_type' => User::class,
+        ]);
+    }
+
+    public function test_marked_answers_fill_the_lead(): void
+    {
+        $this->configureWhatsApp();
+        app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'Admission enquiry',
+            'trigger_word' => 'admission',
+            'welcome_message' => 'Hello. How can we help?',
+            'thanks_message' => 'Thank you. We have your details.',
+            'fallback_message' => 'Please tap one of the buttons.',
+            'buttons' => [[
+                'title' => 'Admission',
+                'action' => 'questions',
+                'questions' => [
+                    [
+                        'label' => 'Your name',
+                        'field_type' => 'short_text',
+                        'saves_as' => 'child_name',
+                        'is_required' => true,
+                    ],
+                    [
+                        'label' => "Father's name",
+                        'field_type' => 'short_text',
+                        'saves_as' => 'father_name',
+                        'is_required' => true,
+                    ],
+                    [
+                        'label' => 'Date of birth',
+                        'field_type' => 'date',
+                        'saves_as' => 'date_of_birth',
+                        'is_required' => true,
+                    ],
+                    [
+                        'label' => 'Gender',
+                        'field_type' => 'choices',
+                        'saves_as' => 'gender',
+                        'choices' => "Male\nFemale\nOther",
+                        'is_required' => true,
+                    ],
+                ],
+            ]],
+        ], null, true);
+
+        $button = WhatsAppChatButton::query()->where('title', 'Admission')->first();
+        $gender = WhatsAppChatQuestion::query()->where('label', 'Gender')->first();
+
+        Http::fake([
+            'https://graph.facebook.com/v20.0/1234567890/messages' => Http::response([
+                'messages' => [['id' => 'wamid.CHATOUT']],
+            ], 200),
+        ]);
+
+        $this->postWebhook($this->textPayload('wamid.WORD4', '919876506060', 'admission'));
+        $this->postWebhook($this->buttonPayload('wamid.TAP4', '919876506060', 'chatbtn:'.$button->id, 'Admission'));
+        $this->postWebhook($this->textPayload('wamid.BADDAY', '919876506060', 'Riya Sharma'));
+        $this->postWebhook($this->textPayload('wamid.FATHER', '919876506060', 'Amit Sharma'));
+        $this->postWebhook($this->textPayload('wamid.BADDATE', '919876506060', '32-13-2012'));
+
+        $this->assertDatabaseCount('enquiries', 0);
+
+        $this->postWebhook($this->textPayload('wamid.DATE', '919876506060', '15-08-2012'));
+        $this->postWebhook($this->buttonPayload('wamid.GENDER', '919876506060', 'chatopt:'.$gender->id.':0', 'Male'));
+
+        $this->assertDatabaseHas('students', [
+            'name' => 'Riya Sharma',
+            'father_name' => 'Amit Sharma',
+            'date_of_birth' => '2012-08-15 00:00:00',
+            'gender' => 'male',
+            'mobile' => '9876506060',
+        ]);
+    }
+
+    public function test_new_flow_shows_where_each_answer_goes(): void
+    {
+        Role::query()->firstOrCreate(['name' => RoleName::SuperAdmin->value, 'guard_name' => 'web']);
+        app(LicenseService::class)->save([
+            'plan' => LicensePlan::Custom->value,
+            'features' => [LicenseFeature::WhatsApp->value],
+            'expires_at' => now()->addYear()->toDateString(),
+        ]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+        $this->actingAs($admin);
+
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->assertSee("Child's name on the lead")
+            ->assertSee("Father's name on the lead")
+            ->assertSee('Date of birth on the lead')
+            ->assertSee('Course on the lead')
+            ->assertSee('What the office gets')
+            ->assertSee('Staff get a bell');
     }
 
     public function test_a_short_mobile_is_asked_again(): void

@@ -172,6 +172,15 @@ class ManageWhatsAppInchatForms extends Page
         $this->focusEditor();
     }
 
+    public function updatedChatButtons(mixed $value, string $key): void
+    {
+        if (! str_ends_with($key, '.field_type')) {
+            return;
+        }
+
+        data_set($this->chatButtons, substr($key, 0, -strlen('field_type')).'saves_as', 'reply');
+    }
+
     public function addChatButton(): void
     {
         if (count($this->chatButtons) >= 3) {
@@ -796,6 +805,28 @@ class ManageWhatsAppInchatForms extends Page
                         [
                             'label' => 'Your name',
                             'field_type' => 'short_text',
+                            'saves_as' => 'child_name',
+                            'is_required' => true,
+                            'choices' => '',
+                        ],
+                        [
+                            'label' => "Father's name",
+                            'field_type' => 'short_text',
+                            'saves_as' => 'father_name',
+                            'is_required' => true,
+                            'choices' => '',
+                        ],
+                        [
+                            'label' => 'Date of birth',
+                            'field_type' => 'date',
+                            'saves_as' => 'date_of_birth',
+                            'is_required' => true,
+                            'choices' => '',
+                        ],
+                        [
+                            'label' => 'Which course?',
+                            'field_type' => 'course_list',
+                            'saves_as' => 'course',
                             'is_required' => true,
                             'choices' => '',
                         ],
@@ -837,6 +868,7 @@ class ManageWhatsAppInchatForms extends Page
 
                 $question['key'] = (string) ($question['key'] ?? $question['id'] ?? uniqid('cq', true));
                 $question['choices'] = (string) ($question['choices'] ?? '');
+                $question['saves_as'] = (string) ($question['saves_as'] ?? 'reply');
                 $questions[] = $question;
             }
 
@@ -871,6 +903,7 @@ class ManageWhatsAppInchatForms extends Page
             'key' => uniqid('cq', true),
             'label' => '',
             'field_type' => 'short_text',
+            'saves_as' => 'reply',
             'is_required' => false,
             'choices' => '',
         ];

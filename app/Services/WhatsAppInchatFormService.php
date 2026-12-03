@@ -610,7 +610,7 @@ class WhatsAppInchatFormService
         }
     }
 
-    public function recordChatLead(string $phone, WhatsAppInchatForm $form, string $summary, string $childName, ?int $courseId, ?string $wamid): void
+    public function recordChatLead(string $phone, WhatsAppInchatForm $form, string $summary, string $childName, ?int $courseId, ?string $wamid, ?string $fatherName = null, ?string $dateOfBirth = null, ?string $gender = null): void
     {
         $marker = filled($wamid) ? 'whatsapp_lead:'.$wamid : null;
 
@@ -639,16 +639,33 @@ class WhatsAppInchatFormService
             ? substr($digits, 2)
             : $digits;
         $name = trim($childName) !== '' ? mb_substr(trim($childName), 0, 120) : 'WhatsApp lead';
+        $father = trim((string) $fatherName);
+        $father = $father !== '' ? mb_substr($father, 0, 120) : 'Not given';
+        $bornOn = filled($dateOfBirth) ? (string) $dateOfBirth : '2000-01-01';
+        $genderValue = in_array($gender, [Gender::Male->value, Gender::Female->value, Gender::Other->value], true)
+            ? (string) $gender
+            : Gender::Other->value;
+        $gaps = [];
+
+        if ($father === 'Not given') {
+            $gaps[] = 'Father name was not collected on WhatsApp.';
+        }
+
+        if ($bornOn === '2000-01-01') {
+            $gaps[] = 'Date of birth was not collected on WhatsApp.';
+        }
+
+        $gapNote = $gaps === [] ? '' : "\n".implode(' ', $gaps).' Please update the student.';
 
         try {
             app(EnquiryService::class)->create([
                 'name' => $name,
-                'father_name' => 'Not given',
-                'date_of_birth' => '2000-01-01',
-                'gender' => Gender::Other->value,
+                'father_name' => $father,
+                'date_of_birth' => $bornOn,
+                'gender' => $genderValue,
                 'mobile' => $tenDigit,
                 'course_id' => $courseId ?: DefaultCourse::undecided()->id,
-                'discussion_summary' => $summary."\nDate of birth was not collected on WhatsApp. Please update the student.",
+                'discussion_summary' => $summary.$gapNote,
                 'remarks' => $marker,
                 'visit_status' => VisitStatus::FollowUpRequired->value,
             ], null, LeadSource::WhatsApp);
@@ -775,7 +792,13 @@ class WhatsAppInchatFormService
             return ['status' => 'failed', 'error' => 'Type the message for a reply that is not a button.'];
         }
 
-        $prepared = $this->prepareChatButtons($buttons);
+        $preparedButtons = $this->prepareChatButtons($buttons);
+
+        if (($preparedButtons['error'] ?? '') !== '') {
+            return ['status' => 'failed', 'error' => (string) $preparedButtons['error']];
+        }
+
+        $prepared = $preparedButtons['buttons'];
 
         if ($prepared === []) {
             return ['status' => 'failed', 'error' => 'Add at least one button.'];
@@ -830,6 +853,7 @@ class WhatsAppInchatFormService
                         'sort' => $questionIndex,
                         'field_type' => $question['field_type'],
                         'label' => $question['label'],
+                        'saves_as' => $question['saves_as'],
                         'is_required' => $question['is_required'],
                         'choices' => $question['choices'],
                     ]);
@@ -864,6 +888,7 @@ class WhatsAppInchatFormService
                     'id' => $question->id,
                     'label' => $question->label,
                     'field_type' => $question->field_type,
+                    'saves_as' => (string) ($question->saves_as ?: 'reply'),
                     'is_required' => $question->is_required,
                     'choices' => implode("\n", $question->choices ?? []),
                 ])->all(),
@@ -873,12 +898,27 @@ class WhatsAppInchatFormService
 
     /**
      * @param  list<mixed>  $buttons
-     * @return list<array{title: string, action: string, handoff_message: ?string, questions: list<array{field_type: string, label: string, is_required: bool, choices: ?array}>}>
+     * @return array{buttons: list<array{title: string, action: string, handoff_message: ?string, questions: list<array{field_type: string, label: string, saves_as: string, is_required: bool, choices: ?array}>}>, error: string}
      */
     protected function prepareChatButtons(array $buttons): array
     {
         $prepared = [];
         $titles = [];
+        $leadNames = [
+            'child_name' => "the child's name",
+            'father_name' => "the father's name",
+            'date_of_birth' => 'the date of birth',
+            'gender' => 'the gender',
+            'course' => 'the course',
+        ];
+        $allowedSaves = [
+            'short_text' => ['reply', 'child_name', 'father_name'],
+            'date' => ['reply', 'date_of_birth'],
+            'course_list' => ['reply', 'course'],
+            'choices' => ['reply', 'gender'],
+            'note' => ['reply'],
+            'mobile' => ['reply'],
+        ];
 
         foreach ($buttons as $button) {
             if (! is_array($button) || count($prepared) >= 3) {
@@ -894,6 +934,7 @@ class WhatsAppInchatFormService
 
             $titles[mb_strtolower($title)] = true;
             $questions = [];
+            $usedLeadFields = [];
 
             if ($action === 'questions') {
                 foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
@@ -902,9 +943,8 @@ class WhatsAppInchatFormService
                     }
 
                     $type = (string) ($question['field_type'] ?? 'short_text');
-                    $allowed = ['short_text', 'note', 'date', 'mobile', 'choices', 'course_list'];
 
-                    if (! in_array($type, $allowed, true)) {
+                    if (! isset($allowedSaves[$type])) {
                         $type = 'short_text';
                     }
 
@@ -912,6 +952,23 @@ class WhatsAppInchatFormService
 
                     if ($label === '') {
                         continue;
+                    }
+
+                    $savesAs = (string) ($question['saves_as'] ?? 'reply');
+
+                    if (! in_array($savesAs, $allowedSaves[$type], true)) {
+                        $savesAs = 'reply';
+                    }
+
+                    if ($savesAs !== 'reply' && isset($usedLeadFields[$savesAs])) {
+                        return [
+                            'buttons' => [],
+                            'error' => 'The '.$title.' button uses '.$leadNames[$savesAs].' on more than one question.',
+                        ];
+                    }
+
+                    if ($savesAs !== 'reply') {
+                        $usedLeadFields[$savesAs] = true;
                     }
 
                     $choices = null;
@@ -925,6 +982,10 @@ class WhatsAppInchatFormService
                             ->take(3)
                             ->all();
 
+                        if ($choices === [] && $savesAs === 'gender') {
+                            $choices = ['Male', 'Female', 'Other'];
+                        }
+
                         if ($choices === []) {
                             continue;
                         }
@@ -933,7 +994,8 @@ class WhatsAppInchatFormService
                     $questions[] = [
                         'field_type' => $type,
                         'label' => $label,
-                        'is_required' => ! empty($question['is_required']),
+                        'saves_as' => $savesAs,
+                        'is_required' => $savesAs !== 'reply' || ! empty($question['is_required']),
                         'choices' => $choices,
                     ];
                 }
@@ -951,7 +1013,7 @@ class WhatsAppInchatFormService
             ];
         }
 
-        return $prepared;
+        return ['buttons' => $prepared, 'error' => ''];
     }
 
     protected function prepareFields(array $fields): array

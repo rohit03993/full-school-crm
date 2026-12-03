@@ -8,6 +8,39 @@
         'choices' => 'They pick one',
         'course_list' => 'They pick a course',
     ];
+    $saveAsLabels = [
+        'reply' => 'Keep it in the chat notes',
+        'child_name' => "Child's name on the lead",
+        'father_name' => "Father's name on the lead",
+        'date_of_birth' => 'Date of birth on the lead',
+        'gender' => 'Gender on the lead',
+        'course' => 'Course on the lead',
+    ];
+    $saveAsForType = [
+        'short_text' => ['reply', 'child_name', 'father_name'],
+        'date' => ['reply', 'date_of_birth'],
+        'course_list' => ['reply', 'course'],
+        'choices' => ['reply', 'gender'],
+    ];
+    $leadLabels = [
+        'child_name' => "Child's name",
+        'father_name' => "Father's name",
+        'date_of_birth' => 'Date of birth',
+        'gender' => 'Gender',
+        'course' => 'Course',
+    ];
+    $leadFilled = [];
+    foreach ($buttons as $button) {
+        if (($button['action'] ?? '') === 'handoff') {
+            continue;
+        }
+        foreach ($button['questions'] ?? [] as $question) {
+            $savesAs = (string) ($question['saves_as'] ?? 'reply');
+            if (isset($leadLabels[$savesAs])) {
+                $leadFilled[$savesAs] = $leadLabels[$savesAs];
+            }
+        }
+    }
 @endphp
 
 <button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
@@ -60,7 +93,7 @@
                             <span class="crm-flow__label">Message, then staff reply in the inbox</span>
                             <textarea wire:model.live.debounce.300ms="chatButtons.{{ $index }}.handoff_message" rows="2" maxlength="300" class="crm-flow__field"></textarea>
                         </label>
-                        <p class="crm-flow__locked">This button does not create a lead.</p>
+                        <p class="crm-flow__locked">Staff get a bell. This button does not create a lead.</p>
                     @else
                         @foreach ($button['questions'] ?? [] as $questionIndex => $question)
                             <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid #f5f5f4;" wire:key="q-{{ $question['key'] ?? $questionIndex }}">
@@ -79,13 +112,28 @@
                                 @if (($question['field_type'] ?? '') === 'choices')
                                     <label style="display:block; margin-top:0.65rem;">
                                         <span class="crm-flow__label">Up to 3 options, one on each line</span>
-                                        <textarea wire:model.live.debounce.300ms="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.choices" rows="3" class="crm-flow__field" placeholder="Class 8&#10;Class 9"></textarea>
+                                        <textarea wire:model.live.debounce.300ms="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.choices" rows="3" class="crm-flow__field" placeholder="{{ ($question['saves_as'] ?? '') === 'gender' ? "Male\nFemale\nOther" : "Class 8\nClass 9" }}"></textarea>
                                     </label>
                                 @endif
-                                <label class="crm-flow__check">
-                                    <input type="checkbox" wire:model.live="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.is_required" />
-                                    They must answer this
-                                </label>
+                                @if (isset($saveAsForType[$question['field_type'] ?? '']))
+                                    <label style="display:block; margin-top:0.65rem;">
+                                        <span class="crm-flow__label">Where this answer goes</span>
+                                        <select wire:model.live="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.saves_as" class="crm-flow__field">
+                                            @foreach ($saveAsForType[$question['field_type']] as $savesAs)
+                                                <option value="{{ $savesAs }}">{{ $saveAsLabels[$savesAs] }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    @if (($question['saves_as'] ?? 'reply') !== 'reply')
+                                        <p class="crm-flow__locked">The parent must answer this. It is written on the lead.</p>
+                                    @endif
+                                @endif
+                                @if (($question['saves_as'] ?? 'reply') === 'reply')
+                                    <label class="crm-flow__check">
+                                        <input type="checkbox" wire:model.live="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.is_required" />
+                                        They must answer this
+                                    </label>
+                                @endif
                                 <div class="crm-flow__row">
                                     <button type="button" class="crm-flow__mini" wire:click="removeChatQuestion({{ $index }}, {{ $questionIndex }})">Remove question</button>
                                 </div>
@@ -131,7 +179,6 @@
                 <span wire:loading wire:target="save">Saving…</span>
             </button>
         </div>
-        <p class="crm-flow__locked">A finished chat is saved under All leads and on this card. Father name and date of birth still need a check, unless you ask those questions here.</p>
     </div>
     <aside class="crm-flow__preview">
         <div class="crm-flow__phone">
@@ -143,7 +190,32 @@
                     <small>{{ trim((string) ($button['title'] ?? '')) !== '' ? $button['title'] : 'Button' }}</small>
                 @endforeach
             </p>
+            @foreach ($buttons as $button)
+                @if (($button['action'] ?? '') === 'handoff')
+                    @continue
+                @endif
+                @foreach (array_slice($button['questions'] ?? [], 0, 2) as $question)
+                    @if (trim((string) ($question['label'] ?? '')) === '')
+                        @continue
+                    @endif
+                    <p class="crm-flow__bubble crm-flow__bubble--us">{{ $question['label'] }}</p>
+                @endforeach
+                @break
+            @endforeach
             <p class="crm-flow__bubble crm-flow__bubble--us">{{ trim((string) ($chatThanks ?? '')) !== '' ? $chatThanks : 'Thank you' }}</p>
+        </div>
+        <div class="crm-flow__lead">
+            <h3>What the office gets</h3>
+            @if ($leadFilled === [])
+                <p>The lead name stays “WhatsApp lead” until one answer is marked as the child's name.</p>
+            @else
+                <ul>
+                    @foreach ($leadFilled as $label)
+                        <li>{{ $label }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            <p style="margin-top:0.45rem;">A finished chat is under All leads and on this card. Talk to office only rings the bell.</p>
         </div>
     </aside>
 </div>

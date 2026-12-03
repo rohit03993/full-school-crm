@@ -14,6 +14,7 @@ class WhatsAppChatQuestion extends Model
         'sort',
         'field_type',
         'label',
+        'saves_as',
         'is_required',
         'choices',
     ];

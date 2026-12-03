@@ -3,14 +3,21 @@
 namespace App\Services;
 
 use App\Enums\CourseStatus;
+use App\Enums\CrmPermission;
+use App\Enums\Gender;
 use App\Enums\MetaWhatsAppMessageStatus;
+use App\Enums\RoleName;
 use App\Enums\WhatsAppMessageSource;
 use App\Enums\WhatsAppSendActor;
+use App\Filament\Pages\WhatsAppInboxPage;
 use App\Models\Course;
+use App\Models\User;
 use App\Models\WhatsAppChatButton;
 use App\Models\WhatsAppChatQuestion;
 use App\Models\WhatsAppChatSession;
 use App\Models\WhatsAppInchatForm;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
 class WhatsAppChatPathService
@@ -169,6 +176,7 @@ class WhatsAppChatPathService
         if ($button->action === 'handoff') {
             $session->status = 'handoff';
             $session->save();
+            $this->tellOffice($session);
             $this->sendText($session->phone, (string) $button->handoff_message, $button->form);
 
             return;
@@ -218,6 +226,7 @@ class WhatsAppChatPathService
             'label' => $question->label,
             'value' => $value,
             'field_type' => $question->field_type,
+            'saves_as' => (string) ($question->saves_as ?: 'reply'),
         ];
         $session->answers = $answers;
         $session->question_index = $session->question_index + 1;
@@ -246,6 +255,9 @@ class WhatsAppChatPathService
 
         $lines = ['Button: '.($session->button?->title ?? '')];
         $childName = '';
+        $fatherName = '';
+        $dateOfBirth = null;
+        $gender = null;
         $courseId = null;
 
         foreach (is_array($session->answers) ? $session->answers : [] as $answer) {
@@ -254,13 +266,35 @@ class WhatsAppChatPathService
             }
 
             $lines[] = ($answer['label'] ?? 'Answer').': '.($answer['value'] ?? '');
+            $savesAs = (string) ($answer['saves_as'] ?? 'reply');
+            $value = trim((string) ($answer['value'] ?? ''));
 
-            if ($childName === '' && ($answer['field_type'] ?? '') === 'short_text' && filled($answer['value'] ?? null)) {
-                $childName = (string) $answer['value'];
+            if ($value === '') {
+                continue;
             }
 
-            if (($answer['field_type'] ?? '') === 'course_list' && filled($answer['value'] ?? null)) {
-                $courseId = Course::query()->where('status', CourseStatus::Active->value)->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $answer['value'])])->value('id');
+            if ($savesAs === 'child_name' || ($childName === '' && $savesAs === 'reply' && ($answer['field_type'] ?? '') === 'short_text')) {
+                $childName = $value;
+            }
+
+            if ($savesAs === 'father_name') {
+                $fatherName = $value;
+            }
+
+            if ($savesAs === 'date_of_birth') {
+                $dateOfBirth = $value;
+            }
+
+            if ($savesAs === 'gender') {
+                $gender = match (mb_strtolower($value)) {
+                    'male', 'boy', 'm' => Gender::Male->value,
+                    'female', 'girl', 'f' => Gender::Female->value,
+                    default => Gender::Other->value,
+                };
+            }
+
+            if ($savesAs === 'course' || ($answer['field_type'] ?? '') === 'course_list') {
+                $courseId = Course::query()->where('status', CourseStatus::Active->value)->whereRaw('LOWER(name) = ?', [mb_strtolower($value)])->value('id');
                 $courseId = $courseId ? (int) $courseId : null;
             }
         }
@@ -272,6 +306,9 @@ class WhatsAppChatPathService
             $childName,
             $courseId,
             $wamid,
+            $fatherName,
+            $dateOfBirth,
+            $gender,
         );
 
         $this->sendText($session->phone, (string) $form->thanks_message, $form);
@@ -308,6 +345,10 @@ class WhatsAppChatPathService
 
         if ($question->field_type === 'mobile') {
             $body .= "\nSend a 10 digit mobile number.";
+        }
+
+        if ($question->field_type === 'date') {
+            $body .= "\nSend the date as 15-08-2012.";
         }
 
         $this->sendText($session->phone, $body, $session->form);
@@ -352,6 +393,16 @@ class WhatsAppChatPathService
             return ['ok' => false, 'error' => 'Please tap one of the options.'];
         }
 
+        if ($question->field_type === 'date') {
+            $date = $this->parsedDate($value);
+
+            if ($date === null) {
+                return ['ok' => false, 'error' => 'Please send a real date, like 15-08-2012.'];
+            }
+
+            return ['ok' => true, 'value' => $date];
+        }
+
         if ($question->field_type === 'course_list') {
             $name = Course::query()
                 ->where('status', CourseStatus::Active->value)
@@ -366,6 +417,72 @@ class WhatsAppChatPathService
         }
 
         return ['ok' => true, 'value' => mb_substr($value, 0, 500)];
+    }
+
+    protected function parsedDate(string $value): ?string
+    {
+        foreach (['Y-m-d', 'd-m-Y', 'd/m/Y', 'd.m.Y', 'd-m-y', 'd/m/y'] as $format) {
+            $date = \DateTime::createFromFormat('!'.$format, $value);
+            $errors = \DateTime::getLastErrors();
+
+            if (! $date || (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0))) {
+                continue;
+            }
+
+            if ($date > new \DateTime('today') || $date < new \DateTime('1950-01-01')) {
+                return null;
+            }
+
+            return $date->format('Y-m-d');
+        }
+
+        return null;
+    }
+
+    protected function tellOffice(WhatsAppChatSession $session): void
+    {
+        try {
+            $staff = User::query()
+                ->where('is_active', true)
+                ->role(RoleName::SuperAdmin->value)
+                ->get();
+
+            try {
+                $inboxStaff = User::query()
+                    ->where('is_active', true)
+                    ->permission(CrmPermission::WhatsappInbox->value)
+                    ->get();
+                $staff = $staff->merge($inboxStaff)->unique('id');
+            } catch (\Throwable) {
+                // The inbox permission row may not exist yet.
+            }
+
+            if ($staff->isEmpty()) {
+                return;
+            }
+
+            $formName = $session->form?->name ?: 'A WhatsApp chat';
+            $notification = Notification::make()
+                ->title('A parent is waiting for the office')
+                ->body($formName.'. Open the WhatsApp inbox and reply in that chat.');
+
+            try {
+                $notification->actions([
+                    Action::make('openInbox')
+                        ->label('Open inbox')
+                        ->url(WhatsAppInboxPage::getUrl()),
+                ]);
+            } catch (\Throwable) {
+                // The page address is optional. The bell still shows.
+            }
+
+            $notification->sendToDatabase($staff);
+        } catch (\Throwable $exception) {
+            Log::warning('WhatsApp office notice was not saved', [
+                'phone' => $session->phone,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     protected function currentQuestion(WhatsAppChatSession $session): ?WhatsAppChatQuestion

@@ -150,6 +150,14 @@
     .dark .crm-flow__bubble--them { background: transparent; border-color: rgba(255,255,255,.12); color: #fafaf9; }
     .dark .crm-flow__bubble--us { background: rgba(234,88,12,.15); color: #fdba74; }
     .crm-flow__bubble small { display: block; margin-top: 0.2rem; color: #78716c; }
+    .crm-flow__lead {
+        margin-top: 0.85rem; padding: 0.85rem; border: 1px solid #e7e5e4; border-radius: 0.9rem; background: #fff;
+    }
+    .dark .crm-flow__lead { border-color: rgba(255,255,255,.1); background: transparent; }
+    .crm-flow__lead h3 { margin: 0 0 0.35rem; font-size: 0.95rem; font-weight: 700; color: #1c1917; }
+    .dark .crm-flow__lead h3 { color: #fafaf9; }
+    .crm-flow__lead p, .crm-flow__lead li { margin: 0; font-size: 0.84rem; line-height: 1.45; color: #57534e; }
+    .crm-flow__lead ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
     .crm-flow__step {
         display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem;
         padding: 0.95rem 1rem; border: 1px solid #e7e5e4; border-radius: 0.9rem; background: #fff;
