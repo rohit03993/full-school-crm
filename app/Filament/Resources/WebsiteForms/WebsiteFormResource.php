@@ -131,7 +131,8 @@ class WebsiteFormResource extends Resource
                         ->helperText('One website field per line, in the same order as the template blanks. Leave blank to send the student name as the first blank.')
                         ->visible(fn (Get $get): bool => (bool) $get('whatsapp_enabled')),
                 ]),
-            Section::make('Share this link')
+            Section::make('Give this to the website')
+                ->description('Approve the form, generate a key, and copy this block. A new website uses this same address pattern. No further CRM code change is required.')
                 ->visibleOn('edit')
                 ->schema([
                     Placeholder::make('public_link')
@@ -142,7 +143,7 @@ class WebsiteFormResource extends Resource
                             }
 
                             $note = $record->isActive()
-                                ? 'This link is open. Copy it onto the website.'
+                                ? 'Open this when the visitor should fill the form on the CRM.'
                                 : 'Approve the form before sharing this link.';
 
                             return new HtmlString(
@@ -150,15 +151,25 @@ class WebsiteFormResource extends Resource
                             );
                         }),
                     Placeholder::make('endpoint')
-                        ->label('Advanced address')
-                        ->content(fn (?WebsiteForm $record): HtmlString => new HtmlString(
-                            '<code>'.e($record?->endpointUrl() ?? '').'</code>'
-                        )),
-                    Placeholder::make('key_state')
-                        ->label('API key')
-                        ->content(fn (?WebsiteForm $record): string => $record?->currentKey()?->key_prefix
-                            ? $record->currentKey()->key_prefix.'…  A key is only for a website that sends leads from its own server. The shared link does not need one.'
-                            : 'No key. The shared link does not need one.'),
+                        ->label('API address')
+                        ->content(function (?WebsiteForm $record): HtmlString {
+                            if ($record === null) {
+                                return new HtmlString('');
+                            }
+
+                            $key = $record->currentKey()?->key_prefix
+                                ? 'A key is active. Generate a new key to replace it. The full key is shown only once.'
+                                : 'No key yet. Click Generate API key and copy it once.';
+
+                            return new HtmlString(
+                                '<div class="space-y-2 text-sm">'
+                                .'<p><strong>POST</strong> <code>'.e($record->endpointUrl()).'</code></p>'
+                                .'<p>'.e($key).'</p>'
+                                .'<pre class="overflow-x-auto rounded-lg bg-gray-950 p-3 text-xs text-gray-100">'
+                                .e($record->apiExample())
+                                .'</pre></div>'
+                            );
+                        }),
                 ]),
         ]);
     }

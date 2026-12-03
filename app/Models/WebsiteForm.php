@@ -78,6 +78,28 @@ class WebsiteForm extends Model
         return url('/f/'.$this->slug);
     }
 
+    /**
+     * The answers a website must send. Built from this form, so each form has its own example.
+     */
+    public function apiExample(): string
+    {
+        $body = [
+            'apiKey' => 'paste the key from Generate API key',
+            $this->name_field => 'Student name',
+            $this->mobile_field => '9876543210',
+        ];
+
+        if (filled($this->parent_field)) {
+            $body[$this->parent_field] = 'Parent name';
+        }
+
+        foreach ($this->questions() as $question) {
+            $body[$question['key']] = $question['options'][0] ?? $question['label'];
+        }
+
+        return json_encode($body, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+    }
+
     public function returnUrl(): ?string
     {
         $url = trim((string) $this->website_url);

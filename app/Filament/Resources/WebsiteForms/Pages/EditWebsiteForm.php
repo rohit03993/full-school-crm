@@ -64,7 +64,7 @@ class EditWebsiteForm extends EditRecord
 
                     Notification::make()
                         ->title('Form approved')
-                        ->body('Copy the form link and put it on the website.')
+                        ->body('Copy the form link, or give the website the API address and key.')
                         ->success()
                         ->send();
                 }),
