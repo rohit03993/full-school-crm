@@ -18,6 +18,8 @@ use App\Models\MetaWhatsAppMessage;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\WhatsAppChatButton;
+use App\Models\WhatsAppChatQuestion;
 use App\Models\WhatsAppInchatForm;
 use App\Models\WhatsAppInchatFormField;
 use App\Support\CrmCacheInvalidator;
@@ -212,6 +214,10 @@ class WhatsAppInchatFormService
             if ($response !== null) {
                 $this->saveFinishedForm($phone, $response, $wamid, $record);
 
+                return;
+            }
+
+            if (app(WhatsAppChatPathService::class)->handleInbound($phone, $parsed, $message, $wamid)) {
                 return;
             }
 
@@ -604,6 +610,56 @@ class WhatsAppInchatFormService
         }
     }
 
+    public function recordChatLead(string $phone, WhatsAppInchatForm $form, string $summary, string $childName, ?int $courseId, ?string $wamid): void
+    {
+        $marker = filled($wamid) ? 'whatsapp_lead:'.$wamid : null;
+
+        if ($marker && Visit::query()->where('remarks', $marker)->exists()) {
+            return;
+        }
+
+        $student = $this->studentForPhone($phone);
+
+        if ($student && $student->activeEnrollment()->exists()) {
+            return;
+        }
+
+        $enquiry = $student
+            ? Enquiry::query()->where('student_id', $student->id)->latest('id')->first()
+            : null;
+
+        if ($enquiry && $student) {
+            $this->addLeadAnswers($student, $enquiry, $summary, $marker);
+
+            return;
+        }
+
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $tenDigit = strlen($digits) === 12 && str_starts_with($digits, '91')
+            ? substr($digits, 2)
+            : $digits;
+        $name = trim($childName) !== '' ? mb_substr(trim($childName), 0, 120) : 'WhatsApp lead';
+
+        try {
+            app(EnquiryService::class)->create([
+                'name' => $name,
+                'father_name' => 'Not given',
+                'date_of_birth' => '2000-01-01',
+                'gender' => Gender::Other->value,
+                'mobile' => $tenDigit,
+                'course_id' => $courseId ?: DefaultCourse::undecided()->id,
+                'discussion_summary' => $summary."\nDate of birth was not collected on WhatsApp. Please update the student.",
+                'remarks' => $marker,
+                'visit_status' => VisitStatus::FollowUpRequired->value,
+            ], null, LeadSource::WhatsApp);
+        } catch (ValidationException $exception) {
+            Log::warning('WhatsApp chat lead was not saved', [
+                'phone' => $phone,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+
     protected function addLeadAnswers(Student $student, Enquiry $enquiry, string $summary, ?string $marker): void
     {
         Visit::query()->create([
@@ -682,6 +738,222 @@ class WhatsAppInchatFormService
      * @param  list<array<string, mixed>>  $fields
      * @return list<array{id: ?int, field_type: WhatsAppInchatFieldType, label: string, is_required: bool, choices: ?list<string>, show_when: ?string}>
      */
+    /**
+     * @param  array<string, mixed>  $state
+     * @return array{status: string, form?: WhatsAppInchatForm, error?: string}
+     */
+    public function saveChat(array $state, ?int $formId = null, bool $publish = false): array
+    {
+        $name = trim((string) ($state['name'] ?? ''));
+        $word = $this->normalizeWord((string) ($state['trigger_word'] ?? ''));
+        $welcome = trim((string) ($state['welcome_message'] ?? ''));
+        $thanks = trim((string) ($state['thanks_message'] ?? ''));
+        $fallback = trim((string) ($state['fallback_message'] ?? ''));
+        $buttons = is_array($state['buttons'] ?? null) ? $state['buttons'] : [];
+
+        if ($name === '') {
+            return ['status' => 'failed', 'error' => 'Type a name for the chat.'];
+        }
+
+        if ($word === '' || ! preg_match('/^[a-z][a-z0-9]{0,19}$/', $word)) {
+            return ['status' => 'failed', 'error' => 'The word must be one word, using letters and numbers.'];
+        }
+
+        if ($word === 'visit') {
+            return ['status' => 'failed', 'error' => 'The word visit is already used by the campus visit form.'];
+        }
+
+        if ($welcome === '') {
+            return ['status' => 'failed', 'error' => 'Type the first message the parent sees.'];
+        }
+
+        if ($thanks === '') {
+            return ['status' => 'failed', 'error' => 'Type the thank-you message.'];
+        }
+
+        if ($fallback === '') {
+            return ['status' => 'failed', 'error' => 'Type the message for a reply that is not a button.'];
+        }
+
+        $prepared = $this->prepareChatButtons($buttons);
+
+        if ($prepared === []) {
+            return ['status' => 'failed', 'error' => 'Add at least one button.'];
+        }
+
+        $existing = $formId ? WhatsAppInchatForm::query()->find($formId) : null;
+
+        if ($existing && ! $existing->isChat()) {
+            return ['status' => 'failed', 'error' => 'This flow is a question form. Open a chat to change these buttons.'];
+        }
+
+        $duplicate = WhatsAppInchatForm::query()
+            ->where('trigger_word', $word)
+            ->when($formId, fn ($query) => $query->where('id', '!=', $formId))
+            ->exists();
+
+        if ($duplicate) {
+            return ['status' => 'failed', 'error' => 'This word is already used.'];
+        }
+
+        $form = DB::transaction(function () use ($existing, $name, $word, $welcome, $thanks, $fallback, $prepared, $publish, $state): WhatsAppInchatForm {
+            $form = $existing ?? new WhatsAppInchatForm;
+            $wasPublished = $form->exists && $form->status === 'published';
+
+            $form->fill([
+                'name' => mb_substr($name, 0, 80),
+                'kind' => 'chat',
+                'audience' => WhatsAppInchatAudience::EducationLead,
+                'trigger_word' => $word,
+                'button_label' => 'Open',
+                'welcome_message' => mb_substr($welcome, 0, 500),
+                'thanks_message' => mb_substr($thanks, 0, 300),
+                'fallback_message' => mb_substr($fallback, 0, 300),
+                'enabled' => array_key_exists('enabled', $state) ? ! empty($state['enabled']) : ($form->exists ? $form->enabled : true),
+                'status' => $publish || $wasPublished ? 'published' : 'draft',
+                'needs_republish' => false,
+                'published_at' => $publish || $wasPublished ? ($form->published_at ?? now()) : null,
+            ]);
+            $form->save();
+            $form->chatButtons()->delete();
+
+            foreach ($prepared as $index => $button) {
+                $saved = $form->chatButtons()->create([
+                    'sort' => $index,
+                    'title' => $button['title'],
+                    'action' => $button['action'],
+                    'handoff_message' => $button['handoff_message'],
+                ]);
+
+                foreach ($button['questions'] as $questionIndex => $question) {
+                    $saved->questions()->create([
+                        'sort' => $questionIndex,
+                        'field_type' => $question['field_type'],
+                        'label' => $question['label'],
+                        'is_required' => $question['is_required'],
+                        'choices' => $question['choices'],
+                    ]);
+                }
+            }
+
+            return $form->fresh(['chatButtons.questions']);
+        });
+
+        return ['status' => 'success', 'form' => $form];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function chatState(WhatsAppInchatForm $form): array
+    {
+        $form->load('chatButtons.questions');
+
+        return [
+            'name' => $form->name,
+            'trigger_word' => $form->trigger_word,
+            'welcome_message' => (string) $form->welcome_message,
+            'thanks_message' => (string) $form->thanks_message,
+            'fallback_message' => (string) $form->fallback_message,
+            'buttons' => $form->chatButtons->map(fn (WhatsAppChatButton $button): array => [
+                'id' => $button->id,
+                'title' => $button->title,
+                'action' => $button->action,
+                'handoff_message' => (string) $button->handoff_message,
+                'questions' => $button->questions->map(fn (WhatsAppChatQuestion $question): array => [
+                    'id' => $question->id,
+                    'label' => $question->label,
+                    'field_type' => $question->field_type,
+                    'is_required' => $question->is_required,
+                    'choices' => implode("\n", $question->choices ?? []),
+                ])->all(),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * @param  list<mixed>  $buttons
+     * @return list<array{title: string, action: string, handoff_message: ?string, questions: list<array{field_type: string, label: string, is_required: bool, choices: ?array}>}>
+     */
+    protected function prepareChatButtons(array $buttons): array
+    {
+        $prepared = [];
+        $titles = [];
+
+        foreach ($buttons as $button) {
+            if (! is_array($button) || count($prepared) >= 3) {
+                continue;
+            }
+
+            $title = mb_substr(trim((string) ($button['title'] ?? '')), 0, 20);
+            $action = ($button['action'] ?? '') === 'handoff' ? 'handoff' : 'questions';
+
+            if ($title === '' || isset($titles[mb_strtolower($title)])) {
+                continue;
+            }
+
+            $titles[mb_strtolower($title)] = true;
+            $questions = [];
+
+            if ($action === 'questions') {
+                foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
+                    if (! is_array($question) || count($questions) >= 8) {
+                        continue;
+                    }
+
+                    $type = (string) ($question['field_type'] ?? 'short_text');
+                    $allowed = ['short_text', 'note', 'date', 'mobile', 'choices', 'course_list'];
+
+                    if (! in_array($type, $allowed, true)) {
+                        $type = 'short_text';
+                    }
+
+                    $label = mb_substr(trim((string) ($question['label'] ?? '')), 0, 80);
+
+                    if ($label === '') {
+                        continue;
+                    }
+
+                    $choices = null;
+
+                    if ($type === 'choices') {
+                        $choices = collect(preg_split('/\r\n|\r|\n/', (string) ($question['choices'] ?? '')) ?: [])
+                            ->map(fn (string $choice): string => mb_substr(trim($choice), 0, 20))
+                            ->filter(fn (string $choice): bool => $choice !== '')
+                            ->unique()
+                            ->values()
+                            ->take(3)
+                            ->all();
+
+                        if ($choices === []) {
+                            continue;
+                        }
+                    }
+
+                    $questions[] = [
+                        'field_type' => $type,
+                        'label' => $label,
+                        'is_required' => ! empty($question['is_required']),
+                        'choices' => $choices,
+                    ];
+                }
+            }
+
+            $handoff = trim((string) ($button['handoff_message'] ?? ''));
+
+            $prepared[] = [
+                'title' => $title,
+                'action' => $action,
+                'handoff_message' => $action === 'handoff'
+                    ? mb_substr($handoff !== '' ? $handoff : 'Please wait. The office will reply in this chat.', 0, 300)
+                    : null,
+                'questions' => $questions,
+            ];
+        }
+
+        return $prepared;
+    }
+
     protected function prepareFields(array $fields): array
     {
         $prepared = [];

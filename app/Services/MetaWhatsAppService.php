@@ -1355,6 +1355,91 @@ class MetaWhatsAppService
     }
 
     /**
+     * Up to 3 tap buttons under one message. WhatsApp allows 20 characters on each button.
+     *
+     * @param  list<array{id: string, title: string}>  $buttons
+     * @return array{status: string, response?: mixed, error?: string, message_id?: string}
+     */
+    public function sendReplyButtons(string $phone, string $body, array $buttons): array
+    {
+        if (! $this->isConfigured()) {
+            return ['status' => 'failed', 'error' => 'WhatsApp is not configured. Open '.CrmNavigation::whatsAppMenu('Connection & Setup').' and save credentials.'];
+        }
+
+        $destination = $this->destinationE164($phone);
+
+        if (! $destination) {
+            return ['status' => 'failed', 'error' => 'Invalid Indian mobile number.'];
+        }
+
+        $body = trim($body);
+        $replies = [];
+
+        foreach (array_slice($buttons, 0, 3) as $button) {
+            $title = trim((string) ($button['title'] ?? ''));
+            $id = trim((string) ($button['id'] ?? ''));
+
+            if ($title === '' || $id === '') {
+                continue;
+            }
+
+            $replies[] = [
+                'type' => 'reply',
+                'reply' => [
+                    'id' => mb_substr($id, 0, 256),
+                    'title' => mb_substr($title, 0, 20),
+                ],
+            ];
+        }
+
+        if ($body === '' || $replies === []) {
+            return ['status' => 'failed', 'error' => 'A button message needs text and at least one button.'];
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'to' => $destination,
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'button',
+                'body' => ['text' => mb_substr($body, 0, 1024)],
+                'action' => ['buttons' => $replies],
+            ],
+        ];
+
+        $url = $this->graphUrl($this->phoneNumberId().'/messages');
+
+        try {
+            $response = Http::timeout(30)
+                ->withToken((string) $this->accessToken())
+                ->acceptJson()
+                ->post($url, $payload);
+
+            $data = $response->json();
+
+            if ($response->successful() && is_array($data)) {
+                $messageId = data_get($data, 'messages.0.id');
+
+                return [
+                    'status' => 'success',
+                    'response' => $data,
+                    'message_id' => is_string($messageId) ? $messageId : null,
+                ];
+            }
+
+            return [
+                'status' => 'failed',
+                'error' => $this->parseApiError($data, $response->body()),
+                'response' => $data,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Meta WhatsApp button exception', ['error' => $e->getMessage()]);
+
+            return ['status' => 'failed', 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
      * @return array{status: string, response?: mixed, error?: string, message_id?: string}
      */
     public function sendMedia(

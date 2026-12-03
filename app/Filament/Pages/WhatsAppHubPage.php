@@ -121,7 +121,7 @@ class WhatsAppHubPage extends Page
         if (ManageWhatsAppInchatForms::canAccess()) {
             $cards[] = [
                 'title' => 'Flow builder',
-                'description' => 'A parent types a word, answers your questions, and the reply shows on that flow.',
+                'description' => 'A parent types a word, taps a button, and the answers become a lead.',
                 'url' => ManageWhatsAppInchatForms::getUrl(),
             ];
         }

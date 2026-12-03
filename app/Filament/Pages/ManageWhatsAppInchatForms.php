@@ -47,6 +47,21 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $flowButton = 'Open';
 
+    public bool $editingChat = false;
+
+    public string $chatWelcome = '';
+
+    public string $chatThanks = '';
+
+    public string $chatFallback = '';
+
+    /**
+     * Buttons on the chat that is open for editing.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $chatButtons = [];
+
     /**
      * Questions on the flow that is open for editing.
      *
@@ -108,10 +123,11 @@ class ManageWhatsAppInchatForms extends Page
     {
         $this->openFlowKey = '';
         $this->editingVisit = false;
+        $this->editingChat = true;
         $this->editingId = null;
         $this->editingName = '';
         $this->showEditor = true;
-        $this->fillBuilder($this->freshBuilder());
+        $this->fillChat($this->freshChat());
         $this->focusEditor();
     }
 
@@ -131,7 +147,7 @@ class ManageWhatsAppInchatForms extends Page
 
     public function editFlow(int $formId, WhatsAppInchatFormService $forms): void
     {
-        $form = WhatsAppInchatForm::query()->with('fields')->find($formId);
+        $form = WhatsAppInchatForm::query()->with(['fields', 'chatButtons.questions'])->find($formId);
 
         if (! $form) {
             Notification::make()->title('That flow was not found')->warning()->send();
@@ -144,8 +160,69 @@ class ManageWhatsAppInchatForms extends Page
         $this->editingId = $form->id;
         $this->editingName = $form->name;
         $this->showEditor = true;
-        $this->fillBuilder($forms->formState($form));
+
+        if ($form->isChat()) {
+            $this->editingChat = true;
+            $this->fillChat($forms->chatState($form));
+        } else {
+            $this->editingChat = false;
+            $this->fillBuilder($forms->formState($form));
+        }
+
         $this->focusEditor();
+    }
+
+    public function addChatButton(): void
+    {
+        if (count($this->chatButtons) >= 3) {
+            Notification::make()->title('A chat can have up to 3 buttons')->warning()->send();
+
+            return;
+        }
+
+        $this->chatButtons[] = $this->blankChatButton();
+    }
+
+    public function removeChatButton(int $index): void
+    {
+        if (! isset($this->chatButtons[$index]) || count($this->chatButtons) <= 1) {
+            return;
+        }
+
+        unset($this->chatButtons[$index]);
+        $this->chatButtons = array_values($this->chatButtons);
+    }
+
+    public function addChatQuestion(int $buttonIndex): void
+    {
+        if (! isset($this->chatButtons[$buttonIndex])) {
+            return;
+        }
+
+        $questions = is_array($this->chatButtons[$buttonIndex]['questions'] ?? null)
+            ? $this->chatButtons[$buttonIndex]['questions']
+            : [];
+
+        if (count($questions) >= 8) {
+            Notification::make()->title('A button can have up to 8 questions')->warning()->send();
+
+            return;
+        }
+
+        $questions[] = $this->blankChatQuestion();
+        $this->chatButtons[$buttonIndex]['questions'] = $questions;
+    }
+
+    public function removeChatQuestion(int $buttonIndex, int $questionIndex): void
+    {
+        $questions = $this->chatButtons[$buttonIndex]['questions'] ?? null;
+
+        if (! is_array($questions) || ! isset($questions[$questionIndex])) {
+            return;
+        }
+
+        unset($questions[$questionIndex]);
+        $this->chatButtons[$buttonIndex]['questions'] = array_values($questions);
     }
 
     public function addQuestion(): void
@@ -186,6 +263,7 @@ class ManageWhatsAppInchatForms extends Page
     {
         $this->showEditor = false;
         $this->editingVisit = false;
+        $this->editingChat = false;
 
         if ($this->editingId === null) {
             $this->openFlowKey = '';
@@ -312,6 +390,7 @@ class ManageWhatsAppInchatForms extends Page
     {
         $this->showEditor = false;
         $this->editingVisit = false;
+        $this->editingChat = false;
         $this->editingId = null;
         $this->editingName = '';
     }
@@ -344,6 +423,12 @@ class ManageWhatsAppInchatForms extends Page
 
     public function save(WhatsAppInchatFormService $forms): void
     {
+        if ($this->editingChat) {
+            $this->storeChat($forms, false);
+
+            return;
+        }
+
         $saved = $this->store($forms);
 
         if (! $saved) {
@@ -359,6 +444,12 @@ class ManageWhatsAppInchatForms extends Page
 
     public function publish(WhatsAppInchatFormService $forms): void
     {
+        if ($this->editingChat) {
+            $this->storeChat($forms, true);
+
+            return;
+        }
+
         $saved = $this->store($forms);
 
         if (! $saved) {
@@ -413,22 +504,28 @@ class ManageWhatsAppInchatForms extends Page
             'asks' => 'Course · visit date · note',
         ]];
 
-        $forms = WhatsAppInchatForm::query()->with('fields')->orderBy('name')->get();
+        $forms = WhatsAppInchatForm::query()->with(['fields', 'chatButtons.questions'])->orderBy('name')->get();
 
         foreach ($forms as $form) {
-            $labels = $form->fields->pluck('label')->filter(fn ($label): bool => filled($label))->take(3)->all();
+            $isChat = $form->isChat();
+            $labels = $isChat
+                ? $form->chatButtons->pluck('title')->filter(fn ($label): bool => filled($label))->take(3)->all()
+                : $form->fields->pluck('label')->filter(fn ($label): bool => filled($label))->take(3)->all();
+            $questionCount = $isChat
+                ? (int) $form->chatButtons->sum(fn ($button): int => $button->questions->count())
+                : $form->fields->count();
 
             $cards[] = [
                 'key' => 'form_'.$form->id,
                 'id' => (int) $form->id,
                 'name' => $form->name,
                 'word' => $form->trigger_word,
-                'state' => $form->enabled ? $form->stateLabel() : 'Off',
+                'state' => ! $form->enabled ? 'Off' : ($isChat ? ($form->status === 'published' ? 'Live' : 'Draft') : $form->stateLabel()),
                 'on' => (bool) $form->enabled,
                 'count' => $list->count($form->name),
-                'kind' => 'form',
-                'questions' => $form->fields->count(),
-                'asks' => $labels === [] ? 'No questions yet' : implode(' · ', $labels),
+                'kind' => $isChat ? 'chat' : 'form',
+                'questions' => $questionCount,
+                'asks' => $labels === [] ? ($isChat ? 'No buttons yet' : 'No questions yet') : implode(' · ', $labels),
             ];
         }
 
@@ -562,7 +659,12 @@ class ManageWhatsAppInchatForms extends Page
                     'openKey' => $this->openFlowKey,
                     'listFilter' => $this->listFilter,
                     'editingVisit' => $this->editingVisit,
-                    'showBuilder' => $this->showEditor && ! $this->editingVisit,
+                    'showBuilder' => $this->showEditor && ! $this->editingVisit && ! $this->editingChat,
+                    'showChatBuilder' => $this->showEditor && $this->editingChat,
+                    'chatButtons' => $this->chatButtons,
+                    'chatWelcome' => $this->chatWelcome,
+                    'chatThanks' => $this->chatThanks,
+                    'chatFallback' => $this->chatFallback,
                     'flowName' => $this->flowName,
                     'flowWord' => $this->flowWord,
                     'flowButton' => $this->flowButton,
@@ -672,5 +774,151 @@ class ManageWhatsAppInchatForms extends Page
         $this->fillBuilder($forms->formState($result['form']));
 
         return $result['form'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function freshChat(): array
+    {
+        return [
+            'name' => '',
+            'trigger_word' => '',
+            'welcome_message' => 'Hello. How can we help?',
+            'thanks_message' => 'Thank you. We have received your details.',
+            'fallback_message' => 'Please tap one of the buttons.',
+            'buttons' => [
+                [
+                    'title' => 'Admission',
+                    'action' => 'questions',
+                    'handoff_message' => '',
+                    'questions' => [
+                        [
+                            'label' => 'Your name',
+                            'field_type' => 'short_text',
+                            'is_required' => true,
+                            'choices' => '',
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Talk to office',
+                    'action' => 'handoff',
+                    'handoff_message' => 'Please wait. The office will reply in this chat.',
+                    'questions' => [],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function fillChat(array $state): void
+    {
+        $this->flowName = (string) ($state['name'] ?? '');
+        $this->flowWord = (string) ($state['trigger_word'] ?? '');
+        $this->chatWelcome = (string) ($state['welcome_message'] ?? '');
+        $this->chatThanks = (string) ($state['thanks_message'] ?? '');
+        $this->chatFallback = (string) ($state['fallback_message'] ?? '');
+        $buttons = [];
+
+        foreach (is_array($state['buttons'] ?? null) ? $state['buttons'] : [] as $button) {
+            if (! is_array($button)) {
+                continue;
+            }
+
+            $questions = [];
+
+            foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
+                if (! is_array($question)) {
+                    continue;
+                }
+
+                $question['key'] = (string) ($question['key'] ?? $question['id'] ?? uniqid('cq', true));
+                $question['choices'] = (string) ($question['choices'] ?? '');
+                $questions[] = $question;
+            }
+
+            $button['key'] = (string) ($button['key'] ?? $button['id'] ?? uniqid('cb', true));
+            $button['questions'] = $questions;
+            $buttons[] = $button;
+        }
+
+        $this->chatButtons = $buttons !== [] ? $buttons : [$this->blankChatButton()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function blankChatButton(): array
+    {
+        return [
+            'key' => uniqid('cb', true),
+            'title' => '',
+            'action' => 'questions',
+            'handoff_message' => 'Please wait. The office will reply in this chat.',
+            'questions' => [$this->blankChatQuestion()],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function blankChatQuestion(): array
+    {
+        return [
+            'key' => uniqid('cq', true),
+            'label' => '',
+            'field_type' => 'short_text',
+            'is_required' => false,
+            'choices' => '',
+        ];
+    }
+
+    protected function storeChat(WhatsAppInchatFormService $forms, bool $publish): void
+    {
+        $existing = $this->editingId
+            ? WhatsAppInchatForm::query()->find($this->editingId)
+            : null;
+        $result = $forms->saveChat([
+            'name' => $this->flowName,
+            'trigger_word' => $this->flowWord,
+            'welcome_message' => $this->chatWelcome,
+            'thanks_message' => $this->chatThanks,
+            'fallback_message' => $this->chatFallback,
+            'buttons' => $this->chatButtons,
+            'enabled' => $existing?->enabled ?? true,
+        ], $this->editingId, $publish);
+
+        if (($result['status'] ?? '') !== 'success' || ! isset($result['form'])) {
+            Notification::make()
+                ->title('Could not save')
+                ->body((string) ($result['error'] ?? 'Check the chat and try again.'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->editingId = $result['form']->id;
+        $this->editingName = $result['form']->name;
+        $this->openFlowKey = 'form_'.$result['form']->id;
+        $this->fillChat($forms->chatState($result['form']));
+
+        if ($publish) {
+            $this->showEditor = false;
+            $this->editingChat = false;
+        }
+
+        $live = $result['form']->status === 'published';
+
+        Notification::make()
+            ->title($publish ? 'Chat is on' : ($live ? 'Chat updated' : 'Chat saved'))
+            ->body($live
+                ? 'A parent can open it by typing the word.'
+                : 'Saved here only. Press Put this on WhatsApp when parents should use it.')
+            ->success()
+            ->send();
     }
 }

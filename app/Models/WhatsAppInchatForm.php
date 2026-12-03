@@ -11,9 +11,13 @@ class WhatsAppInchatForm extends Model
     protected $table = 'whatsapp_inchat_forms';
     protected $fillable = [
         'name',
+        'kind',
         'audience',
         'trigger_word',
         'button_label',
+        'welcome_message',
+        'thanks_message',
+        'fallback_message',
         'enabled',
         'status',
         'flow_id',
@@ -48,6 +52,16 @@ class WhatsAppInchatForm extends Model
     public function fields(): HasMany
     {
         return $this->hasMany(WhatsAppInchatFormField::class, 'whatsapp_inchat_form_id')->orderBy('sort')->orderBy('id');
+    }
+
+    public function chatButtons(): HasMany
+    {
+        return $this->hasMany(WhatsAppChatButton::class, 'whatsapp_inchat_form_id')->orderBy('sort')->orderBy('id');
+    }
+
+    public function isChat(): bool
+    {
+        return $this->kind === 'chat';
     }
 
     public function stateLabel(): string

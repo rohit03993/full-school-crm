@@ -226,7 +226,9 @@
 @endphp
 
 <div class="crm-flow">
-    @if ($showBuilder ?? false)
+    @if ($showChatBuilder ?? false)
+        @include('filament.pages.partials.whatsapp-chat-path-builder')
+    @elseif ($showBuilder ?? false)
         <button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
         <div class="crm-flow__work">
             <div style="display:flex; flex-direction:column; gap:0.75rem;">
@@ -415,8 +417,8 @@
     @else
         <ol class="crm-flow__how">
             <li><strong>1. They type a word</strong> Each card starts with one word, such as visit or admission.</li>
-            <li><strong>2. They answer</strong> WhatsApp asks the questions written on that card.</li>
-            <li><strong>3. You read the reply</strong> Open the card. The name and the answers are listed there.</li>
+            <li><strong>2. They tap a button</strong> A chat can ask different questions for each button.</li>
+            <li><strong>3. You read the reply</strong> Open the card, or open All leads. The answers are saved there.</li>
         </ol>
         <div class="crm-flow__bar">
             <p class="crm-flow__lead">Open a card to read replies, change the questions, or turn that word off.</p>

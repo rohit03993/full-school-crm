@@ -1,0 +1,510 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\CourseStatus;
+use App\Enums\MetaWhatsAppMessageStatus;
+use App\Enums\WhatsAppMessageSource;
+use App\Enums\WhatsAppSendActor;
+use App\Models\Course;
+use App\Models\WhatsAppChatButton;
+use App\Models\WhatsAppChatQuestion;
+use App\Models\WhatsAppChatSession;
+use App\Models\WhatsAppInchatForm;
+use Illuminate\Support\Facades\Log;
+
+class WhatsAppChatPathService
+{
+    public function __construct(
+        protected MetaWhatsAppService $meta,
+        protected MetaWhatsAppMessageLogger $logger,
+        protected StudentWhatsAppThreadService $thread,
+        protected WhatsAppProviderResolver $resolver,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $parsed
+     * @param  array<string, mixed>  $message
+     */
+    public function handleInbound(string $phone, array $parsed, array $message, ?string $wamid): bool
+    {
+        try {
+            $storedPhone = $this->thread->normalizePhoneForStorage($phone);
+
+            if ($storedPhone === '') {
+                return false;
+            }
+
+            $buttonId = trim((string) data_get($message, 'interactive.button_reply.id', ''));
+
+            if ($buttonId !== '') {
+                return $this->onButton($storedPhone, $buttonId, $wamid);
+            }
+
+            if (($parsed['message_type'] ?? '') !== 'text') {
+                return false;
+            }
+
+            $text = trim((string) ($parsed['body_preview'] ?? ''));
+            $word = app(WhatsAppInchatFormService::class)->normalizeWord($text);
+            $session = $this->openSession($storedPhone);
+
+            if ($session && $session->status === 'waiting_answer') {
+                $this->acceptAnswer($session, $text, $wamid);
+
+                return true;
+            }
+
+            if ($word !== '' && $word !== 'visit' && $this->metaFormUsesWord($word)) {
+                return false;
+            }
+
+            $chat = $word !== '' ? $this->chatForWord($word) : null;
+
+            if ($chat) {
+                $this->begin($storedPhone, $chat);
+
+                return true;
+            }
+
+            if ($session && $session->status === 'waiting_button') {
+                $this->sendText($storedPhone, (string) $session->form?->fallback_message, $session->form);
+
+                return true;
+            }
+
+            return false;
+        } catch (\Throwable $exception) {
+            Log::error('WhatsApp chat path failed', [
+                'phone' => $phone,
+                'wamid' => $wamid,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    protected function onButton(string $phone, string $buttonId, ?string $wamid): bool
+    {
+        if (str_starts_with($buttonId, 'chatbtn:')) {
+            $button = WhatsAppChatButton::query()->with(['form', 'questions'])->find((int) substr($buttonId, 8));
+
+            if (! $button || ! $button->form || ! $this->chatIsLive($button->form)) {
+                return false;
+            }
+
+            $session = $this->openSession($phone) ?? $this->makeSession($phone, $button->form);
+            $this->startButton($session, $button, $wamid);
+
+            return true;
+        }
+
+        if (! str_starts_with($buttonId, 'chatopt:')) {
+            return false;
+        }
+
+        $parts = explode(':', $buttonId);
+        $questionId = (int) ($parts[1] ?? 0);
+        $choiceIndex = (int) ($parts[2] ?? -1);
+        $session = $this->openSession($phone);
+
+        if (! $session || $session->status !== 'waiting_answer') {
+            return false;
+        }
+
+        $question = $this->currentQuestion($session);
+
+        if (! $question || $question->id !== $questionId) {
+            return true;
+        }
+
+        $choice = $question->choices[$choiceIndex] ?? null;
+
+        if (! filled($choice)) {
+            $this->ask($session, $question, 'Please tap one of the options.');
+
+            return true;
+        }
+
+        $this->storeAndAdvance($session, $question, (string) $choice, $wamid);
+
+        return true;
+    }
+
+    protected function begin(string $phone, WhatsAppInchatForm $form): void
+    {
+        WhatsAppChatSession::query()
+            ->where('phone', $phone)
+            ->whereIn('status', ['waiting_button', 'waiting_answer'])
+            ->update(['status' => 'done']);
+
+        $form->load('chatButtons');
+        $session = $this->makeSession($phone, $form);
+        $buttons = [];
+
+        foreach ($form->chatButtons as $button) {
+            $buttons[] = [
+                'id' => 'chatbtn:'.$button->id,
+                'title' => $button->title,
+            ];
+        }
+
+        $sent = $this->sendButtons($phone, (string) $form->welcome_message, $buttons, $form);
+
+        if (! $sent) {
+            $session->delete();
+        }
+    }
+
+    protected function startButton(WhatsAppChatSession $session, WhatsAppChatButton $button, ?string $wamid): void
+    {
+        $session->fill([
+            'whatsapp_inchat_form_id' => $button->whatsapp_inchat_form_id,
+            'whatsapp_chat_button_id' => $button->id,
+            'question_index' => 0,
+            'answers' => [],
+        ]);
+
+        if ($button->action === 'handoff') {
+            $session->status = 'handoff';
+            $session->save();
+            $this->sendText($session->phone, (string) $button->handoff_message, $button->form);
+
+            return;
+        }
+
+        $button->load('questions');
+
+        if ($button->questions->isEmpty()) {
+            $session->status = 'done';
+            $session->save();
+            $this->finish($session, $wamid);
+
+            return;
+        }
+
+        $session->status = 'waiting_answer';
+        $session->save();
+        $this->ask($session, $button->questions->first());
+    }
+
+    protected function acceptAnswer(WhatsAppChatSession $session, string $text, ?string $wamid): void
+    {
+        $question = $this->currentQuestion($session);
+
+        if (! $question) {
+            $session->update(['status' => 'done']);
+            $this->sendText($session->phone, 'Please type the word again.', $session->form);
+
+            return;
+        }
+
+        $checked = $this->checkedAnswer($question, $text);
+
+        if ($checked['ok'] !== true) {
+            $this->ask($session, $question, (string) $checked['error']);
+
+            return;
+        }
+
+        $this->storeAndAdvance($session, $question, (string) $checked['value'], $wamid);
+    }
+
+    protected function storeAndAdvance(WhatsAppChatSession $session, WhatsAppChatQuestion $question, string $value, ?string $wamid): void
+    {
+        $answers = is_array($session->answers) ? $session->answers : [];
+        $answers[] = [
+            'label' => $question->label,
+            'value' => $value,
+            'field_type' => $question->field_type,
+        ];
+        $session->answers = $answers;
+        $session->question_index = $session->question_index + 1;
+        $next = $this->currentQuestion($session);
+
+        if ($next) {
+            $session->save();
+            $this->ask($session, $next);
+
+            return;
+        }
+
+        $session->status = 'done';
+        $session->save();
+        $this->finish($session, $wamid);
+    }
+
+    protected function finish(WhatsAppChatSession $session, ?string $wamid): void
+    {
+        $session->load(['form', 'button']);
+        $form = $session->form;
+
+        if (! $form) {
+            return;
+        }
+
+        $lines = ['Button: '.($session->button?->title ?? '')];
+        $childName = '';
+        $courseId = null;
+
+        foreach (is_array($session->answers) ? $session->answers : [] as $answer) {
+            if (! is_array($answer)) {
+                continue;
+            }
+
+            $lines[] = ($answer['label'] ?? 'Answer').': '.($answer['value'] ?? '');
+
+            if ($childName === '' && ($answer['field_type'] ?? '') === 'short_text' && filled($answer['value'] ?? null)) {
+                $childName = (string) $answer['value'];
+            }
+
+            if (($answer['field_type'] ?? '') === 'course_list' && filled($answer['value'] ?? null)) {
+                $courseId = Course::query()->where('status', CourseStatus::Active->value)->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $answer['value'])])->value('id');
+                $courseId = $courseId ? (int) $courseId : null;
+            }
+        }
+
+        app(WhatsAppInchatFormService::class)->recordChatLead(
+            $session->phone,
+            $form,
+            $form->name."\n".implode("\n", $lines),
+            $childName,
+            $courseId,
+            $wamid,
+        );
+
+        $this->sendText($session->phone, (string) $form->thanks_message, $form);
+    }
+
+    protected function ask(WhatsAppChatSession $session, WhatsAppChatQuestion $question, ?string $error = null): void
+    {
+        $body = trim(($error ? $error."\n" : '').$question->label);
+
+        if ($question->field_type === 'choices') {
+            $buttons = [];
+
+            foreach ($question->choices ?? [] as $index => $choice) {
+                $buttons[] = [
+                    'id' => 'chatopt:'.$question->id.':'.$index,
+                    'title' => (string) $choice,
+                ];
+            }
+
+            $this->sendButtons($session->phone, $body, $buttons, $session->form);
+
+            return;
+        }
+
+        if ($question->field_type === 'course_list') {
+            $names = Course::query()
+                ->where('status', CourseStatus::Active->value)
+                ->orderBy('name')
+                ->limit(10)
+                ->pluck('name')
+                ->all();
+            $body .= $names === [] ? '' : "\n".implode("\n", $names);
+        }
+
+        if ($question->field_type === 'mobile') {
+            $body .= "\nSend a 10 digit mobile number.";
+        }
+
+        $this->sendText($session->phone, $body, $session->form);
+    }
+
+    /**
+     * @return array{ok: bool, value?: string, error?: string}
+     */
+    protected function checkedAnswer(WhatsAppChatQuestion $question, string $text): array
+    {
+        $value = trim($text);
+
+        if ($question->is_required && $value === '') {
+            return ['ok' => false, 'error' => 'Please answer this question.'];
+        }
+
+        if ($value === '') {
+            return ['ok' => true, 'value' => ''];
+        }
+
+        if ($question->field_type === 'mobile') {
+            $digits = preg_replace('/\D+/', '', $value) ?? '';
+
+            if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+                $digits = substr($digits, 2);
+            }
+
+            if (strlen($digits) !== 10) {
+                return ['ok' => false, 'error' => 'Please send a 10 digit mobile number.'];
+            }
+
+            return ['ok' => true, 'value' => $digits];
+        }
+
+        if ($question->field_type === 'choices') {
+            foreach ($question->choices ?? [] as $choice) {
+                if (mb_strtolower((string) $choice) === mb_strtolower($value)) {
+                    return ['ok' => true, 'value' => (string) $choice];
+                }
+            }
+
+            return ['ok' => false, 'error' => 'Please tap one of the options.'];
+        }
+
+        if ($question->field_type === 'course_list') {
+            $name = Course::query()
+                ->where('status', CourseStatus::Active->value)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($value)])
+                ->value('name');
+
+            if (! filled($name)) {
+                return ['ok' => false, 'error' => 'Please reply with a course name from the list.'];
+            }
+
+            return ['ok' => true, 'value' => (string) $name];
+        }
+
+        return ['ok' => true, 'value' => mb_substr($value, 0, 500)];
+    }
+
+    protected function currentQuestion(WhatsAppChatSession $session): ?WhatsAppChatQuestion
+    {
+        $button = $session->button;
+
+        if (! $button) {
+            return null;
+        }
+
+        $button->load('questions');
+
+        return $button->questions->values()->get($session->question_index);
+    }
+
+    protected function openSession(string $phone): ?WhatsAppChatSession
+    {
+        $session = WhatsAppChatSession::query()
+            ->with(['form', 'button.questions'])
+            ->where('phone', $phone)
+            ->whereIn('status', ['waiting_button', 'waiting_answer'])
+            ->latest('id')
+            ->first();
+
+        if ($session && $session->updated_at && $session->updated_at->lt(now()->subHours(24))) {
+            $session->update(['status' => 'done']);
+
+            return null;
+        }
+
+        return $session;
+    }
+
+    protected function makeSession(string $phone, WhatsAppInchatForm $form): WhatsAppChatSession
+    {
+        return WhatsAppChatSession::query()->create([
+            'phone' => $phone,
+            'whatsapp_inchat_form_id' => $form->id,
+            'status' => 'waiting_button',
+            'question_index' => 0,
+            'answers' => [],
+        ]);
+    }
+
+    protected function chatForWord(string $word): ?WhatsAppInchatForm
+    {
+        $form = WhatsAppInchatForm::query()
+            ->where('kind', 'chat')
+            ->where('enabled', true)
+            ->where('status', 'published')
+            ->where('trigger_word', $word)
+            ->first();
+
+        return $form && $this->chatIsLive($form) ? $form : null;
+    }
+
+    protected function chatIsLive(WhatsAppInchatForm $form): bool
+    {
+        return $form->isChat() && $form->enabled && $form->status === 'published';
+    }
+
+    protected function metaFormUsesWord(string $word): bool
+    {
+        return WhatsAppInchatForm::query()
+            ->where('enabled', true)
+            ->where('status', 'published')
+            ->whereNotNull('flow_id')
+            ->where('trigger_word', $word)
+            ->exists();
+    }
+
+    /**
+     * @param  list<array{id: string, title: string}>  $buttons
+     */
+    protected function sendButtons(string $phone, string $body, array $buttons, ?WhatsAppInchatForm $form): bool
+    {
+        if (! $this->canSend($phone)) {
+            return false;
+        }
+
+        $result = $this->meta->sendReplyButtons($phone, $body, $buttons);
+
+        if (($result['status'] ?? '') !== 'success') {
+            Log::warning('WhatsApp chat buttons were not sent', [
+                'phone' => $phone,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            return false;
+        }
+
+        $this->logOutbound($phone, $result['message_id'] ?? null, $body, $form);
+
+        return true;
+    }
+
+    protected function sendText(string $phone, string $body, ?WhatsAppInchatForm $form): bool
+    {
+        $body = trim($body);
+
+        if ($body === '' || ! $this->canSend($phone)) {
+            return false;
+        }
+
+        $result = $this->meta->sendText($phone, $body);
+
+        if (($result['status'] ?? '') !== 'success') {
+            Log::warning('WhatsApp chat text was not sent', [
+                'phone' => $phone,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            return false;
+        }
+
+        $this->logOutbound($phone, $result['message_id'] ?? null, $body, $form);
+
+        return true;
+    }
+
+    protected function canSend(string $phone): bool
+    {
+        return $this->resolver->isMetaActive() && $this->thread->sessionOpenForPhone($phone);
+    }
+
+    protected function logOutbound(string $phone, ?string $wamid, string $body, ?WhatsAppInchatForm $form): void
+    {
+        $this->logger->recordOutboundText(
+            $phone,
+            $wamid,
+            $body,
+            MetaWhatsAppMessageStatus::Sent,
+            $form ? 'chat:'.$form->id : 'WhatsApp chat',
+            null,
+            null,
+            [
+                'message_source' => WhatsAppMessageSource::Automation->value,
+                'send_actor' => WhatsAppSendActor::Automatic->value,
+            ],
+        );
+    }
+}
