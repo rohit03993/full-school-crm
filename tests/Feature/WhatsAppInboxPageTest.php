@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\MetaWhatsAppMessageDirection;
 use App\Enums\RoleName;
 use App\Enums\StudentStatus;
+use App\Filament\Pages\LeadWhatsAppInboxPage;
 use App\Filament\Pages\WhatsAppInboxPage;
 use App\Livewire\WhatsAppInboxThread;
 use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
@@ -67,6 +68,63 @@ class WhatsAppInboxPageTest extends TestCase
             ->assertStatus(200);
 
         Http::assertNothingSent();
+    }
+
+    public function test_the_lead_inbox_shows_only_lead_chats_and_the_main_inbox_keeps_everyone(): void
+    {
+        Http::fake();
+
+        $admin = $this->createSuperAdmin();
+
+        $lead = Student::query()->create([
+            'name' => 'Kapil Lead',
+            'mobile' => '8320936486',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
+        $student = Student::query()->create([
+            'name' => 'Sunil Student',
+            'mobile' => '9811000091',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        MetaWhatsAppMessage::query()->create([
+            'wamid' => 'wamid.LEAD1',
+            'direction' => 'outbound',
+            'phone' => '918320936486',
+            'student_id' => $lead->id,
+            'body_preview' => 'Scholarship registration for Kapil Lead.',
+            'message_type' => 'text',
+            'status' => 'sent',
+            'status_at' => now(),
+        ]);
+
+        MetaWhatsAppMessage::query()->create([
+            'wamid' => 'wamid.STUDENT1',
+            'direction' => 'outbound',
+            'phone' => '919811000091',
+            'student_id' => $student->id,
+            'body_preview' => 'Attendance update for Sunil Student.',
+            'message_type' => 'text',
+            'status' => 'sent',
+            'status_at' => now(),
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(WhatsAppInboxPage::class)
+            ->assertSee('Kapil Lead')
+            ->assertSee('Sunil Student');
+
+        Livewire::test(LeadWhatsAppInboxPage::class)
+            ->assertSee('Kapil Lead')
+            ->assertDontSee('Sunil Student')
+            ->call('selectConversation', '919811000091', $student->id)
+            ->assertSet('selectedPhone', null)
+            ->assertSet('selectedStudentId', null)
+            ->call('selectConversation', '918320936486', $lead->id)
+            ->assertSet('selectedPhone', '918320936486')
+            ->assertSet('selectedStudentId', $lead->id);
     }
 
     public function test_selecting_conversation_renders_message_panel(): void

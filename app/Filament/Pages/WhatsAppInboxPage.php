@@ -4,10 +4,13 @@ namespace App\Filament\Pages;
 
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
+use App\Enums\StudentStatus;
+use App\Enums\WhatsAppContactKind;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Models\Student;
 use App\Services\MetaWhatsAppConversationService;
 use App\Services\StudentWhatsAppThreadService;
+use App\Services\WhatsAppInboxContactResolver;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
 use App\Support\MetaWhatsAppConversation;
@@ -125,31 +128,55 @@ class WhatsAppInboxPage extends Page
     }
 
     /**
+     * Null keeps every chat. A lead inbox sets this to the lead tag only.
+     */
+    protected function contactKind(): ?string
+    {
+        return null;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
+    protected function scopedConversations(): array
+    {
+        $kind = $this->contactKind();
+
+        if ($kind === null) {
+            return $this->conversations;
+        }
+
+        return array_values(array_filter(
+            $this->conversations,
+            fn (array $conversation): bool => ($conversation['contact_kind'] ?? '') === $kind,
+        ));
+    }
+
     public function visibleConversations(): array
     {
+        $conversations = $this->scopedConversations();
+
         if ($this->listFilter === 'pending') {
             return array_values(array_filter(
-                $this->conversations,
+                $conversations,
                 fn (array $conversation): bool => (bool) ($conversation['needs_reply'] ?? false),
             ));
         }
 
         if ($this->listFilter === 'failed') {
             return array_values(array_filter(
-                $this->conversations,
+                $conversations,
                 fn (array $conversation): bool => (bool) ($conversation['last_send_failed'] ?? false),
             ));
         }
 
-        return $this->conversations;
+        return $conversations;
     }
 
     public function pendingReplyCount(): int
     {
         return count(array_filter(
-            $this->conversations,
+            $this->scopedConversations(),
             fn (array $conversation): bool => (bool) ($conversation['needs_reply'] ?? false),
         ));
     }
@@ -157,7 +184,7 @@ class WhatsAppInboxPage extends Page
     public function failedSendCount(): int
     {
         return count(array_filter(
-            $this->conversations,
+            $this->scopedConversations(),
             fn (array $conversation): bool => (bool) ($conversation['last_send_failed'] ?? false),
         ));
     }
@@ -201,6 +228,16 @@ class WhatsAppInboxPage extends Page
 
     public function selectConversation(string $phone, ?int $studentId = null): void
     {
+        if (! $this->conversationIsAllowed($phone, $studentId)) {
+            Notification::make()
+                ->title('This chat is not a lead')
+                ->body('Open the main WhatsApp inbox for student and staff chats.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         try {
             $thread = app(StudentWhatsAppThreadService::class);
             $normalized = $thread->normalizePhoneForStorage($phone);
@@ -266,6 +303,36 @@ class WhatsAppInboxPage extends Page
         $this->loadInbox();
     }
 
+    protected function conversationIsAllowed(string $phone, ?int $studentId): bool
+    {
+        $kind = $this->contactKind();
+
+        if ($kind === null) {
+            return true;
+        }
+
+        if ($studentId) {
+            $student = Student::query()->find($studentId);
+
+            return $student !== null && $this->studentMatchesKind($student, $kind);
+        }
+
+        return app(WhatsAppInboxContactResolver::class)->resolve($phone)->kind->value === $kind;
+    }
+
+    protected function studentMatchesKind(Student $student, string $kind): bool
+    {
+        $status = $student->status instanceof StudentStatus
+            ? $student->status
+            : StudentStatus::tryFrom((string) $student->status);
+
+        return match ($kind) {
+            WhatsAppContactKind::Lead->value => $status === StudentStatus::Enquiry,
+            WhatsAppContactKind::Student->value => $status !== StudentStatus::Enquiry,
+            default => false,
+        };
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -276,7 +343,8 @@ class WhatsAppInboxPage extends Page
                     'listFilter' => $this->listFilter,
                     'pendingReplyCount' => $this->pendingReplyCount(),
                     'failedSendCount' => $this->failedSendCount(),
-                    'totalConversationCount' => count($this->conversations),
+                    'totalConversationCount' => count($this->scopedConversations()),
+                    'leadsOnly' => $this->contactKind() === WhatsAppContactKind::Lead->value,
                     'conversations' => $this->visibleConversations(),
                     'selectedStudentId' => $this->selectedStudentId,
                     'selectedPhone' => $this->selectedPhone,

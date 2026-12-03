@@ -23,7 +23,7 @@
         <aside class="crm-wa-global-inbox__list" aria-label="Recent chats">
             <div class="crm-wa-global-inbox__list-head">
                 <div class="crm-wa-global-inbox__list-copy">
-                    <h2 class="crm-wa-global-inbox__list-title">Chats</h2>
+                    <h2 class="crm-wa-global-inbox__list-title">{{ ($leadsOnly ?? false) ? 'Lead chats' : 'Chats' }}</h2>
                     <p class="crm-wa-global-inbox__list-sub">
                         @if ($inboxLoaded)
                             @if (($listFilter ?? 'all') === 'pending')
@@ -115,6 +115,11 @@
                             <p class="font-medium text-gray-800 dark:text-gray-200">No failed sends</p>
                             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                                 The last school message to each number reached WhatsApp.
+                            </p>
+                        @elseif ($leadsOnly ?? false)
+                            <p class="font-medium text-gray-800 dark:text-gray-200">No lead chats</p>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                Student and staff chats stay in the main WhatsApp inbox.
                             </p>
                         @else
                             <p class="font-medium text-gray-800 dark:text-gray-200">No conversations yet</p>
