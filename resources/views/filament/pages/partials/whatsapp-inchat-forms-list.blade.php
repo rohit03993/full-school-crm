@@ -134,9 +134,20 @@
     .dark .crm-flow__how strong { color: #fafaf9; }
     .crm-flow__asks { display: block; margin-top: 0.35rem; font-size: 0.84rem; line-height: 1.4; color: #78716c; }
     .crm-flow__work { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
-    @media (min-width: 980px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 280px; } }
-    .crm-flow__preview { order: -1; }
-    @media (min-width: 980px) { .crm-flow__preview { order: 0; position: sticky; top: 1rem; } }
+    @media (min-width: 1100px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 300px; } }
+    .crm-flow__preview { position: static; }
+    @media (min-width: 1100px) { .crm-flow__preview { position: sticky; top: 1rem; } }
+    .crm-flow__question {
+        margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #f5f5f4; border-radius: 0.75rem; background: #fafaf9;
+    }
+    .dark .crm-flow__question { border-color: rgba(255,255,255,.08); background: transparent; }
+    .crm-flow__savebar {
+        margin-top: 0.25rem; padding: 0.75rem;
+        border: 1px solid #e7e5e4; border-radius: 0.9rem; background: #fff;
+    }
+    .crm-flow__intro { margin: 0; font-size: 0.95rem; line-height: 1.45; color: #44403c; }
+    .dark .crm-flow__intro { color: #d6d3d1; }
+    .dark .crm-flow__savebar { border-color: rgba(255,255,255,.12); background: #1c1917; }
     .crm-flow__phone {
         border: 1px solid #e7e5e4; border-radius: 1.4rem; background: #fafaf9; padding: 0.85rem;
     }
@@ -423,13 +434,8 @@
             @endif
         </section>
     @else
-        <ol class="crm-flow__how">
-            <li><strong>1. They type a word</strong> Each card starts with one word, such as visit or admission.</li>
-            <li><strong>2. They tap a button</strong> A chat can ask different questions for each button.</li>
-            <li><strong>3. You read the reply</strong> Open the card, or open All leads. The answers are saved there.</li>
-        </ol>
         <div class="crm-flow__bar">
-            <p class="crm-flow__lead">Open a card to read replies, change the questions, or turn that word off.</p>
+            <p class="crm-flow__intro">A parent types a word, taps a button, and the answers fill a lead.</p>
             <div class="crm-flow__tools">
                 <div class="crm-flow__seg" role="group" aria-label="Which flows">
                     <button type="button" wire:click="$set('listFilter', 'all')" class="{{ $filter === 'all' ? 'is-on' : '' }}">All</button>

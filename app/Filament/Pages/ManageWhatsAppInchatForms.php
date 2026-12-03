@@ -222,6 +222,43 @@ class ManageWhatsAppInchatForms extends Page
         $this->chatButtons[$buttonIndex]['questions'] = $questions;
     }
 
+    public function addLeadQuestion(int $buttonIndex, string $savesAs): void
+    {
+        $presets = [
+            'father_name' => ["Father's name", 'short_text'],
+            'date_of_birth' => ['Date of birth', 'date'],
+            'course' => ['Which course?', 'course_list'],
+        ];
+
+        if (! isset($presets[$savesAs], $this->chatButtons[$buttonIndex])) {
+            return;
+        }
+
+        $questions = is_array($this->chatButtons[$buttonIndex]['questions'] ?? null)
+            ? $this->chatButtons[$buttonIndex]['questions']
+            : [];
+
+        foreach ($questions as $question) {
+            if (($question['saves_as'] ?? '') === $savesAs) {
+                return;
+            }
+        }
+
+        if (count($questions) >= 8) {
+            Notification::make()->title('A button can have up to 8 questions')->warning()->send();
+
+            return;
+        }
+
+        $question = $this->blankChatQuestion();
+        $question['label'] = $presets[$savesAs][0];
+        $question['field_type'] = $presets[$savesAs][1];
+        $question['saves_as'] = $savesAs;
+        $question['is_required'] = true;
+        $questions[] = $question;
+        $this->chatButtons[$buttonIndex]['questions'] = $questions;
+    }
+
     public function removeChatQuestion(int $buttonIndex, int $questionIndex): void
     {
         $questions = $this->chatButtons[$buttonIndex]['questions'] ?? null;
@@ -806,27 +843,6 @@ class ManageWhatsAppInchatForms extends Page
                             'label' => 'Your name',
                             'field_type' => 'short_text',
                             'saves_as' => 'child_name',
-                            'is_required' => true,
-                            'choices' => '',
-                        ],
-                        [
-                            'label' => "Father's name",
-                            'field_type' => 'short_text',
-                            'saves_as' => 'father_name',
-                            'is_required' => true,
-                            'choices' => '',
-                        ],
-                        [
-                            'label' => 'Date of birth',
-                            'field_type' => 'date',
-                            'saves_as' => 'date_of_birth',
-                            'is_required' => true,
-                            'choices' => '',
-                        ],
-                        [
-                            'label' => 'Which course?',
-                            'field_type' => 'course_list',
-                            'saves_as' => 'course',
                             'is_required' => true,
                             'choices' => '',
                         ],

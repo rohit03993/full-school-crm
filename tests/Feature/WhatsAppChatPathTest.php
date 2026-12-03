@@ -177,10 +177,17 @@ class WhatsAppChatPathTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(ManageWhatsAppInchatForms::class)
+            ->assertSee('A parent types a word, taps a button, and the answers fill a lead.')
             ->call('startNewFlow')
             ->assertSee("Child's name on the lead")
+            ->assertSee("Add father's name", false)
+            ->assertSee('Add date of birth')
+            ->assertSee('Add course')
+            ->call('addLeadQuestion', 0, 'father_name')
             ->assertSee("Father's name on the lead")
+            ->call('addLeadQuestion', 0, 'date_of_birth')
             ->assertSee('Date of birth on the lead')
+            ->call('addLeadQuestion', 0, 'course')
             ->assertSee('Course on the lead')
             ->assertSee('What the office gets')
             ->assertSee('Staff get a bell');

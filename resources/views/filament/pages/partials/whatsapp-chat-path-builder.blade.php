@@ -96,7 +96,7 @@
                         <p class="crm-flow__locked">Staff get a bell. This button does not create a lead.</p>
                     @else
                         @foreach ($button['questions'] ?? [] as $questionIndex => $question)
-                            <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid #f5f5f4;" wire:key="q-{{ $question['key'] ?? $questionIndex }}">
+                            <div class="crm-flow__question" wire:key="q-{{ $question['key'] ?? $questionIndex }}">
                                 <label>
                                     <span class="crm-flow__label">Question {{ $questionIndex + 1 }}</span>
                                     <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $index }}.questions.{{ $questionIndex }}.label" maxlength="80" placeholder="Your name" class="crm-flow__field" />
@@ -139,8 +139,20 @@
                                 </div>
                             </div>
                         @endforeach
+                        @php
+                            $usedLeadFields = collect($button['questions'] ?? [])->pluck('saves_as')->all();
+                        @endphp
                         <div class="crm-flow__row">
                             <button type="button" class="crm-flow__ghost" wire:click="addChatQuestion({{ $index }})" @disabled(count($button['questions'] ?? []) >= 8)>Add a question</button>
+                            @if (! in_array('father_name', $usedLeadFields, true))
+                                <button type="button" class="crm-flow__ghost" wire:click="addLeadQuestion({{ $index }}, 'father_name')" @disabled(count($button['questions'] ?? []) >= 8)>Add father's name</button>
+                            @endif
+                            @if (! in_array('date_of_birth', $usedLeadFields, true))
+                                <button type="button" class="crm-flow__ghost" wire:click="addLeadQuestion({{ $index }}, 'date_of_birth')" @disabled(count($button['questions'] ?? []) >= 8)>Add date of birth</button>
+                            @endif
+                            @if (! in_array('course', $usedLeadFields, true))
+                                <button type="button" class="crm-flow__ghost" wire:click="addLeadQuestion({{ $index }}, 'course')" @disabled(count($button['questions'] ?? []) >= 8)>Add course</button>
+                            @endif
                         </div>
                     @endif
                     @if (count($buttons) > 1)
@@ -169,7 +181,7 @@
                 </label>
             </div>
         </section>
-        <div class="crm-flow__actions">
+        <div class="crm-flow__actions crm-flow__savebar">
             <button type="button" wire:click="publish" wire:loading.attr="disabled" wire:target="publish" class="crm-flow__btn">
                 <span wire:loading.remove wire:target="publish">Put this on WhatsApp</span>
                 <span wire:loading wire:target="publish">Turning on…</span>
