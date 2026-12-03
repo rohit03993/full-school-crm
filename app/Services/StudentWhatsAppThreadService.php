@@ -39,7 +39,13 @@ class StudentWhatsAppThreadService
         $metaSupported = $this->metaMessagesSupported();
 
         $campaignMessages = WhatsAppCampaignRecipient::query()
-            ->where('student_id', $student->id)
+            ->where(function ($query) use ($student, $phone): void {
+                $query->whereIn('student_id', $this->studentIdsSharingMobile($student));
+
+                foreach ($this->phoneKeys($phone) as $key) {
+                    $query->orWhere('phone', $key);
+                }
+            })
             ->with(['campaign.template'])
             ->orderByDesc('created_at')
             ->limit($limit)
@@ -640,6 +646,52 @@ class StudentWhatsAppThreadService
             })
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * Every student who uses this same parent mobile. The WhatsApp chat belongs to the number.
+     *
+     * @return list<int>
+     */
+    public function studentIdsSharingMobile(Student $student): array
+    {
+        $digits = preg_replace('/\D+/', '', (string) $student->mobile) ?? '';
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        }
+
+        if (! preg_match('/^[6-9]\d{9}$/', $digits)) {
+            return [(int) $student->id];
+        }
+
+        $ids = Student::query()
+            ->where('mobile', $digits)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $ids[] = (int) $student->id;
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function phoneKeys(string $normalizedPhone): array
+    {
+        if ($normalizedPhone === '') {
+            return [];
+        }
+
+        $keys = [$normalizedPhone];
+
+        if (strlen($normalizedPhone) === 12 && str_starts_with($normalizedPhone, '91')) {
+            $keys[] = substr($normalizedPhone, 2);
+        }
+
+        return $keys;
     }
 
     public function normalizePhoneForStorage(string $phone): string

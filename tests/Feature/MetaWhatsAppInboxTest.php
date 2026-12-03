@@ -179,4 +179,57 @@ class MetaWhatsAppInboxTest extends TestCase
             'body_preview' => 'Fee receipt is on the portal.',
         ]);
     }
+
+    public function test_siblings_on_the_same_mobile_see_the_same_chat(): void
+    {
+        $older = Student::query()->create([
+            'name' => 'Aarav',
+            'mobile' => '9811000101',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        $younger = Student::query()->create([
+            'name' => 'Anaya',
+            'mobile' => '9811000101',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        MetaWhatsAppMessage::query()->create([
+            'direction' => MetaWhatsAppMessageDirection::Inbound->value,
+            'phone' => '919811000101',
+            'student_id' => $older->id,
+            'body_preview' => 'Hello from parent',
+            'status' => 'received',
+            'status_at' => now()->subMinutes(5),
+        ]);
+
+        $template = \App\Models\WhatsAppTemplate::query()->create([
+            'name' => 'fee_due',
+            'body' => 'Fee for {{1}}',
+            'param_count' => 1,
+            'is_active' => true,
+        ]);
+
+        $campaign = \App\Models\WhatsAppCampaign::query()->create([
+            'whatsapp_template_id' => $template->id,
+            'name' => 'Fee reminder',
+            'status' => \App\Enums\WhatsAppCampaignStatus::Completed,
+            'total_recipients' => 1,
+        ]);
+
+        \App\Models\WhatsAppCampaignRecipient::query()->create([
+            'whatsapp_campaign_id' => $campaign->id,
+            'student_id' => $older->id,
+            'phone' => '9811000101',
+            'status' => \App\Enums\WhatsAppRecipientStatus::Failed,
+            'message_sent' => 'Fee for Aarav',
+            'error_message' => 'not delivered',
+        ]);
+
+        $thread = app(StudentWhatsAppThreadService::class)->threadForStudent($younger);
+        $bodies = $thread->map(fn ($item): string => (string) $item->body)->implode("\n");
+
+        $this->assertStringContainsString('Hello from parent', $bodies);
+        $this->assertStringContainsString('Fee for Aarav', $bodies);
+    }
 }
