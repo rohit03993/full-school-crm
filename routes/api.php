@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\CallIntelligenceResultController;
 use App\Http\Controllers\Api\FaceVerifyApproveController;
 use App\Http\Controllers\Api\FaceVerifyCameraPunchController;
 use App\Http\Controllers\Api\WebsiteFormLeadController;
+use App\Http\Controllers\Api\WebsiteFormOtpController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('v1/campaign/t1/api/v2', AisensyCampaignTriggerController::class)
@@ -17,6 +18,14 @@ Route::post('v1/forms/{slug}/leads', WebsiteFormLeadController::class)
 Route::post('v1/forms/{slug}/register', [WebsiteFormLeadController::class, 'register'])
     ->middleware('throttle:60,1')
     ->name('api.website-forms.register');
+
+Route::post('v1/forms/{slug}/otp', [WebsiteFormOtpController::class, 'send'])
+    ->middleware('throttle:5,1')
+    ->name('api.website-forms.otp');
+
+Route::post('v1/forms/{slug}/otp/check', [WebsiteFormOtpController::class, 'check'])
+    ->middleware('throttle:10,1')
+    ->name('api.website-forms.otp.check');
 
 Route::post('face-verify/approve', FaceVerifyApproveController::class)
     ->name('api.face-verify.approve');

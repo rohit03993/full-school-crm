@@ -109,7 +109,7 @@ class WhatsAppOtpService
             return ['success' => false, 'message' => 'Enter a valid 10-digit mobile number.'];
         }
 
-        if (! in_array($purpose, [self::PURPOSE_STUDENT, self::PURPOSE_STAFF], true)) {
+        if (! $this->allowsPurpose($purpose)) {
             return ['success' => false, 'message' => 'Invalid OTP purpose.'];
         }
 
@@ -154,7 +154,9 @@ class WhatsAppOtpService
 
         return [
             'success' => true,
-            'message' => 'A 4-digit login code was sent to your WhatsApp.',
+            'message' => str_starts_with($purpose, 'form:')
+                ? 'A 4-digit code was sent to this WhatsApp number.'
+                : 'A 4-digit login code was sent to your WhatsApp.',
         ];
     }
 
@@ -187,6 +189,17 @@ class WhatsAppOtpService
         Cache::forget($key);
 
         return true;
+    }
+
+    public static function formPurpose(string $slug): string
+    {
+        return 'form:'.$slug;
+    }
+
+    protected function allowsPurpose(string $purpose): bool
+    {
+        return in_array($purpose, [self::PURPOSE_STUDENT, self::PURPOSE_STAFF], true)
+            || preg_match('/^form:[a-z0-9]+(?:-[a-z0-9]+)*$/', $purpose) === 1;
     }
 
     protected function generateOtp(): string

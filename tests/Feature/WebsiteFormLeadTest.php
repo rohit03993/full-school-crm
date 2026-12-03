@@ -4,10 +4,14 @@ namespace Tests\Feature;
 
 use App\Enums\WebsiteFormStatus;
 use App\Models\Enquiry;
+use App\Models\Setting;
 use App\Models\WebsiteForm;
 use App\Models\WebsiteFormKey;
+use App\Services\MetaWhatsAppService;
 use App\Services\WebsiteFormKeyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Mockery;
 use Tests\TestCase;
 
 class WebsiteFormLeadTest extends TestCase
@@ -98,6 +102,46 @@ class WebsiteFormLeadTest extends TestCase
 
         $this->assertSame(0, Enquiry::query()->count());
         $this->assertSame(1, WebsiteFormKey::query()->count());
+    }
+
+    public function test_a_website_form_can_send_and_check_a_whatsapp_code_without_saving_a_lead(): void
+    {
+        Setting::setValue('meta_whatsapp.enabled', '1', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.otp_template_name', 'login_otp', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.otp_template_language', 'en', 'meta_whatsapp');
+        Setting::flushValueCache();
+
+        $form = $this->form();
+
+        $meta = Mockery::mock(MetaWhatsAppService::class);
+        $meta->shouldReceive('isConfigured')->andReturn(true);
+        $meta->shouldReceive('sendAuthenticationOtp')
+            ->once()
+            ->andReturnUsing(function (string $phone, string $otp) {
+                Cache::put('test_form_otp', $otp, 60);
+
+                return ['status' => 'success', 'message_id' => 'wamid.form'];
+            });
+        $this->app->instance(MetaWhatsAppService::class, $meta);
+
+        $this->postJson(route('api.website-forms.otp', $form->slug), [
+            'phone' => '9876543210',
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->postJson(route('api.website-forms.otp.check', $form->slug), [
+            'phone' => '9876543210',
+            'otp' => '0000',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertSame(0, Enquiry::query()->count());
+
+        $this->postJson(route('api.website-forms.otp.check', $form->slug), [
+            'phone' => '9876543210',
+            'otp' => (string) Cache::get('test_form_otp'),
+        ])->assertOk()
+            ->assertJsonPath('success', true);
     }
 
     protected function form(WebsiteFormStatus $status = WebsiteFormStatus::Active): WebsiteForm
