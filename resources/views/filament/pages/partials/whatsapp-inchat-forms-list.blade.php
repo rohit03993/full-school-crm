@@ -123,6 +123,50 @@
         .crm-flow__person { grid-template-columns: auto minmax(0, 1fr); }
         .crm-flow__when { grid-column: 2; padding-top: 0; }
     }
+    .crm-flow__how { display: grid; grid-template-columns: 1fr; gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
+    @media (min-width: 800px) { .crm-flow__how { grid-template-columns: repeat(3, 1fr); } }
+    .crm-flow__how li {
+        margin: 0; padding: 0.75rem 0.85rem; border: 1px solid #e7e5e4; border-radius: 0.85rem; background: #fff;
+        font-size: 0.86rem; line-height: 1.4; color: #57534e;
+    }
+    .dark .crm-flow__how li { border-color: rgba(255,255,255,.1); background: transparent; color: #d6d3d1; }
+    .crm-flow__how strong { display: block; margin-bottom: 0.15rem; color: #1c1917; font-size: 0.84rem; }
+    .dark .crm-flow__how strong { color: #fafaf9; }
+    .crm-flow__asks { display: block; margin-top: 0.35rem; font-size: 0.84rem; line-height: 1.4; color: #78716c; }
+    .crm-flow__work { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
+    @media (min-width: 980px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 280px; } }
+    .crm-flow__preview { order: -1; }
+    @media (min-width: 980px) { .crm-flow__preview { order: 0; position: sticky; top: 1rem; } }
+    .crm-flow__phone {
+        border: 1px solid #e7e5e4; border-radius: 1.4rem; background: #fafaf9; padding: 0.85rem;
+    }
+    .dark .crm-flow__phone { border-color: rgba(255,255,255,.12); background: transparent; }
+    .crm-flow__phone-title { margin: 0 0 0.7rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #a8a29e; }
+    .crm-flow__bubble {
+        margin: 0 0 0.45rem; padding: 0.55rem 0.7rem; border-radius: 0.85rem; font-size: 0.84rem; line-height: 1.4;
+    }
+    .crm-flow__bubble--them { margin-left: 1.4rem; background: #fff; border: 1px solid #e7e5e4; color: #1c1917; }
+    .crm-flow__bubble--us { margin-right: 1.4rem; background: #fff7ed; color: #9a3412; }
+    .dark .crm-flow__bubble--them { background: transparent; border-color: rgba(255,255,255,.12); color: #fafaf9; }
+    .dark .crm-flow__bubble--us { background: rgba(234,88,12,.15); color: #fdba74; }
+    .crm-flow__bubble small { display: block; margin-top: 0.2rem; color: #78716c; }
+    .crm-flow__step {
+        display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem;
+        padding: 0.95rem 1rem; border: 1px solid #e7e5e4; border-radius: 0.9rem; background: #fff;
+    }
+    .dark .crm-flow__step { border-color: rgba(255,255,255,.1); background: transparent; }
+    .crm-flow__step-no {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 1.7rem; height: 1.7rem; border-radius: 999px; background: #fff7ed; color: #c2410c;
+        font-size: 0.78rem; font-weight: 750;
+    }
+    .crm-flow__step h3 { margin: 0 0 0.55rem; font-size: 0.95rem; font-weight: 700; color: #1c1917; }
+    .dark .crm-flow__step h3 { color: #fafaf9; }
+    .crm-flow__step p { margin: 0 0 0.55rem; font-size: 0.84rem; line-height: 1.4; color: #78716c; }
+    .crm-flow__row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
+    .crm-flow__mini { border: 0; background: transparent; color: #78716c; cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 650; padding: 0; }
+    .crm-flow__mini:hover { color: #c2410c; }
+    .crm-flow__mini:disabled { opacity: 0.4; cursor: default; }
 </style>
 
 @php
@@ -148,20 +192,168 @@
 
         return $letters !== '' ? $letters : 'F';
     };
+    $questions = $questions ?? [];
+    $answerTypes = [
+        'short_text' => 'Short answer',
+        'note' => 'Longer note',
+        'date' => 'A date',
+        'choices' => 'They pick one',
+        'course_list' => 'They pick a course',
+    ];
+    $pathFor = [];
+    foreach ($questions as $index => $question) {
+        $options = ['' => 'Ask this every time'];
+        $own = trim((string) ($question['label'] ?? ''));
+        foreach ($questions as $other) {
+            if (($other['field_type'] ?? '') !== 'choices') {
+                continue;
+            }
+            $otherLabel = trim((string) ($other['label'] ?? ''));
+            if ($otherLabel === '' || $otherLabel === $own) {
+                continue;
+            }
+            $lines = preg_split('/\r\n|\r|\n/', (string) ($other['choices'] ?? '')) ?: [];
+            foreach ($lines as $choiceIndex => $choice) {
+                $choice = trim((string) $choice);
+                if ($choice === '') {
+                    continue;
+                }
+                $options[$otherLabel.'|c'.$choiceIndex] = 'Only if '.$otherLabel.' is '.$choice;
+            }
+        }
+        $pathFor[$index] = $options;
+    }
 @endphp
 
 <div class="crm-flow">
-    @if ($open)
+    @if ($showBuilder ?? false)
+        <button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
+        <div class="crm-flow__work">
+            <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                <section class="crm-flow__step">
+                    <span class="crm-flow__step-no">1</span>
+                    <div>
+                        <h3>Parent types this word</h3>
+                        <p>One word, letters and numbers. The word visit is already used by Campus visit.</p>
+                        <label>
+                            <span class="crm-flow__label">Word</span>
+                            <input type="text" wire:model.live.debounce.300ms="flowWord" maxlength="20" placeholder="admission" class="crm-flow__field" />
+                        </label>
+                        <label style="display:block; margin-top:0.65rem;">
+                            <span class="crm-flow__label">Name on this page</span>
+                            <input type="text" wire:model.live.debounce.300ms="flowName" maxlength="80" placeholder="Admission enquiry" class="crm-flow__field" />
+                        </label>
+                    </div>
+                </section>
+                <section class="crm-flow__step">
+                    <span class="crm-flow__step-no">2</span>
+                    <div>
+                        <h3>They tap this button</h3>
+                        <p>WhatsApp shows this button. The questions open after the tap.</p>
+                        <label>
+                            <span class="crm-flow__label">Button</span>
+                            <input type="text" wire:model.live.debounce.300ms="flowButton" maxlength="20" placeholder="Open" class="crm-flow__field" />
+                        </label>
+                    </div>
+                </section>
+                @foreach ($questions as $index => $question)
+                    <section class="crm-flow__step" wire:key="q-{{ $question['key'] ?? $index }}">
+                        <span class="crm-flow__step-no">{{ $index + 3 }}</span>
+                        <div>
+                            <h3>Question {{ $index + 1 }}</h3>
+                            <label>
+                                <span class="crm-flow__label">What you ask</span>
+                                <input type="text" wire:model.live.debounce.300ms="flowQuestions.{{ $index }}.label" maxlength="80" placeholder="Your name" class="crm-flow__field" />
+                            </label>
+                            <label style="display:block; margin-top:0.65rem;">
+                                <span class="crm-flow__label">How they answer</span>
+                                <select wire:model.live="flowQuestions.{{ $index }}.field_type" class="crm-flow__field">
+                                    @foreach ($answerTypes as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            @if (($question['field_type'] ?? '') === 'choices')
+                                <label style="display:block; margin-top:0.65rem;">
+                                    <span class="crm-flow__label">Options, one on each line</span>
+                                    <textarea wire:model.live.debounce.300ms="flowQuestions.{{ $index }}.choices" rows="3" class="crm-flow__field" placeholder="Class 8&#10;Class 9"></textarea>
+                                </label>
+                            @endif
+                            @if (count($pathFor[$index] ?? []) > 1)
+                                <label style="display:block; margin-top:0.65rem;">
+                                    <span class="crm-flow__label">When to ask it</span>
+                                    <select wire:model.live="flowQuestions.{{ $index }}.show_when" class="crm-flow__field">
+                                        @foreach ($pathFor[$index] as $value => $label)
+                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                            @endif
+                            <label class="crm-flow__check">
+                                <input type="checkbox" wire:model.live="flowQuestions.{{ $index }}.is_required" />
+                                They must answer this
+                            </label>
+                            <div class="crm-flow__row">
+                                <button type="button" class="crm-flow__mini" wire:click="moveQuestion({{ $index }}, -1)" @disabled($index === 0)>Move up</button>
+                                <button type="button" class="crm-flow__mini" wire:click="moveQuestion({{ $index }}, 1)" @disabled($index === count($questions) - 1)>Move down</button>
+                                @if (count($questions) > 1)
+                                    <button type="button" class="crm-flow__mini" wire:click="removeQuestion({{ $index }})">Remove</button>
+                                @endif
+                            </div>
+                        </div>
+                    </section>
+                @endforeach
+                <div class="crm-flow__actions">
+                    <button type="button" wire:click="addQuestion" class="crm-flow__ghost" @disabled(count($questions) >= 8)>Add the next question</button>
+                    <span class="crm-flow__count">{{ count($questions) }} of 8</span>
+                </div>
+                <div class="crm-flow__actions">
+                    <button type="button" wire:click="publish" wire:loading.attr="disabled" wire:target="publish" class="crm-flow__btn">
+                        <span wire:loading.remove wire:target="publish">Put this on WhatsApp</span>
+                        <span wire:loading wire:target="publish">Sending to WhatsApp…</span>
+                    </button>
+                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="crm-flow__ghost">
+                        <span wire:loading.remove wire:target="save">Save here only</span>
+                        <span wire:loading wire:target="save">Saving…</span>
+                    </button>
+                </div>
+                <p class="crm-flow__locked">Save here only keeps the flow in the CRM. The parent can open it after you put it on WhatsApp.</p>
+            </div>
+            <aside class="crm-flow__preview">
+                <div class="crm-flow__phone">
+                    <p class="crm-flow__phone-title">What the parent sees</p>
+                    <p class="crm-flow__bubble crm-flow__bubble--them">{{ trim((string) ($flowWord ?? '')) !== '' ? $flowWord : 'their word' }}</p>
+                    <p class="crm-flow__bubble crm-flow__bubble--us">
+                        {{ trim((string) ($flowButton ?? '')) !== '' ? $flowButton : 'Open' }}
+                        <small>They tap this, then the questions open.</small>
+                    </p>
+                    @foreach ($questions as $question)
+                        @php
+                            $ask = trim((string) ($question['label'] ?? ''));
+                            $kind = $answerTypes[$question['field_type'] ?? ''] ?? 'Short answer';
+                            $when = $pathFor[$loop->index][$question['show_when'] ?? ''] ?? '';
+                        @endphp
+                        <p class="crm-flow__bubble crm-flow__bubble--us">
+                            {{ $ask !== '' ? $ask : 'Question' }}
+                            <small>{{ $kind }}{{ $when !== '' && ($question['show_when'] ?? '') !== '' ? ' · '.$when : '' }}</small>
+                        </p>
+                    @endforeach
+                </div>
+            </aside>
+        </div>
+    @elseif ($open)
         <button type="button" wire:click="backToFlows" class="crm-flow__back">← All flows</button>
         <section class="crm-flow__sheet">
             <div class="crm-flow__detail">
                 <div>
-                    <p class="crm-flow__kicker">Keyword {{ $open['word'] }}</p>
+                    <p class="crm-flow__kicker">Parent types {{ $open['word'] }}</p>
                     <h2 class="crm-flow__name">{{ $open['name'] }}</h2>
                     <p class="crm-flow__note">
                         <span class="crm-flow__pill {{ $pill($open['state']) }}">{{ $open['state'] }}</span>
+                        <span>{{ $open['questions'] ?? 0 }} {{ ($open['questions'] ?? 0) === 1 ? 'question' : 'questions' }}</span>
                         <span>{{ $open['count'] }} {{ $open['count'] === 1 ? 'reply' : 'replies' }}</span>
                     </p>
+                    <p class="crm-flow__asks">{{ $open['asks'] ?? '' }}</p>
                 </div>
                 <div class="crm-flow__actions">
                     @if ($open['kind'] === 'visit')
@@ -221,8 +413,13 @@
             @endif
         </section>
     @else
+        <ol class="crm-flow__how">
+            <li><strong>1. They type a word</strong> Each card starts with one word, such as visit or admission.</li>
+            <li><strong>2. They answer</strong> WhatsApp asks the questions written on that card.</li>
+            <li><strong>3. You read the reply</strong> Open the card. The name and the answers are listed there.</li>
+        </ol>
         <div class="crm-flow__bar">
-            <p class="crm-flow__lead">Each card is one flow. Open it to see who replied, edit the questions, or turn the word off.</p>
+            <p class="crm-flow__lead">Open a card to read replies, change the questions, or turn that word off.</p>
             <div class="crm-flow__tools">
                 <div class="crm-flow__seg" role="group" aria-label="Which flows">
                     <button type="button" wire:click="$set('listFilter', 'all')" class="{{ $filter === 'all' ? 'is-on' : '' }}">All</button>
@@ -246,10 +443,11 @@
                         </span>
                         <span>
                             <span class="crm-flow__name">{{ $card['name'] }}</span>
-                            <span class="crm-flow__note">Keyword <span class="crm-flow__chip">{{ $card['word'] }}</span></span>
+                            <span class="crm-flow__note">Parent types <span class="crm-flow__chip">{{ $card['word'] }}</span></span>
+                            <span class="crm-flow__asks">{{ $card['asks'] ?? '' }}</span>
                         </span>
                         <span class="crm-flow__stat">
-                            <span class="crm-flow__count"><strong>{{ $card['count'] }}</strong> {{ $card['count'] === 1 ? 'reply' : 'replies' }}</span>
+                            <span class="crm-flow__count"><strong>{{ $card['questions'] ?? 0 }}</strong> {{ ($card['questions'] ?? 0) === 1 ? 'question' : 'questions' }} · <strong>{{ $card['count'] }}</strong> {{ $card['count'] === 1 ? 'reply' : 'replies' }}</span>
                             <span class="crm-flow__go">Open</span>
                         </span>
                     </button>

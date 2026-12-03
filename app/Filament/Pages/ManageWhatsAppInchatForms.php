@@ -18,20 +18,8 @@ use App\Support\WhatsAppOutboundBlanks;
 use App\Services\WhatsAppFlowReplyList;
 use App\Services\WhatsAppFlowService;
 use App\Services\WhatsAppInchatFormService;
-use Filament\Actions\Action;
-use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Actions;
-use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\EmbeddedSchema;
-use Filament\Schemas\Components\Form;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -51,12 +39,20 @@ class ManageWhatsAppInchatForms extends Page
 
     protected static string|UnitEnum|null $navigationGroup = null;
 
-    /**
-     * @var array<string, mixed>|null
-     */
-    public ?array $data = [];
-
     public ?int $editingId = null;
+
+    public string $flowName = '';
+
+    public string $flowWord = '';
+
+    public string $flowButton = 'Open';
+
+    /**
+     * Questions on the flow that is open for editing.
+     *
+     * @var list<array{id: int|null, field_type: string, label: string, is_required: bool, choices: string, show_when: string}>
+     */
+    public array $flowQuestions = [];
 
     public string $editingName = '';
 
@@ -105,7 +101,7 @@ class ManageWhatsAppInchatForms extends Page
     {
         $this->showEditor = false;
         $this->editingId = null;
-        $this->form->fill($this->blankState());
+        $this->fillBuilder($this->freshBuilder());
     }
 
     public function startNewFlow(): void
@@ -115,7 +111,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->editingId = null;
         $this->editingName = '';
         $this->showEditor = true;
-        $this->form->fill($this->blankState());
+        $this->fillBuilder($this->freshBuilder());
         $this->focusEditor();
     }
 
@@ -148,8 +144,52 @@ class ManageWhatsAppInchatForms extends Page
         $this->editingId = $form->id;
         $this->editingName = $form->name;
         $this->showEditor = true;
-        $this->form->fill($forms->formState($form));
+        $this->fillBuilder($forms->formState($form));
         $this->focusEditor();
+    }
+
+    public function addQuestion(): void
+    {
+        if (count($this->flowQuestions) >= 8) {
+            Notification::make()->title('A form can have up to 8 questions')->warning()->send();
+
+            return;
+        }
+
+        $this->flowQuestions[] = $this->blankQuestion();
+    }
+
+    public function removeQuestion(int $index): void
+    {
+        if (! isset($this->flowQuestions[$index]) || count($this->flowQuestions) <= 1) {
+            return;
+        }
+
+        unset($this->flowQuestions[$index]);
+        $this->flowQuestions = array_values($this->flowQuestions);
+    }
+
+    public function moveQuestion(int $index, int $direction): void
+    {
+        $target = $index + $direction;
+
+        if (! isset($this->flowQuestions[$index], $this->flowQuestions[$target])) {
+            return;
+        }
+
+        $current = $this->flowQuestions[$index];
+        $this->flowQuestions[$index] = $this->flowQuestions[$target];
+        $this->flowQuestions[$target] = $current;
+    }
+
+    public function builderBack(): void
+    {
+        $this->showEditor = false;
+        $this->editingVisit = false;
+
+        if ($this->editingId === null) {
+            $this->openFlowKey = '';
+        }
     }
 
     public function editVisit(): void
@@ -328,7 +368,7 @@ class ManageWhatsAppInchatForms extends Page
         $result = $forms->publish($saved);
 
         $this->editingId = $saved->id;
-        $this->form->fill($forms->formState($saved->fresh(['fields'])));
+        $this->fillBuilder($forms->formState($saved->fresh(['fields'])));
 
         if (($result['status'] ?? '') !== 'success') {
             Notification::make()
@@ -349,83 +389,10 @@ class ManageWhatsAppInchatForms extends Page
             ->send();
     }
 
-    public function defaultForm(Schema $schema): Schema
-    {
-        return $schema->statePath('data');
-    }
-
-    public function form(Schema $schema): Schema
-    {
-        return $schema->components([
-            Section::make(fn (): string => $this->editingId
-                ? 'Editing '.$this->editingName
-                : 'New flow')
-                ->description('You are changing this flow only. A later question can wait until they pick a choice. Save and publish to update WhatsApp. The word visit belongs to Campus visit, even when that flow is off.')
-                ->schema([
-                    TextInput::make('name')
-                        ->label('Name')
-                        ->required()
-                        ->maxLength(80)
-                        ->placeholder('Admission enquiry'),
-                    TextInput::make('trigger_word')
-                        ->label('Word they type')
-                        ->required()
-                        ->maxLength(20)
-                        ->placeholder('admission'),
-                    TextInput::make('button_label')
-                        ->label('Button text')
-                        ->maxLength(20)
-                        ->placeholder('Open')
-                        ->default('Open'),
-                    Repeater::make('fields')
-                        ->label('Questions')
-                        ->schema([
-                            TextInput::make('id')->hidden()->dehydrated(),
-                            TextInput::make('label')
-                                ->label('Question')
-                                ->required()
-                                ->maxLength(80)
-                                ->placeholder('Your name'),
-                            Select::make('field_type')
-                                ->label('Answer type')
-                                ->options(WhatsAppInchatFieldType::options())
-                                ->required()
-                                ->native(false)
-                                ->live()
-                                ->default(WhatsAppInchatFieldType::ShortText->value),
-                            Toggle::make('is_required')
-                                ->label('Must answer')
-                                ->default(false),
-                            Textarea::make('choices')
-                                ->label('Choices, one per line')
-                                ->rows(3)
-                                ->visible(fn (Get $get): bool => $get('field_type') === WhatsAppInchatFieldType::Choices->value)
-                                ->columnSpanFull(),
-                            Select::make('show_when')
-                                ->label('Show this question')
-                                ->options(fn (Get $get): array => self::showWhenOptions($get))
-                                ->default('')
-                                ->native(false)
-                                ->visible(fn (Get $get): bool => count(self::showWhenOptions($get)) > 1)
-                                ->columnSpanFull(),
-                        ])
-                        ->columns(2)
-                        ->reorderable()
-                        ->addActionLabel('Add a question')
-                        ->itemLabel(fn (array $state): ?string => $state['label'] ?? 'Question')
-                        ->defaultItems(1)
-                        ->minItems(1)
-                        ->maxItems(8)
-                        ->columnSpanFull(),
-                ])
-                ->columns(2),
-        ]);
-    }
-
     /**
      * Campus visit and every saved flow, in one list.
      *
-     * @return list<array{key: string, id: int, name: string, word: string, state: string, on: bool, count: int, kind: string}>
+     * @return list<array{key: string, id: int, name: string, word: string, state: string, on: bool, count: int, kind: string, questions: int, asks: string}>
      */
     public function flowCards(): array
     {
@@ -442,18 +409,26 @@ class ManageWhatsAppInchatForms extends Page
             'on' => $visitOn,
             'count' => $list->count('campus'),
             'kind' => 'visit',
+            'questions' => 3,
+            'asks' => 'Course · visit date · note',
         ]];
 
-        foreach (app(WhatsAppInchatFormService::class)->listRows() as $flow) {
+        $forms = WhatsAppInchatForm::query()->with('fields')->orderBy('name')->get();
+
+        foreach ($forms as $form) {
+            $labels = $form->fields->pluck('label')->filter(fn ($label): bool => filled($label))->take(3)->all();
+
             $cards[] = [
-                'key' => 'form_'.$flow['id'],
-                'id' => (int) $flow['id'],
-                'name' => $flow['name'],
-                'word' => $flow['trigger_word'],
-                'state' => $flow['state'],
-                'on' => (bool) $flow['enabled'],
-                'count' => $list->count($flow['name']),
+                'key' => 'form_'.$form->id,
+                'id' => (int) $form->id,
+                'name' => $form->name,
+                'word' => $form->trigger_word,
+                'state' => $form->enabled ? $form->stateLabel() : 'Off',
+                'on' => (bool) $form->enabled,
+                'count' => $list->count($form->name),
                 'kind' => 'form',
+                'questions' => $form->fields->count(),
+                'asks' => $labels === [] ? 'No questions yet' : implode(' · ', $labels),
             ];
         }
 
@@ -480,47 +455,6 @@ class ManageWhatsAppInchatForms extends Page
             'blankSources' => $this->sendBlankSources[$this->openFlowKey] ?? [],
             'blankText' => $this->sendBlankText[$this->openFlowKey] ?? [],
         ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected static function showWhenOptions(Get $get): array
-    {
-        $options = ['' => 'Always'];
-        $items = $get('../../fields');
-
-        if (! is_array($items)) {
-            return $options;
-        }
-
-        $ownLabel = trim((string) $get('label'));
-
-        foreach ($items as $item) {
-            if (! is_array($item) || ($item['field_type'] ?? '') !== WhatsAppInchatFieldType::Choices->value) {
-                continue;
-            }
-
-            $question = trim((string) ($item['label'] ?? ''));
-
-            if ($question === '' || $question === $ownLabel) {
-                continue;
-            }
-
-            $lines = preg_split('/\r\n|\r|\n/', (string) ($item['choices'] ?? '')) ?: [];
-
-            foreach ($lines as $index => $choice) {
-                $choice = trim((string) $choice);
-
-                if ($choice === '') {
-                    continue;
-                }
-
-                $options[$question.'|c'.$index] = 'Only if '.$question.' is '.$choice;
-            }
-        }
-
-        return $options;
     }
 
     /**
@@ -628,14 +562,15 @@ class ManageWhatsAppInchatForms extends Page
                     'openKey' => $this->openFlowKey,
                     'listFilter' => $this->listFilter,
                     'editingVisit' => $this->editingVisit,
+                    'showBuilder' => $this->showEditor && ! $this->editingVisit,
+                    'flowName' => $this->flowName,
+                    'flowWord' => $this->flowWord,
+                    'flowButton' => $this->flowButton,
+                    'questions' => $this->flowQuestions,
                 ]),
         ];
 
-        if ($this->showEditor) {
-            $components[] = $this->getFormContentComponent();
-        }
-
-        if ($this->openFlowKey !== '') {
+        if ($this->openFlowKey !== '' && ! $this->showEditor) {
             $components[] = View::make('filament.pages.partials.whatsapp-flow-replies')
                 ->viewData(fn (): array => $this->openReplyView());
         }
@@ -643,40 +578,15 @@ class ManageWhatsAppInchatForms extends Page
         return $schema->components($components);
     }
 
-    public function getFormContentComponent(): Component
-    {
-        return Form::make([EmbeddedSchema::make('form')])
-            ->id('whatsappInchatForm')
-            ->livewireSubmitHandler('save')
-            ->footer([
-                Actions::make([
-                    Action::make('publish')
-                        ->label('Save and publish')
-                        ->action(fn () => $this->publish(app(WhatsAppInchatFormService::class))),
-                    Action::make('save')
-                        ->label('Save draft')
-                        ->color('gray')
-                        ->link()
-                        ->submit('save'),
-                    Action::make('close')
-                        ->label('Close')
-                        ->color('gray')
-                        ->link()
-                        ->action(fn () => $this->closeFlowEditor()),
-                ]),
-            ]);
-    }
-
     /**
-     * @return array<string, mixed>
+     * @return array{name: string, trigger_word: string, button_label: string, fields: list<array<string, mixed>>}
      */
-    protected function blankState(): array
+    protected function freshBuilder(): array
     {
         return [
             'name' => '',
             'trigger_word' => '',
             'button_label' => 'Open',
-            'enabled' => true,
             'fields' => [
                 [
                     'id' => null,
@@ -684,19 +594,66 @@ class ManageWhatsAppInchatForms extends Page
                     'label' => 'Your name',
                     'is_required' => true,
                     'choices' => '',
+                    'show_when' => '',
                 ],
             ],
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    protected function fillBuilder(array $state): void
+    {
+        $this->flowName = (string) ($state['name'] ?? '');
+        $this->flowWord = (string) ($state['trigger_word'] ?? '');
+        $this->flowButton = (string) ($state['button_label'] ?? 'Open');
+        $fields = is_array($state['fields'] ?? null) ? array_values($state['fields']) : [];
+        $ready = [];
+
+        foreach ($fields as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $row['key'] = (string) ($row['key'] ?? $row['id'] ?? uniqid('q', true));
+            $row['show_when'] = (string) ($row['show_when'] ?? '');
+            $row['choices'] = (string) ($row['choices'] ?? '');
+            $ready[] = $row;
+        }
+
+        $this->flowQuestions = $ready !== [] ? $ready : [$this->blankQuestion()];
+    }
+
+    /**
+     * @return array{id: null, field_type: string, label: string, is_required: bool, choices: string, show_when: string}
+     */
+    protected function blankQuestion(): array
+    {
+        return [
+            'key' => uniqid('q', true),
+            'id' => null,
+            'field_type' => WhatsAppInchatFieldType::ShortText->value,
+            'label' => '',
+            'is_required' => false,
+            'choices' => '',
+            'show_when' => '',
+        ];
+    }
+
     protected function store(WhatsAppInchatFormService $forms): ?WhatsAppInchatForm
     {
-        $state = $this->form->getState();
         $existing = $this->editingId
             ? WhatsAppInchatForm::query()->find($this->editingId)
             : null;
-        $state['audience'] = $existing?->audience->value ?? WhatsAppInchatAudience::EducationLead->value;
-        $state['enabled'] = $existing?->enabled ?? true;
+        $state = [
+            'name' => $this->flowName,
+            'trigger_word' => $this->flowWord,
+            'button_label' => $this->flowButton,
+            'fields' => $this->flowQuestions,
+            'audience' => $existing?->audience->value ?? WhatsAppInchatAudience::EducationLead->value,
+            'enabled' => $existing?->enabled ?? true,
+        ];
         $result = $forms->save($state, $this->editingId);
 
         if (($result['status'] ?? '') !== 'success' || ! isset($result['form'])) {
@@ -712,7 +669,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->editingId = $result['form']->id;
         $this->editingName = $result['form']->name;
         $this->openFlowKey = 'form_'.$result['form']->id;
-        $this->form->fill($forms->formState($result['form']));
+        $this->fillBuilder($forms->formState($result['form']));
 
         return $result['form'];
     }
