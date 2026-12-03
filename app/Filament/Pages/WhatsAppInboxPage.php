@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Enums\WhatsAppContactKind;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Models\Student;
@@ -88,6 +89,8 @@ class WhatsAppInboxPage extends Page
     /** @var 'all'|'pending'|'failed' */
     public string $listFilter = 'all';
 
+    public string $leadStatusFilter = '';
+
     public ?string $inboxChangeStamp = null;
 
     public bool $composerLocked = false;
@@ -157,20 +160,55 @@ class WhatsAppInboxPage extends Page
         $conversations = $this->scopedConversations();
 
         if ($this->listFilter === 'pending') {
-            return array_values(array_filter(
+            $conversations = array_values(array_filter(
                 $conversations,
                 fn (array $conversation): bool => (bool) ($conversation['needs_reply'] ?? false),
             ));
-        }
-
-        if ($this->listFilter === 'failed') {
-            return array_values(array_filter(
+        } elseif ($this->listFilter === 'failed') {
+            $conversations = array_values(array_filter(
                 $conversations,
                 fn (array $conversation): bool => (bool) ($conversation['last_send_failed'] ?? false),
             ));
         }
 
+        if ($this->leadStatusFilter !== '') {
+            $status = $this->leadStatusFilter;
+            $conversations = array_values(array_filter(
+                $conversations,
+                fn (array $conversation): bool => ($conversation['lead_status'] ?? '') === $status,
+            ));
+        }
+
         return $conversations;
+    }
+
+    public function setLeadStatusFilter(string $filter): void
+    {
+        $allowed = array_column(VisitStatus::cases(), 'value');
+
+        $this->leadStatusFilter = in_array($filter, $allowed, true) ? $filter : '';
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function leadStatusCounts(): array
+    {
+        $counts = [];
+
+        foreach (VisitStatus::cases() as $status) {
+            $counts[$status->value] = 0;
+        }
+
+        foreach ($this->scopedConversations() as $conversation) {
+            $value = $conversation['lead_status'] ?? null;
+
+            if (is_string($value) && array_key_exists($value, $counts)) {
+                $counts[$value]++;
+            }
+        }
+
+        return $counts;
     }
 
     public function pendingReplyCount(): int
@@ -224,6 +262,12 @@ class WhatsAppInboxPage extends Page
             report($exception);
             $this->conversations = [];
         }
+
+        $this->afterInboxLoaded();
+    }
+
+    protected function afterInboxLoaded(): void
+    {
     }
 
     public function selectConversation(string $phone, ?int $studentId = null): void
@@ -345,6 +389,10 @@ class WhatsAppInboxPage extends Page
                     'failedSendCount' => $this->failedSendCount(),
                     'totalConversationCount' => count($this->scopedConversations()),
                     'leadsOnly' => $this->contactKind() === WhatsAppContactKind::Lead->value,
+                    'leadStatusFilter' => $this->leadStatusFilter,
+                    'leadStatusCounts' => $this->contactKind() === WhatsAppContactKind::Lead->value
+                        ? $this->leadStatusCounts()
+                        : [],
                     'conversations' => $this->visibleConversations(),
                     'selectedStudentId' => $this->selectedStudentId,
                     'selectedPhone' => $this->selectedPhone,

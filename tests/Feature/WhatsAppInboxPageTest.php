@@ -2,13 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DurationType;
+use App\Enums\LeadSource;
 use App\Enums\MetaWhatsAppMessageDirection;
 use App\Enums\RoleName;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Filament\Pages\LeadWhatsAppInboxPage;
 use App\Filament\Pages\WhatsAppInboxPage;
 use App\Livewire\WhatsAppInboxThread;
 use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
+use App\Models\Course;
+use App\Models\Enquiry;
 use App\Models\MetaWhatsAppMessage;
 use App\Models\Student;
 use App\Models\User;
@@ -125,6 +130,77 @@ class WhatsAppInboxPageTest extends TestCase
             ->call('selectConversation', '918320936486', $lead->id)
             ->assertSet('selectedPhone', '918320936486')
             ->assertSet('selectedStudentId', $lead->id);
+    }
+
+    public function test_the_lead_inbox_can_filter_chats_by_lead_status(): void
+    {
+        Http::fake();
+
+        $admin = $this->createSuperAdmin();
+
+        $course = Course::query()->create([
+            'name' => 'General',
+            'code' => 'GEN-LEAD-STATUS',
+            'duration' => 1,
+            'duration_type' => DurationType::Years,
+            'fee' => 0,
+        ]);
+
+        $followUp = Student::query()->create([
+            'name' => 'Follow Up Lead',
+            'mobile' => '9811000101',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
+        $notInterested = Student::query()->create([
+            'name' => 'Stopped Lead',
+            'mobile' => '9811000102',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
+        Enquiry::query()->create([
+            'student_id' => $followUp->id,
+            'enquiry_number' => 'ENQ-FOLLOW',
+            'course_id' => $course->id,
+            'lead_source' => LeadSource::Website,
+            'latest_visit_status' => VisitStatus::FollowUpRequired,
+        ]);
+
+        Enquiry::query()->create([
+            'student_id' => $notInterested->id,
+            'enquiry_number' => 'ENQ-STOP',
+            'course_id' => $course->id,
+            'lead_source' => LeadSource::Website,
+            'latest_visit_status' => VisitStatus::NotInterested,
+        ]);
+
+        foreach ([$followUp, $notInterested] as $student) {
+            MetaWhatsAppMessage::query()->create([
+                'wamid' => 'wamid.STATUS.'.$student->id,
+                'direction' => 'outbound',
+                'phone' => '91'.$student->mobile,
+                'student_id' => $student->id,
+                'body_preview' => 'Status check for '.$student->name,
+                'message_type' => 'text',
+                'status' => 'sent',
+                'status_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($admin);
+
+        Livewire::test(WhatsAppInboxPage::class)
+            ->assertSee('Follow Up Lead')
+            ->assertSee('Stopped Lead')
+            ->assertDontSee('Follow-up Required')
+            ->assertDontSee('Not Interested');
+
+        Livewire::test(LeadWhatsAppInboxPage::class)
+            ->assertSee('Follow-up Required')
+            ->assertSee('Not Interested')
+            ->call('setLeadStatusFilter', VisitStatus::NotInterested->value)
+            ->assertSee('Stopped Lead')
+            ->assertDontSee('Follow Up Lead');
     }
 
     public function test_selecting_conversation_renders_message_panel(): void

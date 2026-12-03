@@ -89,6 +89,39 @@
                         @endif
                     </button>
                 </div>
+                @if ($leadsOnly ?? false)
+                    <div class="crm-wa-global-inbox__filters" role="tablist" aria-label="Lead status">
+                        <button
+                            type="button"
+                            wire:click="setLeadStatusFilter('')"
+                            @class([
+                                'crm-wa-global-inbox__filter',
+                                'crm-wa-global-inbox__filter--active' => ($leadStatusFilter ?? '') === '',
+                            ])
+                        >All statuses</button>
+                        @foreach ([
+                            'interested' => 'Interested',
+                            'follow_up_required' => 'Follow-up',
+                            'admission_ready' => 'Admission ready',
+                            'not_interested' => 'Not interested',
+                            'joined' => 'Joined',
+                        ] as $statusValue => $statusLabel)
+                            <button
+                                type="button"
+                                wire:click="setLeadStatusFilter('{{ $statusValue }}')"
+                                @class([
+                                    'crm-wa-global-inbox__filter',
+                                    'crm-wa-global-inbox__filter--active' => ($leadStatusFilter ?? '') === $statusValue,
+                                ])
+                            >
+                                {{ $statusLabel }}
+                                @if ((int) (($leadStatusCounts[$statusValue] ?? 0)) > 0)
+                                    <span class="crm-wa-global-inbox__filter-count">{{ (int) $leadStatusCounts[$statusValue] }}</span>
+                                @endif
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <div class="crm-wa-global-inbox__search">
@@ -116,6 +149,11 @@
                             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                                 The last school message to each number reached WhatsApp.
                             </p>
+                        @elseif (($leadsOnly ?? false) && ($leadStatusFilter ?? '') !== '')
+                            <p class="font-medium text-gray-800 dark:text-gray-200">No leads with this status</p>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                Choose another status, or open All statuses.
+                            </p>
                         @elseif ($leadsOnly ?? false)
                             <p class="font-medium text-gray-800 dark:text-gray-200">No lead chats</p>
                             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -132,12 +170,21 @@
                     @foreach ($conversations as $conversation)
                         @php
                             $contactTags = $conversation['contact_tags'] ?? [];
+                            $leadTone = match ($conversation['lead_status'] ?? '') {
+                                'interested' => '#16a34a',
+                                'follow_up_required' => '#d97706',
+                                'admission_ready' => '#2563eb',
+                                'not_interested' => '#dc2626',
+                                'joined' => '#047857',
+                                default => '',
+                            };
                         @endphp
                         <button
                             type="button"
                             x-on:click="activePhone = {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }}; chatOpen = true; Livewire.dispatch('open-whatsapp-chat', {{ \Illuminate\Support\Js::from(['phone' => (string) ($conversation['phone'] ?? ''), 'studentId' => $conversation['student_id'] ?? null]) }})"
                             wire:key="wa-conversation-{{ $conversation['phone'] }}"
                             class="crm-wa-global-inbox__item"
+                            @if (($leadsOnly ?? false) && $leadTone !== '') style="box-shadow: inset 4px 0 0 {{ $leadTone }}" @endif
                             :class="{ 'crm-wa-global-inbox__item--active': activePhone === {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }} }"
                         >
                             <span class="crm-wa-global-inbox__avatar">
@@ -155,6 +202,9 @@
                                                 'crm-wa-contact-tag--lead' => $tag === 'Lead',
                                             ])>{{ $tag }}</span>
                                         @endforeach
+                                        @if (($leadsOnly ?? false) && filled($conversation['lead_status_label'] ?? null))
+                                            <span class="crm-wa-contact-tag" style="background: {{ $leadTone }}22; color: {{ $leadTone }}">{{ $conversation['lead_status_label'] }}</span>
+                                        @endif
                                         @unless ($conversation['is_linked'] ?? true)
                                             <span class="crm-wa-global-inbox__item-new">New</span>
                                         @endunless
