@@ -98,16 +98,30 @@ class WhatsAppAdsFacebookLoginService
         ]);
 
         $version = trim((string) config('meta_whatsapp.graph_version', 'v20.0'), '/');
-
-        return 'https://www.facebook.com/'.$version.'/dialog/oauth?'.http_build_query([
+        $query = [
             'client_id' => $appId,
             'redirect_uri' => $this->redirectUri(),
             'state' => $state,
             'response_type' => 'code',
-            'scope' => implode(',', self::SCOPES),
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ];
+
+        $configId = $this->loginConfigId();
+
+        if ($configId !== '') {
+            $query['config_id'] = $configId;
+            $query['override_default_response_type'] = 'true';
+        } else {
+            $query['scope'] = implode(',', self::SCOPES);
+        }
+
+        return 'https://www.facebook.com/'.$version.'/dialog/oauth?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public function loginConfigId(): string
+    {
+        return preg_replace('/\D+/', '', (string) Setting::getValue('meta_whatsapp.ads_login_config_id', '')) ?? '';
     }
 
     public function handleCallback(string $code, string $state, int $userId): string
@@ -137,7 +151,12 @@ class WhatsAppAdsFacebookLoginService
         }
 
         $short = $this->exchangeCode($code, $verifier);
-        $long = $this->longLivedToken($short);
+
+        try {
+            $long = $this->longLivedToken($short);
+        } catch (RuntimeException) {
+            $long = $short;
+        }
         $checked = $this->debugToken($long);
         $name = $this->facebookName($long);
 

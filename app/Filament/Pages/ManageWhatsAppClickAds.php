@@ -102,10 +102,13 @@ class ManageWhatsAppClickAds extends Page
 
     public string $facebookNoticeTone = '';
 
+    public string $facebookConfigId = '';
+
     public function mount(WhatsAppClickAdService $ads, WhatsAppAdsFacebookLoginService $facebook): void
     {
         $this->adAccountId = (string) Setting::getValue('meta_whatsapp.ad_account_id', '');
         $this->pageId = (string) Setting::getValue('meta_whatsapp.page_id', '');
+        $this->facebookConfigId = $facebook->loginConfigId();
 
         if ($success = session('whatsapp_ads_facebook_success')) {
             $this->facebookNotice = (string) $success;
@@ -137,6 +140,14 @@ class ManageWhatsAppClickAds extends Page
     {
         $this->changing = true;
         $this->lookup($ads);
+    }
+
+    public function saveFacebookConfig(): void
+    {
+        $id = preg_replace('/\D+/', '', $this->facebookConfigId) ?? '';
+        Setting::setValue('meta_whatsapp.ads_login_config_id', $id, 'meta_whatsapp');
+        $this->facebookConfigId = $id;
+        Notification::make()->title('Configuration ID saved. Press Continue with Facebook.')->success()->send();
     }
 
     public function disconnectFacebook(WhatsAppAdsFacebookLoginService $facebook, AuditService $audit): void
@@ -386,6 +397,7 @@ class ManageWhatsAppClickAds extends Page
                     'redirectUri' => app(WhatsAppAdsFacebookLoginService::class)->redirectUri(),
                     'facebookNotice' => $this->facebookNotice,
                     'facebookNoticeTone' => $this->facebookNoticeTone,
+                    'facebookConfigId' => $this->facebookConfigId,
                 ]),
         ]);
     }

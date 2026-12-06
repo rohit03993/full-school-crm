@@ -128,7 +128,12 @@
             <h3>Continue with Facebook</h3>
             @if ($facebookReady)
                 <p class="crm-ctwa__help">Use the Facebook login that can manage this school’s ads. After it returns, pick the ad account and the Page by name.</p>
+                <label>
+                    <span class="crm-ctwa__label">Configuration ID</span>
+                    <input type="text" wire:model="facebookConfigId" class="crm-ctwa__field" inputmode="numeric" />
+                </label>
                 <div class="crm-ctwa__actions">
+                    <button type="button" class="crm-ctwa__btn--ghost" wire:click="saveFacebookConfig">Save configuration ID</button>
                     <a class="crm-ctwa__fb" href="{{ $facebookUrl }}">Continue with Facebook</a>
                 </div>
             @else

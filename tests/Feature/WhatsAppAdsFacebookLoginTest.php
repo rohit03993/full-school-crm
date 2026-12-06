@@ -37,6 +37,23 @@ class WhatsAppAdsFacebookLoginTest extends TestCase
         $this->assertStringNotContainsString('email', $url);
     }
 
+    public function test_a_configuration_id_replaces_the_permission_list_in_the_login_url(): void
+    {
+        $this->configureMeta();
+        Setting::setValue('meta_whatsapp.ads_login_config_id', '555666', 'meta_whatsapp');
+        $admin = $this->admin();
+
+        $url = $this->actingAs($admin)
+            ->get(route('admin.whatsapp-ads.facebook.redirect'))
+            ->assertRedirect()
+            ->headers->get('Location');
+
+        $this->assertIsString($url);
+        $this->assertStringContainsString('config_id=555666', $url);
+        $this->assertStringNotContainsString('scope=', $url);
+        $this->assertStringNotContainsString('ads_management', $url);
+    }
+
     public function test_a_matching_login_saves_an_encrypted_key_and_not_the_password(): void
     {
         $this->configureMeta();
