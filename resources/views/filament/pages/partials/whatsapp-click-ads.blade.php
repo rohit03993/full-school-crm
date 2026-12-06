@@ -1,5 +1,5 @@
 <style>
-    .crm-ctwa { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 52rem; }
+    .crm-ctwa { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 68rem; }
     .crm-ctwa__note, .crm-ctwa__panel, .crm-ctwa__card, .crm-ctwa__composer {
         border: 1px solid #e7e5e4; border-radius: 1rem; background: #fff;
     }
@@ -38,8 +38,16 @@
     .dark .crm-ctwa__uri { background: #27272a; color: #e4e4e7; }
     .crm-ctwa__ok { margin: 0; color: #166534; }
     .crm-ctwa__manual { display: grid; gap: 0.75rem; }
-    .crm-ctwa__composer { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr); gap: 1rem; padding: 1rem; }
-    .crm-ctwa__fields { display: grid; gap: 0.75rem; }
+    .crm-ctwa__composer {
+        display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.25rem;
+        align-items: start; padding: 1.1rem;
+    }
+    .crm-ctwa__fields { display: grid; gap: 0.85rem; align-content: start; }
+    .crm-ctwa__block {
+        display: grid; gap: 0.75rem; padding: 0.9rem; border-radius: 0.9rem; background: #fafaf9;
+    }
+    .dark .crm-ctwa__block { background: #09090b; }
+    .crm-ctwa__block h3 { font-size: 0.95rem; }
     .crm-ctwa__row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
     .crm-ctwa__label { display: block; margin-bottom: 0.28rem; font-size: 0.78rem; font-weight: 650; color: #78716c; }
     .dark .crm-ctwa__label { color: #a1a1aa; }
@@ -67,7 +75,7 @@
     .crm-ctwa__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .crm-ctwa__list { display: grid; gap: 0.75rem; }
     .crm-ctwa__card { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.9rem; padding: 0.9rem; }
-    .crm-ctwa__photo, .crm-ctwa__phone-photo {
+    .crm-ctwa__photo {
         width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.8rem; background: #f5f5f4;
     }
     .crm-ctwa__meta { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0; }
@@ -80,16 +88,35 @@
     .crm-ctwa__pill--error { background: #fee2e2; color: #991b1b; }
     .crm-ctwa__stats { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.45rem 0 0.7rem; }
     .crm-ctwa__error { margin: 0.35rem 0 0.6rem; color: #b91c1c; font-size: 0.88rem; }
+    .crm-ctwa__preview { position: sticky; top: 1rem; display: grid; gap: 0.45rem; }
     .crm-ctwa__phone {
-        border: 10px solid #1c1917; border-radius: 1.6rem; padding: 0.7rem; background: #fafaf9;
+        border: 1px solid #e7e5e4; border-radius: 1rem; overflow: hidden; background: #fff;
     }
-    .dark .crm-ctwa__phone { border-color: #09090b; background: #27272a; }
-    .crm-ctwa__phone-photo { display: grid; place-items: center; color: #a8a29e; font-size: 0.8rem; }
-    .crm-ctwa__phone h4 { margin: 0.55rem 0 0.2rem; font-size: 0.95rem; }
+    .dark .crm-ctwa__phone { border-color: #3f3f46; background: #18181b; }
+    .crm-ctwa__phone-top {
+        display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem 0.75rem 0.35rem;
+    }
+    .crm-ctwa__phone-mark {
+        display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 99px;
+        background: #ffedd5; color: #c2410c; font-size: 0.85rem; font-weight: 700; flex: none;
+    }
+    .crm-ctwa__phone-top strong { display: block; font-size: 0.84rem; }
+    .crm-ctwa__phone-top span { color: #a8a29e; font-size: 0.72rem; }
+    .crm-ctwa__phone-photo {
+        display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; max-height: 15rem;
+        object-fit: cover; border-radius: 0; background: #f5f5f4; color: #a8a29e; font-size: 0.8rem;
+    }
+    .crm-ctwa__phone-copy { padding: 0.7rem 0.8rem 0.85rem; }
+    .crm-ctwa__phone h4 { margin: 0 0 0.25rem; font-size: 0.98rem; }
     .crm-ctwa__phone p { margin: 0; color: #57534e; font-size: 0.82rem; line-height: 1.4; }
+    .crm-ctwa__cta {
+        display: flex; align-items: center; justify-content: center; margin-top: 0.7rem;
+        border-radius: 0.55rem; background: #25d366; color: #fff; font-size: 0.8rem; font-weight: 700;
+        padding: 0.45rem 0.6rem;
+    }
     .crm-ctwa__wa {
-        margin-top: 0.7rem; border-radius: 0.8rem; background: #dcfce7; color: #14532d;
-        padding: 0.55rem 0.65rem; font-size: 0.8rem;
+        margin-top: 0.65rem; border-radius: 0.8rem; background: #dcfce7; color: #14532d;
+        padding: 0.55rem 0.65rem; font-size: 0.8rem; line-height: 1.35;
     }
     .crm-ctwa__empty { margin: 0; color: #78716c; }
     @media (max-width: 800px) {
@@ -241,13 +268,14 @@
         @if ($showComposer)
             <section class="crm-ctwa__composer">
                 <div class="crm-ctwa__fields">
-                    <h3>New ad</h3>
+                    <div class="crm-ctwa__block">
+                        <h3>What people see</h3>
                     <label>
                         <span class="crm-ctwa__label">Name for the office</span>
                         <input type="text" wire:model.live="name" class="crm-ctwa__field" maxlength="120" placeholder="Class 10 admission" />
                     </label>
                     <label>
-                        <span class="crm-ctwa__label">Headline on the ad (40 letters)</span>
+                        <span class="crm-ctwa__label">Headline on the ad · {{ mb_strlen($headline) }}/40</span>
                         <input type="text" wire:model.live="headline" class="crm-ctwa__field" maxlength="40" placeholder="Admissions open" />
                     </label>
                     <label>
@@ -255,42 +283,47 @@
                         <textarea wire:model.live="primaryText" class="crm-ctwa__area" maxlength="1000" placeholder="Tell parents what the school is offering."></textarea>
                     </label>
                     <label>
-                        <span class="crm-ctwa__label">First line the parent sends in WhatsApp</span>
-                        <input type="text" wire:model.live="welcomeText" class="crm-ctwa__field" maxlength="300" />
+                        <span class="crm-ctwa__label">Photo, JPG or PNG</span>
+                        <input type="file" wire:model="photo" accept="image/jpeg,image/png" class="crm-ctwa__field" />
                     </label>
-                    <div class="crm-ctwa__row">
+                    </div>
+                    <div class="crm-ctwa__block">
+                        <h3>What the parent sends</h3>
+                        <label>
+                            <span class="crm-ctwa__label">First line in the WhatsApp chat</span>
+                            <input type="text" wire:model.live="welcomeText" class="crm-ctwa__field" maxlength="300" />
+                        </label>
+                    </div>
+                    <div class="crm-ctwa__block">
+                        <h3>Who should see it</h3>
                         <label>
                             <span class="crm-ctwa__label">Daily budget ({{ $currency === 'INR' ? '₹' : $currency }})</span>
                             <input type="number" min="50" step="1" wire:model.live="dailyBudget" class="crm-ctwa__field" />
                         </label>
-                        <label>
-                            <span class="crm-ctwa__label">Photo, JPG or PNG</span>
-                            <input type="file" wire:model="photo" accept="image/jpeg,image/png" class="crm-ctwa__field" />
-                        </label>
-                    </div>
-                    <div class="crm-ctwa__row">
-                        <label>
-                            <span class="crm-ctwa__label">Age from</span>
-                            <input type="number" min="18" max="64" wire:model.live="ageMin" class="crm-ctwa__field" />
-                        </label>
-                        <label>
-                            <span class="crm-ctwa__label">Age to</span>
-                            <input type="number" min="19" max="65" wire:model.live="ageMax" class="crm-ctwa__field" />
-                        </label>
-                    </div>
-                    <div>
-                        <span class="crm-ctwa__label">City, or leave empty for all of India</span>
-                        <input type="text" wire:model.live.debounce.400ms="cityQuery" class="crm-ctwa__field" placeholder="Type a city" />
-                        @if ($cityKey !== '')
-                            <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Use all of India</button>
-                        @endif
-                        @if ($cityChoices !== [])
-                            <div class="crm-ctwa__cities">
-                                @foreach ($cityChoices as $choice)
-                                    <button type="button" class="crm-ctwa__city" wire:click='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}</button>
-                                @endforeach
-                            </div>
-                        @endif
+                        <div class="crm-ctwa__row">
+                            <label>
+                                <span class="crm-ctwa__label">Age from</span>
+                                <input type="number" min="18" max="64" wire:model.live="ageMin" class="crm-ctwa__field" />
+                            </label>
+                            <label>
+                                <span class="crm-ctwa__label">Age to</span>
+                                <input type="number" min="19" max="65" wire:model.live="ageMax" class="crm-ctwa__field" />
+                            </label>
+                        </div>
+                        <div>
+                            <span class="crm-ctwa__label">City, or leave empty for all of India</span>
+                            <input type="text" wire:model.live.debounce.400ms="cityQuery" class="crm-ctwa__field" placeholder="Type a city" />
+                            @if ($cityKey !== '')
+                                <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Use all of India</button>
+                            @endif
+                            @if ($cityChoices !== [])
+                                <div class="crm-ctwa__cities">
+                                    @foreach ($cityChoices as $choice)
+                                        <button type="button" class="crm-ctwa__city" wire:click='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}</button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
                     </div>
                     <div class="crm-ctwa__actions">
                         <button type="button" class="crm-ctwa__btn" wire:click="createAd" wire:loading.attr="disabled" wire:target="createAd,photo">
@@ -301,15 +334,28 @@
                     </div>
                     <p class="crm-ctwa__help">Nothing is spent until you press Start on the saved ad.</p>
                 </div>
-                <aside class="crm-ctwa__phone" aria-label="Ad preview">
-                    @if ($photoUrl)
-                        <img src="{{ $photoUrl }}" alt="" class="crm-ctwa__phone-photo" />
-                    @else
-                        <div class="crm-ctwa__phone-photo">Photo</div>
-                    @endif
-                    <h4>{{ $headline !== '' ? $headline : 'Headline' }}</h4>
-                    <p>{{ $primaryText !== '' ? $primaryText : 'The text parents read under the photo.' }}</p>
-                    <div class="crm-ctwa__wa">WhatsApp · {{ $welcomeText !== '' ? $welcomeText : 'First chat line' }}</div>
+                <aside class="crm-ctwa__preview">
+                    <span class="crm-ctwa__label">How the ad looks</span>
+                    <div class="crm-ctwa__phone" aria-label="Ad preview">
+                        <div class="crm-ctwa__phone-top">
+                            <span class="crm-ctwa__phone-mark">{{ mb_substr($pageName !== '' ? $pageName : 'P', 0, 1) }}</span>
+                            <div>
+                                <strong>{{ $pageName !== '' ? $pageName : 'Facebook Page' }}</strong>
+                                <span>Sponsored</span>
+                            </div>
+                        </div>
+                        @if ($photoUrl)
+                            <img src="{{ $photoUrl }}" alt="" class="crm-ctwa__phone-photo" />
+                        @else
+                            <div class="crm-ctwa__phone-photo">Add a photo</div>
+                        @endif
+                        <div class="crm-ctwa__phone-copy">
+                            <h4>{{ $headline !== '' ? $headline : 'Headline' }}</h4>
+                            <p>{{ $primaryText !== '' ? $primaryText : 'The text parents read under the photo.' }}</p>
+                            <div class="crm-ctwa__cta">WhatsApp</div>
+                            <div class="crm-ctwa__wa">{{ $welcomeText !== '' ? $welcomeText : 'The first line the parent sends.' }}</div>
+                        </div>
+                    </div>
                 </aside>
             </section>
         @endif
