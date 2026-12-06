@@ -398,6 +398,64 @@ class WhatsAppClickAdTest extends TestCase
             ->assertSee('Selected: Agra');
     }
 
+    public function test_an_ad_can_be_edited_and_deleted(): void
+    {
+        $this->configureMeta();
+        Setting::setValue('meta_whatsapp.ad_account_id', '999', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.page_id', '888', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.ad_account_name', 'Horizon Ads', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.ad_page_name', 'Horizon Page', 'meta_whatsapp');
+
+        Storage::fake('public');
+        Storage::disk('public')->put('whatsapp-ads/one.png', 'png-bytes');
+
+        Http::fake([
+            '*' => Http::response(['success' => true]),
+        ]);
+
+        $ad = WhatsAppClickAd::query()->create([
+            'name' => 'Motion Ad 1',
+            'headline' => 'Awaken Your Potential.',
+            'primary_text' => 'Admissions are open.',
+            'welcome_text' => 'Hi! I want to know about admission.',
+            'image_path' => 'whatsapp-ads/one.png',
+            'daily_budget_minor' => 10000,
+            'currency' => 'INR',
+            'age_min' => 18,
+            'age_max' => 65,
+            'country' => 'IN',
+            'city_key' => '2928514',
+            'city_name' => 'Agra',
+            'status' => 'error',
+            'meta_campaign_id' => 'camp9',
+            'last_error' => 'Meta did not take this ad.',
+        ]);
+
+        $role = Role::findOrCreate(RoleName::SuperAdmin->value);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole($role);
+        $this->actingAs($admin);
+
+        Livewire::test(ManageWhatsAppClickAds::class)
+            ->assertSee('Motion Ad 1')
+            ->assertSee('Edit')
+            ->assertSee('Delete')
+            ->call('editAd', $ad->id)
+            ->assertSet('editingAdId', $ad->id)
+            ->assertSet('name', 'Motion Ad 1')
+            ->assertSet('cityName', 'Agra')
+            ->assertSet('showComposer', true)
+            ->assertSee('Save changes')
+            ->assertSee('Leave this empty to keep the current photo.')
+            ->call('deleteAd', $ad->id);
+
+        $this->assertDatabaseMissing('whatsapp_click_ads', ['id' => $ad->id]);
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->method() === 'DELETE' && str_contains($request->url(), 'camp9');
+        });
+    }
+
     protected function configureMeta(): void
     {
         config([

@@ -306,10 +306,6 @@ class WhatsAppClickAdService
             }
 
             if (! filled($ad->meta_adset_id)) {
-                $geo = filled($ad->city_key)
-                    ? ['cities' => [['key' => $ad->city_key]]]
-                    : ['countries' => [$ad->country ?: 'IN']];
-
                 $adSet = $this->postJson('act_'.$account.'/adsets', [
                     'name' => $ad->name,
                     'campaign_id' => $ad->meta_campaign_id,
@@ -323,17 +319,16 @@ class WhatsAppClickAdService
                         'page_id' => $this->pageId(),
                         'whatsapp_phone_number' => $phone,
                     ],
-                    'targeting' => [
-                        'geo_locations' => $geo,
-                        'age_min' => (int) $ad->age_min,
-                        'age_max' => (int) $ad->age_max,
-                        'targeting_automation' => [
-                            'advantage_audience' => 0,
-                        ],
-                    ],
+                    'targeting' => $this->targetingFor($ad),
                 ]);
                 $ad->meta_adset_id = (string) $adSet['id'];
                 $ad->save();
+            } else {
+                $this->postJson($ad->meta_adset_id, [
+                    'name' => $ad->name,
+                    'daily_budget' => (string) $ad->daily_budget_minor,
+                    'targeting' => $this->targetingFor($ad),
+                ]);
             }
 
             if (! filled($ad->image_hash)) {
@@ -341,7 +336,10 @@ class WhatsAppClickAdService
                 $ad->save();
             }
 
+            $replacedCreative = false;
+
             if (! filled($ad->meta_creative_id)) {
+                $replacedCreative = filled($ad->meta_ad_id);
                 $creative = $this->postJson('act_'.$account.'/adcreatives', [
                     'name' => $ad->name,
                     'object_story_spec' => [
@@ -387,6 +385,10 @@ class WhatsAppClickAdService
                     'status' => 'PAUSED',
                 ]);
                 $ad->meta_ad_id = (string) $createdAd['id'];
+            } elseif ($replacedCreative) {
+                $this->postJson($ad->meta_ad_id, [
+                    'creative' => ['creative_id' => $ad->meta_creative_id],
+                ]);
             }
 
             $ad->status = 'paused';
@@ -397,6 +399,50 @@ class WhatsAppClickAdService
         }
 
         return $ad->fresh() ?? $ad;
+    }
+
+    public function deleteFromMeta(WhatsAppClickAd $ad): bool
+    {
+        $id = filled($ad->meta_campaign_id)
+            ? (string) $ad->meta_campaign_id
+            : (filled($ad->meta_ad_id) ? (string) $ad->meta_ad_id : '');
+
+        if ($id === '' || ! $this->isConnected()) {
+            return true;
+        }
+
+        $response = Http::withToken($this->graphToken())
+            ->timeout(30)
+            ->acceptJson()
+            ->delete($this->meta->graphUrl($id));
+
+        if ($response->successful() || $response->status() === 404) {
+            return true;
+        }
+
+        $ad->last_error = $this->errorMessage($response, 'Meta did not delete this ad.');
+        $ad->save();
+
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function targetingFor(WhatsAppClickAd $ad): array
+    {
+        $geo = filled($ad->city_key)
+            ? ['cities' => [['key' => $ad->city_key]]]
+            : ['countries' => [$ad->country ?: 'IN']];
+
+        return [
+            'geo_locations' => $geo,
+            'age_min' => (int) $ad->age_min,
+            'age_max' => (int) $ad->age_max,
+            'targeting_automation' => [
+                'advantage_audience' => 0,
+            ],
+        ];
     }
 
     public function setRunning(WhatsAppClickAd $ad, bool $running): WhatsAppClickAd

@@ -262,7 +262,7 @@
 
     @if ($connected)
         <div class="crm-ctwa__actions">
-            <button type="button" class="crm-ctwa__btn" wire:click="$set('showComposer', true)">New ad</button>
+            <button type="button" class="crm-ctwa__btn" wire:click="startNewAd">New ad</button>
             <p class="crm-ctwa__help">One photo, one headline, a daily budget. People who message land in the WhatsApp inbox.</p>
         </div>
 
@@ -286,6 +286,9 @@
                     <label>
                         <span class="crm-ctwa__label">Photo, JPG or PNG</span>
                         <input type="file" wire:model="photo" accept="image/jpeg,image/png" class="crm-ctwa__field" x-on:change="localPhoto = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''" />
+                        @if ($editingAdId)
+                            <span class="crm-ctwa__help">Leave this empty to keep the current photo.</span>
+                        @endif
                         <span class="crm-ctwa__help" wire:loading wire:target="photo">Photo is uploading…</span>
                     </label>
                     </div>
@@ -331,10 +334,10 @@
                     </div>
                     <div class="crm-ctwa__actions">
                         <button type="button" class="crm-ctwa__btn" wire:click="createAd" wire:loading.attr="disabled" wire:target="createAd,photo">
-                            <span wire:loading.remove wire:target="createAd">Save paused ad</span>
+                            <span wire:loading.remove wire:target="createAd">{{ $editingAdId ? 'Save changes' : 'Save paused ad' }}</span>
                             <span wire:loading wire:target="createAd">Sending to Meta…</span>
                         </button>
-                        <button type="button" class="crm-ctwa__btn--ghost" wire:click="$set('showComposer', false)">Cancel</button>
+                        <button type="button" class="crm-ctwa__btn--ghost" wire:click="cancelComposer">Cancel</button>
                     </div>
                     <p class="crm-ctwa__help">Nothing is spent until you press Start on the saved ad.</p>
                 </div>
@@ -405,6 +408,8 @@
                             @if ($ad->meta_ad_id)
                                 <button type="button" class="crm-ctwa__btn--ghost" wire:click="refreshAd({{ $ad->id }})">Update numbers</button>
                             @endif
+                            <button type="button" class="crm-ctwa__btn--ghost" wire:click="editAd({{ $ad->id }})">Edit</button>
+                            <button type="button" class="crm-ctwa__btn--quiet" wire:click="deleteAd({{ $ad->id }})" wire:confirm="Delete this ad? It leaves this screen. If Meta has it, Meta removes it too.">Delete</button>
                         </div>
                     </div>
                 </article>

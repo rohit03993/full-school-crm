@@ -17,6 +17,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use UnitEnum;
@@ -57,6 +58,8 @@ class ManageWhatsAppClickAds extends Page
     public bool $changing = false;
 
     public bool $showComposer = false;
+
+    public ?int $editingAdId = null;
 
     public string $name = '';
 
@@ -245,6 +248,75 @@ class ManageWhatsAppClickAds extends Page
         $this->cityChoices = [];
     }
 
+    public function startNewAd(): void
+    {
+        $this->photo = null;
+        $this->resetComposer();
+        $this->showComposer = true;
+    }
+
+    public function editAd(int $adId): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        $major = $ad->daily_budget_minor / $ad->currencyOffset();
+
+        $this->editingAdId = $ad->id;
+        $this->photo = null;
+        $this->name = $ad->name;
+        $this->headline = $ad->headline;
+        $this->primaryText = $ad->primary_text;
+        $this->welcomeText = $ad->welcome_text;
+        $this->dailyBudget = rtrim(rtrim(number_format($major, 2, '.', ''), '0'), '.');
+        $this->ageMin = (int) $ad->age_min;
+        $this->ageMax = (int) $ad->age_max;
+        $this->cityKey = (string) ($ad->city_key ?? '');
+        $this->cityName = (string) ($ad->city_name ?? '');
+        $this->cityQuery = '';
+        $this->cityChoices = [];
+        $this->showComposer = true;
+    }
+
+    public function cancelComposer(): void
+    {
+        $this->showComposer = false;
+        $this->photo = null;
+        $this->resetComposer();
+    }
+
+    public function deleteAd(int $adId, WhatsAppClickAdService $ads): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        if (! $ads->deleteFromMeta($ad)) {
+            $this->warn((string) ($ad->fresh()->last_error ?: 'Meta did not delete this ad.'));
+
+            return;
+        }
+
+        if ($ad->image_path !== '') {
+            Storage::disk('public')->delete($ad->image_path);
+        }
+
+        $ad->delete();
+
+        if ($this->editingAdId === $adId) {
+            $this->showComposer = false;
+            $this->photo = null;
+            $this->resetComposer();
+        }
+
+        Notification::make()->title('Ad deleted')->body('It is off this screen. Chats already saved stay in the inbox.')->success()->send();
+    }
+
     public function createAd(WhatsAppClickAdService $ads): void
     {
         $name = trim($this->name);
@@ -289,24 +361,30 @@ class ManageWhatsAppClickAds extends Page
             return;
         }
 
-        if (! $this->photo instanceof TemporaryUploadedFile) {
+        $existing = $this->editingAdId ? $this->findAd($this->editingAdId) : null;
+        $photoChanged = $this->photo instanceof TemporaryUploadedFile;
+
+        if (! $photoChanged && ! $existing) {
             $this->warn('Choose a photo. JPG or PNG.');
 
             return;
         }
 
-        $mime = (string) $this->photo->getMimeType();
+        if ($photoChanged) {
+            $mime = (string) $this->photo->getMimeType();
 
-        if (! in_array($mime, ['image/jpeg', 'image/png'], true)) {
-            $this->warn('Use a JPG or PNG photo.');
+            if (! in_array($mime, ['image/jpeg', 'image/png'], true)) {
+                $this->warn('Use a JPG or PNG photo.');
 
-            return;
+                return;
+            }
         }
 
-        $path = $this->photo->store('whatsapp-ads', 'public');
+        $path = $photoChanged
+            ? $this->photo->store('whatsapp-ads', 'public')
+            : (string) $existing->image_path;
 
-        $ad = WhatsAppClickAd::query()->create([
-            'created_by_user_id' => Auth::id(),
+        $fields = [
             'name' => mb_substr($name, 0, 255),
             'headline' => $headline,
             'primary_text' => $primary,
@@ -320,11 +398,37 @@ class ManageWhatsAppClickAds extends Page
             'city_key' => $this->cityKey !== '' ? $this->cityKey : null,
             'city_name' => $this->cityName !== '' ? $this->cityName : null,
             'status' => 'paused',
-        ]);
+        ];
+
+        if ($existing) {
+            $wordsChanged = $existing->name !== $fields['name']
+                || $existing->headline !== $headline
+                || $existing->primary_text !== $primary
+                || $existing->welcome_text !== $welcome;
+
+            if ($photoChanged && $existing->image_path !== '' && $existing->image_path !== $path) {
+                Storage::disk('public')->delete($existing->image_path);
+                $existing->image_hash = null;
+            }
+
+            if ($photoChanged || $wordsChanged) {
+                $existing->meta_creative_id = null;
+            }
+
+            $existing->fill($fields);
+            $existing->save();
+            $ad = $existing;
+        } else {
+            $ad = WhatsAppClickAd::query()->create([
+                ...$fields,
+                'created_by_user_id' => Auth::id(),
+            ]);
+        }
 
         $ad = $ads->sendToMeta($ad);
         $this->showComposer = false;
         $this->photo = null;
+        $this->editingAdId = null;
 
         if ($ad->status === 'error') {
             Notification::make()->title('Meta did not take this ad')->body((string) $ad->last_error)->danger()->send();
@@ -395,7 +499,8 @@ class ManageWhatsAppClickAds extends Page
                     'pageName' => (string) Setting::getValue('meta_whatsapp.ad_page_name', ''),
                     'currency' => app(WhatsAppClickAdService::class)->currency(),
                     'ads' => WhatsAppClickAd::query()->withCount('chats')->latest('id')->get(),
-                    'photoUrl' => $this->photo instanceof TemporaryUploadedFile ? $this->photo->temporaryUrl() : null,
+                    'photoUrl' => $this->composerPhotoUrl(),
+                    'editingAdId' => $this->editingAdId,
                     'showComposer' => $this->showComposer,
                     'name' => $this->name,
                     'headline' => $this->headline,
@@ -447,6 +552,19 @@ class ManageWhatsAppClickAds extends Page
         }
     }
 
+    protected function composerPhotoUrl(): ?string
+    {
+        if ($this->photo instanceof TemporaryUploadedFile) {
+            return $this->photo->temporaryUrl();
+        }
+
+        if ($this->editingAdId) {
+            return $this->findAd($this->editingAdId)?->imageUrl();
+        }
+
+        return null;
+    }
+
     protected function findAd(int $adId): ?WhatsAppClickAd
     {
         return WhatsAppClickAd::query()->find($adId);
@@ -470,6 +588,7 @@ class ManageWhatsAppClickAds extends Page
 
     protected function resetComposer(): void
     {
+        $this->editingAdId = null;
         $this->name = '';
         $this->headline = '';
         $this->primaryText = '';
