@@ -174,6 +174,116 @@ class WhatsAppClickAdTest extends TestCase
         $this->assertSame('Anita Sharma', $enquiry->student->name);
     }
 
+    public function test_discover_uses_the_whatsapp_already_connected(): void
+    {
+        $this->configureMeta();
+        Setting::setValue('meta_whatsapp.waba_id', '555', 'meta_whatsapp');
+
+        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'owned_ad_accounts')) {
+                return Http::response(['data' => [[
+                    'id' => 'act_999',
+                    'name' => 'Horizon Ads',
+                    'account_status' => 1,
+                    'currency' => 'INR',
+                ]]]);
+            }
+
+            if (str_contains($url, 'owned_pages')) {
+                return Http::response(['data' => [[
+                    'id' => '888',
+                    'name' => 'Horizon School',
+                    'whatsapp_business_account' => ['id' => '555'],
+                ]]]);
+            }
+
+            if (str_contains($url, 'client_ad_accounts') || str_contains($url, 'client_pages')) {
+                return Http::response(['data' => []]);
+            }
+
+            if (str_contains($url, '1234567890')) {
+                return Http::response(['display_phone_number' => '+91 98000 11111']);
+            }
+
+            if (str_contains($url, '555')) {
+                return Http::response([
+                    'id' => '555',
+                    'name' => 'Horizon WhatsApp',
+                    'owner_business_info' => ['id' => '777', 'name' => 'Horizon'],
+                ]);
+            }
+
+            return Http::response(['data' => []]);
+        });
+
+        $found = app(WhatsAppClickAdService::class)->discover();
+
+        $this->assertTrue($found['ok']);
+        $this->assertSame('Horizon Ads', $found['ad_accounts'][0]['name']);
+        $this->assertTrue($found['ad_accounts'][0]['ready']);
+        $this->assertSame('Horizon School', $found['pages'][0]['name']);
+        $this->assertTrue($found['pages'][0]['linked']);
+        $this->assertSame('+91 98000 11111', $found['phone']);
+    }
+
+    public function test_the_ads_page_lets_you_pick_the_connected_account_by_name(): void
+    {
+        $this->configureMeta();
+        Setting::setValue('meta_whatsapp.waba_id', '555', 'meta_whatsapp');
+
+        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'owned_ad_accounts')) {
+                return Http::response(['data' => [[
+                    'id' => 'act_999',
+                    'name' => 'Horizon Ads',
+                    'account_status' => 1,
+                    'currency' => 'INR',
+                ]]]);
+            }
+
+            if (str_contains($url, 'owned_pages')) {
+                return Http::response(['data' => [[
+                    'id' => '888',
+                    'name' => 'Horizon School',
+                    'whatsapp_business_account' => ['id' => '555'],
+                ]]]);
+            }
+
+            if (str_contains($url, 'client_ad_accounts') || str_contains($url, 'client_pages')) {
+                return Http::response(['data' => []]);
+            }
+
+            if (str_contains($url, '1234567890')) {
+                return Http::response(['display_phone_number' => '+91 98000 11111']);
+            }
+
+            if (str_contains($url, '555')) {
+                return Http::response([
+                    'name' => 'Horizon WhatsApp',
+                    'owner_business_info' => ['id' => '777'],
+                ]);
+            }
+
+            return Http::response(['data' => []]);
+        });
+
+        $role = Role::findOrCreate(RoleName::SuperAdmin->value);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole($role);
+        $this->actingAs($admin);
+
+        Livewire::test(ManageWhatsAppClickAds::class)
+            ->assertSee('WhatsApp is already connected')
+            ->assertSee('Horizon Ads')
+            ->assertSee('Horizon School')
+            ->assertSee('Linked to this WhatsApp')
+            ->assertDontSee('Numbers only');
+    }
+
     public function test_the_ads_page_shows_the_connect_form(): void
     {
         $this->configureMeta();

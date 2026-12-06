@@ -1,19 +1,32 @@
 <style>
-    .crm-ctwa { display: flex; flex-direction: column; gap: 1rem; max-width: 68rem; }
-    .crm-ctwa__note, .crm-ctwa__card, .crm-ctwa__composer {
+    .crm-ctwa { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 52rem; }
+    .crm-ctwa__note, .crm-ctwa__panel, .crm-ctwa__card, .crm-ctwa__composer {
         border: 1px solid #e7e5e4; border-radius: 1rem; background: #fff;
     }
-    .dark .crm-ctwa__note, .dark .crm-ctwa__card, .dark .crm-ctwa__composer {
+    .dark .crm-ctwa__note, .dark .crm-ctwa__panel, .dark .crm-ctwa__card, .dark .crm-ctwa__composer {
         border-color: #3f3f46; background: #18181b;
     }
     .crm-ctwa__note { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.9rem 1rem; }
     .crm-ctwa__note p, .crm-ctwa__help { margin: 0.2rem 0 0; color: #57534e; line-height: 1.45; font-size: 0.92rem; }
     .dark .crm-ctwa__note p, .dark .crm-ctwa__help { color: #a1a1aa; }
-    .crm-ctwa__note strong, .crm-ctwa__card h3, .crm-ctwa__composer h3 { margin: 0; color: #1c1917; }
-    .dark .crm-ctwa__note strong, .dark .crm-ctwa__card h3, .dark .crm-ctwa__composer h3 { color: #fafafa; }
+    .crm-ctwa__note strong, .crm-ctwa__panel h3, .crm-ctwa__card h3, .crm-ctwa__composer h3 { margin: 0; color: #1c1917; }
+    .dark .crm-ctwa__note strong, .dark .crm-ctwa__panel h3, .dark .crm-ctwa__card h3, .dark .crm-ctwa__composer h3 { color: #fafafa; }
     .crm-ctwa__dot { width: 0.7rem; height: 0.7rem; margin-top: 0.35rem; border-radius: 99px; background: #16a34a; flex: none; }
     .crm-ctwa__dot--wait { background: #d97706; }
-    .crm-ctwa__connect { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.75rem; align-items: end; padding: 1rem; }
+    .crm-ctwa__panel { display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem 1.15rem; }
+    .crm-ctwa__choices { display: grid; gap: 0.55rem; margin-top: 0.55rem; }
+    .crm-ctwa__choice {
+        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        width: 100%; text-align: left; border: 1px solid #e7e5e4; border-radius: 0.85rem;
+        background: #fff; padding: 0.85rem 1rem; cursor: pointer; font: inherit; color: #1c1917;
+    }
+    .dark .crm-ctwa__choice { border-color: #3f3f46; background: #09090b; color: #fafafa; }
+    .crm-ctwa__choice.is-on { border-color: #ea580c; background: #fff7ed; }
+    .dark .crm-ctwa__choice.is-on { background: #431407; }
+    .crm-ctwa__choice strong { display: block; font-size: 0.98rem; }
+    .crm-ctwa__choice span { color: #78716c; font-size: 0.82rem; }
+    .dark .crm-ctwa__choice span { color: #a1a1aa; }
+    .crm-ctwa__manual { display: grid; gap: 0.75rem; }
     .crm-ctwa__composer { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr); gap: 1rem; padding: 1rem; }
     .crm-ctwa__fields { display: grid; gap: 0.75rem; }
     .crm-ctwa__row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
@@ -77,32 +90,93 @@
     <section class="crm-ctwa__note">
         <span class="crm-ctwa__dot {{ $connected ? '' : 'crm-ctwa__dot--wait' }}"></span>
         <div>
-            @if ($connected)
+            @if ($connected && ! $changing)
                 <strong>Connected. {{ $accountName }} · {{ $pageName }}</strong>
-                <p>Meta charges the {{ $currency }} ad account when people see the ad. This screen does not take the payment. A new ad stays paused until you press Start.</p>
+                <p>Chats still come to the WhatsApp number already connected. Meta charges the {{ $currency }} ad account when people see the ad. This screen does not take the payment.</p>
+            @elseif ($whatsappName !== '' || $whatsappPhone !== '')
+                <strong>WhatsApp is already connected{{ $whatsappName !== '' ? ': '.$whatsappName : '' }}</strong>
+                <p>
+                    @if ($whatsappPhone !== '')
+                        Number {{ $whatsappPhone }}.
+                    @endif
+                    You do not type an ID. Pick the ad account and the Facebook Page that belong to this same WhatsApp. The ad is shown on the Page. The chat opens on this number.
+                </p>
             @else
-                <strong>Connect the Meta ad account once</strong>
-                <p>Use the same WhatsApp token from WhatsApp setup. The token also needs Meta’s ads permission. The Facebook Page must be linked to this WhatsApp number. The card stays in Meta Ads billing.</p>
+                <strong>Connect WhatsApp first</strong>
+                <p>This screen uses the WhatsApp number already saved in setup. It does not ask for a new number. <a href="{{ $setupUrl }}">Open WhatsApp setup</a>.</p>
             @endif
         </div>
     </section>
 
-    <section class="crm-ctwa__card">
-        <div class="crm-ctwa__connect">
-            <label>
-                <span class="crm-ctwa__label">Ad account ID</span>
-                <input type="text" wire:model="adAccountId" class="crm-ctwa__field" placeholder="Numbers only" />
-            </label>
-            <label>
-                <span class="crm-ctwa__label">Facebook Page ID</span>
-                <input type="text" wire:model="pageId" class="crm-ctwa__field" placeholder="Numbers only" />
-            </label>
-            <button type="button" wire:click="connect" class="crm-ctwa__btn" wire:loading.attr="disabled" wire:target="connect">
-                <span wire:loading.remove wire:target="connect">{{ $connected ? 'Check again' : 'Connect' }}</span>
-                <span wire:loading wire:target="connect">Checking Meta…</span>
-            </button>
+    @if (! $connected || $changing)
+        <section class="crm-ctwa__panel">
+            @if ($lookupMessage !== '')
+                <p class="crm-ctwa__error">{{ $lookupMessage }}</p>
+            @endif
+
+            @if ($adAccountChoices !== [])
+                <div>
+                    <h3>Ad account</h3>
+                    <p class="crm-ctwa__help">Meta charges the card saved on this account. This CRM does not take the payment.</p>
+                    <div class="crm-ctwa__choices">
+                        @foreach ($adAccountChoices as $account)
+                            <button type="button" wire:click="chooseAccount('{{ $account['id'] }}')" @class(['crm-ctwa__choice', 'is-on' => $adAccountId === $account['id']])>
+                                <strong>{{ $account['name'] }}</strong>
+                                <span>{{ $account['currency'] }} · {{ $account['ready'] ? 'Card is ready' : 'Check the card on Meta' }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @if ($pageChoices !== [])
+                <div>
+                    <h3>Facebook Page</h3>
+                    <p class="crm-ctwa__help">People see the ad on this Page. The reply still comes to the WhatsApp number above.</p>
+                    <div class="crm-ctwa__choices">
+                        @foreach ($pageChoices as $page)
+                            <button type="button" wire:click="choosePage('{{ $page['id'] }}')" @class(['crm-ctwa__choice', 'is-on' => $pageId === $page['id']])>
+                                <strong>{{ $page['name'] }}</strong>
+                                <span>{{ $page['linked'] ? 'Linked to this WhatsApp' : 'Facebook Page' }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="crm-ctwa__actions">
+                @if ($adAccountChoices !== [] && $pageChoices !== [])
+                    <button type="button" class="crm-ctwa__btn" wire:click="connect" wire:loading.attr="disabled" wire:target="connect">
+                        <span wire:loading.remove wire:target="connect">Use this account</span>
+                        <span wire:loading wire:target="connect">Checking Meta…</span>
+                    </button>
+                @endif
+                <button type="button" class="crm-ctwa__btn--ghost" wire:click="lookup" wire:loading.attr="disabled" wire:target="lookup">
+                    <span wire:loading.remove wire:target="lookup">Look again</span>
+                    <span wire:loading wire:target="lookup">Looking…</span>
+                </button>
+                <button type="button" class="crm-ctwa__btn--quiet" wire:click="$set('showManual', true)">Type the IDs instead</button>
+            </div>
+
+            @if ($showManual)
+                <div class="crm-ctwa__manual">
+                    <label>
+                        <span class="crm-ctwa__label">Ad account ID</span>
+                        <input type="text" wire:model="adAccountId" class="crm-ctwa__field" inputmode="numeric" />
+                    </label>
+                    <label>
+                        <span class="crm-ctwa__label">Facebook Page ID</span>
+                        <input type="text" wire:model="pageId" class="crm-ctwa__field" inputmode="numeric" />
+                    </label>
+                    <button type="button" class="crm-ctwa__btn" wire:click="connect">Use these IDs</button>
+                </div>
+            @endif
+        </section>
+    @else
+        <div class="crm-ctwa__actions">
+            <button type="button" class="crm-ctwa__btn--ghost" wire:click="startChange">Change ad account</button>
         </div>
-    </section>
+    @endif
 
     @if ($connected)
         <div class="crm-ctwa__actions">

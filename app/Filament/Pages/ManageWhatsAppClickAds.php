@@ -38,6 +38,22 @@ class ManageWhatsAppClickAds extends Page
 
     public string $pageId = '';
 
+    public string $lookupMessage = '';
+
+    public string $whatsappName = '';
+
+    public string $whatsappPhone = '';
+
+    /** @var list<array{id: string, name: string, currency: string, ready: bool}> */
+    public array $adAccountChoices = [];
+
+    /** @var list<array{id: string, name: string, linked: bool}> */
+    public array $pageChoices = [];
+
+    public bool $showManual = false;
+
+    public bool $changing = false;
+
     public bool $showComposer = false;
 
     public string $name = '';
@@ -80,10 +96,41 @@ class ManageWhatsAppClickAds extends Page
         return 'Facebook and Instagram ads that open a WhatsApp chat. Meta charges the card saved on Meta.';
     }
 
-    public function mount(): void
+    public function mount(WhatsAppClickAdService $ads): void
     {
         $this->adAccountId = (string) Setting::getValue('meta_whatsapp.ad_account_id', '');
         $this->pageId = (string) Setting::getValue('meta_whatsapp.page_id', '');
+
+        if (! $ads->isConnected()) {
+            $this->lookup($ads);
+        }
+    }
+
+    public function lookup(WhatsAppClickAdService $ads): void
+    {
+        $found = $ads->discover();
+        $this->lookupMessage = $found['message'];
+        $this->whatsappName = $found['whatsapp_name'];
+        $this->whatsappPhone = $found['phone'];
+        $this->adAccountChoices = $found['ad_accounts'];
+        $this->pageChoices = $found['pages'];
+        $this->preselect();
+    }
+
+    public function startChange(WhatsAppClickAdService $ads): void
+    {
+        $this->changing = true;
+        $this->lookup($ads);
+    }
+
+    public function chooseAccount(string $id): void
+    {
+        $this->adAccountId = preg_replace('/\D+/', '', $id) ?? '';
+    }
+
+    public function choosePage(string $id): void
+    {
+        $this->pageId = preg_replace('/\D+/', '', $id) ?? '';
     }
 
     public function connect(WhatsAppClickAdService $ads): void
@@ -94,6 +141,8 @@ class ManageWhatsAppClickAds extends Page
         if ($result['ok']) {
             $this->adAccountId = $ads->adAccountId();
             $this->pageId = $ads->pageId();
+            $this->changing = false;
+            $this->showManual = false;
             $notice->success();
         } else {
             $notice->danger();
@@ -274,6 +323,7 @@ class ManageWhatsAppClickAds extends Page
     {
         return $schema->components([
             View::make('filament.pages.partials.whatsapp-click-ads')
+                ->columnSpanFull()
                 ->viewData(fn (): array => [
                     'connected' => app(WhatsAppClickAdService::class)->isConnected(),
                     'accountName' => (string) Setting::getValue('meta_whatsapp.ad_account_name', ''),
@@ -288,8 +338,39 @@ class ManageWhatsAppClickAds extends Page
                     'welcomeText' => $this->welcomeText,
                     'cityKey' => $this->cityKey,
                     'cityChoices' => $this->cityChoices,
+                    'lookupMessage' => $this->lookupMessage,
+                    'whatsappName' => $this->whatsappName,
+                    'whatsappPhone' => $this->whatsappPhone,
+                    'adAccountChoices' => $this->adAccountChoices,
+                    'pageChoices' => $this->pageChoices,
+                    'adAccountId' => $this->adAccountId,
+                    'pageId' => $this->pageId,
+                    'showManual' => $this->showManual,
+                    'changing' => $this->changing,
+                    'setupUrl' => ManageMetaWhatsAppSettings::getUrl(),
                 ]),
         ]);
+    }
+
+    protected function preselect(): void
+    {
+        if ($this->adAccountId === '') {
+            $ready = array_values(array_filter($this->adAccountChoices, fn (array $row): bool => $row['ready']));
+            $pool = $ready !== [] ? $ready : $this->adAccountChoices;
+
+            if (count($pool) === 1) {
+                $this->adAccountId = $pool[0]['id'];
+            }
+        }
+
+        if ($this->pageId === '') {
+            $linked = array_values(array_filter($this->pageChoices, fn (array $row): bool => $row['linked']));
+            $pool = $linked !== [] ? $linked : $this->pageChoices;
+
+            if (count($pool) === 1) {
+                $this->pageId = $pool[0]['id'];
+            }
+        }
     }
 
     protected function findAd(int $adId): ?WhatsAppClickAd

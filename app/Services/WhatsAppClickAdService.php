@@ -33,6 +33,156 @@ class WhatsAppClickAdService
     }
 
     /**
+     * Read the ad account and Facebook Page from the WhatsApp connection already saved.
+     *
+     * @return array{
+     *     ok: bool,
+     *     message: string,
+     *     whatsapp_name: string,
+     *     phone: string,
+     *     ad_accounts: list<array{id: string, name: string, currency: string, ready: bool}>,
+     *     pages: list<array{id: string, name: string, linked: bool}>
+     * }
+     */
+    public function discover(): array
+    {
+        $empty = [
+            'ok' => false,
+            'message' => '',
+            'whatsapp_name' => '',
+            'phone' => '',
+            'ad_accounts' => [],
+            'pages' => [],
+        ];
+
+        if (! filled($this->meta->accessToken())) {
+            return [
+                ...$empty,
+                'message' => 'Connect WhatsApp first. Open WhatsApp setup and save the token.',
+            ];
+        }
+
+        $wabaId = $this->digits(Setting::getValue('meta_whatsapp.waba_id', config('meta_whatsapp.waba_id')));
+
+        if ($wabaId === '') {
+            return [
+                ...$empty,
+                'message' => 'WhatsApp can send messages, but the WhatsApp Business Account ID is empty. Open WhatsApp setup, paste that ID, and save.',
+            ];
+        }
+
+        try {
+            $waba = $this->get($wabaId, ['fields' => 'name,owner_business_info']);
+        } catch (RuntimeException $exception) {
+            return [
+                ...$empty,
+                'message' => $this->friendlyAccessMessage($exception->getMessage()),
+            ];
+        }
+
+        $businessId = $this->digits(data_get($waba, 'owner_business_info.id'));
+        $whatsappName = trim((string) ($waba['name'] ?? ''));
+        $phone = $this->prettyPhone($this->safePhone());
+
+        if ($businessId === '') {
+            return [
+                ...$empty,
+                'whatsapp_name' => $whatsappName,
+                'phone' => $phone,
+                'message' => 'Meta did not share the business that owns this WhatsApp number.',
+            ];
+        }
+
+        $accounts = $this->mergedEdge(
+            $businessId.'/owned_ad_accounts',
+            $businessId.'/client_ad_accounts',
+            'name,account_status,currency',
+        );
+
+        if (! $accounts['ok']) {
+            return [
+                ...$empty,
+                'whatsapp_name' => $whatsappName,
+                'phone' => $phone,
+                'message' => $this->friendlyAccessMessage($accounts['message']),
+            ];
+        }
+
+        $pages = $this->mergedEdge(
+            $businessId.'/owned_pages',
+            $businessId.'/client_pages',
+            'id,name,whatsapp_business_account{id}',
+        );
+
+        if (! $pages['ok']) {
+            $pages = $this->mergedEdge(
+                $businessId.'/owned_pages',
+                $businessId.'/client_pages',
+                'id,name',
+            );
+        }
+
+        $adAccounts = [];
+
+        foreach ($accounts['rows'] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $id = $this->digits((string) ($row['id'] ?? $row['account_id'] ?? ''));
+
+            if ($id === '' || isset($adAccounts[$id])) {
+                continue;
+            }
+
+            $adAccounts[$id] = [
+                'id' => $id,
+                'name' => trim((string) ($row['name'] ?? 'Ad account')) ?: 'Ad account',
+                'currency' => strtoupper(trim((string) ($row['currency'] ?? 'INR'))) ?: 'INR',
+                'ready' => (int) ($row['account_status'] ?? 0) === 1,
+            ];
+        }
+
+        $pageChoices = [];
+
+        foreach ($pages['rows'] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $id = $this->digits((string) ($row['id'] ?? ''));
+
+            if ($id === '' || isset($pageChoices[$id])) {
+                continue;
+            }
+
+            $linkedId = $this->digits(data_get($row, 'whatsapp_business_account.id'));
+            $pageChoices[$id] = [
+                'id' => $id,
+                'name' => trim((string) ($row['name'] ?? 'Facebook Page')) ?: 'Facebook Page',
+                'linked' => $linkedId !== '' && $linkedId === $wabaId,
+            ];
+        }
+
+        $message = '';
+
+        if ($adAccounts === []) {
+            $message = 'No ad account is on this Meta business yet. In Meta Ads Manager, add a payment card to the ad account, then press Look again.';
+        } elseif ($pageChoices === []) {
+            $message = 'Meta showed the ad account, but no Facebook Page. Link the Page to this WhatsApp number in Meta, then press Look again.';
+        }
+
+        return [
+            'ok' => $adAccounts !== [] && $pageChoices !== [],
+            'message' => $message,
+            'whatsapp_name' => $whatsappName,
+            'phone' => $phone,
+            'ad_accounts' => array_values($adAccounts),
+            'pages' => array_values($pageChoices),
+        ];
+    }
+
+    /**
      * @return array{ok: bool, message: string, account_name?: string, currency?: string}
      */
     public function connect(string $adAccountId, string $pageId): array
@@ -408,6 +558,85 @@ class WhatsAppClickAdService
         $ad->save();
 
         return $ad->fresh() ?? $ad;
+    }
+
+    protected function safePhone(): string
+    {
+        try {
+            return $this->whatsAppDigits();
+        } catch (RuntimeException) {
+            return '';
+        }
+    }
+
+    protected function prettyPhone(string $digits): string
+    {
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            return '+91 '.substr($digits, 2, 5).' '.substr($digits, 7);
+        }
+
+        return $digits === '' ? '' : '+'.$digits;
+    }
+
+    /**
+     * @return array{ok: bool, message: string, rows: list<mixed>}
+     */
+    protected function mergedEdge(string $ownedPath, string $clientPath, string $fields): array
+    {
+        $owned = $this->edge($ownedPath, $fields);
+        $client = $this->edge($clientPath, $fields);
+
+        if (! $owned['ok'] && ! $client['ok']) {
+            return [
+                'ok' => false,
+                'message' => $owned['message'] !== '' ? $owned['message'] : $client['message'],
+                'rows' => [],
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'message' => '',
+            'rows' => array_merge($owned['rows'], $client['rows']),
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, message: string, rows: list<mixed>}
+     */
+    protected function edge(string $path, string $fields): array
+    {
+        try {
+            $data = $this->get($path, [
+                'fields' => $fields,
+                'limit' => 50,
+            ]);
+        } catch (RuntimeException $exception) {
+            return [
+                'ok' => false,
+                'message' => $exception->getMessage(),
+                'rows' => [],
+            ];
+        }
+
+        $rows = $data['data'] ?? [];
+
+        return [
+            'ok' => true,
+            'message' => '',
+            'rows' => is_array($rows) ? array_values($rows) : [],
+        ];
+    }
+
+    protected function friendlyAccessMessage(string $message): string
+    {
+        $lower = strtolower($message);
+
+        if (str_contains($lower, 'permission') || str_contains($message, '(#200)') || str_contains($message, '(#10)')) {
+            return 'WhatsApp is connected for messages. Meta has not allowed this token to see the ad account yet. In Meta Business settings, open System users, pick the user for this token, and give it the ad account and the Facebook Page. Then press Look again.';
+        }
+
+        return $message;
     }
 
     protected function digits(mixed $value): string
