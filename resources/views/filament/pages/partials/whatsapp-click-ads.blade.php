@@ -26,6 +26,17 @@
     .crm-ctwa__choice strong { display: block; font-size: 0.98rem; }
     .crm-ctwa__choice span { color: #78716c; font-size: 0.82rem; }
     .dark .crm-ctwa__choice span { color: #a1a1aa; }
+    .crm-ctwa__fb {
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 0.7rem; padding: 0.7rem 1rem; font-weight: 700;
+        background: #1877f2; color: #fff; text-decoration: none;
+    }
+    .crm-ctwa__uri {
+        margin: 0.35rem 0 0; padding: 0.55rem 0.7rem; border-radius: 0.7rem;
+        background: #f5f5f4; color: #44403c; font-size: 0.82rem; word-break: break-all;
+    }
+    .dark .crm-ctwa__uri { background: #27272a; color: #e4e4e7; }
+    .crm-ctwa__ok { margin: 0; color: #166534; }
     .crm-ctwa__manual { display: grid; gap: 0.75rem; }
     .crm-ctwa__composer { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr); gap: 1rem; padding: 1rem; }
     .crm-ctwa__fields { display: grid; gap: 0.75rem; }
@@ -102,13 +113,47 @@
                     You do not type an ID. Pick the ad account and the Facebook Page that belong to this same WhatsApp. The ad is shown on the Page. The chat opens on this number.
                 </p>
             @else
-                <strong>Connect WhatsApp first</strong>
-                <p>This screen uses the WhatsApp number already saved in setup. It does not ask for a new number. <a href="{{ $setupUrl }}">Open WhatsApp setup</a>.</p>
+                <strong>One Facebook login connects the ads</strong>
+                <p>The WhatsApp number in setup keeps sending messages. Press Continue with Facebook once, as the person who manages the school’s Meta business. Tick every permission. This CRM never sees the Facebook password. Meta still charges the card saved on the ad account.</p>
             @endif
         </div>
     </section>
 
-    @if (! $connected || $changing)
+    @if ($facebookNotice !== '')
+        <p class="{{ $facebookNoticeTone === 'ok' ? 'crm-ctwa__ok' : 'crm-ctwa__error' }}">{{ $facebookNotice }}</p>
+    @endif
+
+    @if (! $facebookConnected && (! $connected || $changing))
+        <section class="crm-ctwa__panel">
+            <h3>Continue with Facebook</h3>
+            @if ($facebookReady)
+                <p class="crm-ctwa__help">Use the Facebook login that can manage this school’s ads. After it returns, pick the ad account and the Page by name.</p>
+                <div class="crm-ctwa__actions">
+                    <a class="crm-ctwa__fb" href="{{ $facebookUrl }}">Continue with Facebook</a>
+                </div>
+            @else
+                <p class="crm-ctwa__help">Save the Meta App ID and the App secret in <a href="{{ $setupUrl }}">WhatsApp setup</a> first. Then come back and press Continue with Facebook.</p>
+            @endif
+            <p class="crm-ctwa__help">In the Meta app, under Facebook Login, add this exact callback address:</p>
+            <p class="crm-ctwa__uri">{{ $redirectUri }}</p>
+            <button type="button" class="crm-ctwa__btn--quiet" wire:click="$set('showManual', true)">Type the IDs instead</button>
+            @if ($showManual)
+                <div class="crm-ctwa__manual">
+                    <label>
+                        <span class="crm-ctwa__label">Ad account ID</span>
+                        <input type="text" wire:model="adAccountId" class="crm-ctwa__field" inputmode="numeric" />
+                    </label>
+                    <label>
+                        <span class="crm-ctwa__label">Facebook Page ID</span>
+                        <input type="text" wire:model="pageId" class="crm-ctwa__field" inputmode="numeric" />
+                    </label>
+                    <button type="button" class="crm-ctwa__btn" wire:click="connect">Use these IDs</button>
+                </div>
+            @endif
+        </section>
+    @endif
+
+    @if ($facebookConnected && (! $connected || $changing))
         <section class="crm-ctwa__panel">
             @if ($lookupMessage !== '')
                 <p class="crm-ctwa__error">{{ $lookupMessage }}</p>
@@ -175,6 +220,10 @@
     @else
         <div class="crm-ctwa__actions">
             <button type="button" class="crm-ctwa__btn--ghost" wire:click="startChange">Change ad account</button>
+            @if ($facebookConnected)
+                <span class="crm-ctwa__help">Facebook: {{ $facebookName !== '' ? $facebookName : 'connected' }}</span>
+                <button type="button" class="crm-ctwa__btn--quiet" wire:click="disconnectFacebook">Remove Facebook login</button>
+            @endif
         </div>
     @endif
 

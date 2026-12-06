@@ -7,6 +7,8 @@ use App\Enums\LicenseFeature;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Models\Setting;
 use App\Models\WhatsAppClickAd;
+use App\Services\AuditService;
+use App\Services\WhatsAppAdsFacebookLoginService;
 use App\Services\WhatsAppClickAdService;
 use App\Support\CrmNavigation;
 use Filament\Notifications\Notification;
@@ -96,12 +98,26 @@ class ManageWhatsAppClickAds extends Page
         return 'Facebook and Instagram ads that open a WhatsApp chat. Meta charges the card saved on Meta.';
     }
 
-    public function mount(WhatsAppClickAdService $ads): void
+    public string $facebookNotice = '';
+
+    public string $facebookNoticeTone = '';
+
+    public function mount(WhatsAppClickAdService $ads, WhatsAppAdsFacebookLoginService $facebook): void
     {
         $this->adAccountId = (string) Setting::getValue('meta_whatsapp.ad_account_id', '');
         $this->pageId = (string) Setting::getValue('meta_whatsapp.page_id', '');
 
-        if (! $ads->isConnected()) {
+        if ($success = session('whatsapp_ads_facebook_success')) {
+            $this->facebookNotice = (string) $success;
+            $this->facebookNoticeTone = 'ok';
+        }
+
+        if ($error = session('whatsapp_ads_facebook_error')) {
+            $this->facebookNotice = (string) $error;
+            $this->facebookNoticeTone = 'bad';
+        }
+
+        if (! $ads->isConnected() && $facebook->hasLogin()) {
             $this->lookup($ads);
         }
     }
@@ -121,6 +137,21 @@ class ManageWhatsAppClickAds extends Page
     {
         $this->changing = true;
         $this->lookup($ads);
+    }
+
+    public function disconnectFacebook(WhatsAppAdsFacebookLoginService $facebook, AuditService $audit): void
+    {
+        $facebook->disconnect();
+        $this->adAccountChoices = [];
+        $this->pageChoices = [];
+        $this->lookupMessage = '';
+        $this->whatsappName = '';
+        $this->whatsappPhone = '';
+        $audit->log(
+            action: 'WhatsApp ads Facebook disconnected',
+            user: Auth::user(),
+        );
+        Notification::make()->title('Facebook login removed. The WhatsApp message connection is unchanged.')->success()->send();
     }
 
     public function chooseAccount(string $id): void
@@ -348,6 +379,13 @@ class ManageWhatsAppClickAds extends Page
                     'showManual' => $this->showManual,
                     'changing' => $this->changing,
                     'setupUrl' => ManageMetaWhatsAppSettings::getUrl(),
+                    'facebookReady' => app(WhatsAppAdsFacebookLoginService::class)->canStart(),
+                    'facebookConnected' => app(WhatsAppAdsFacebookLoginService::class)->hasLogin(),
+                    'facebookName' => app(WhatsAppAdsFacebookLoginService::class)->accountName(),
+                    'facebookUrl' => route('admin.whatsapp-ads.facebook.redirect'),
+                    'redirectUri' => app(WhatsAppAdsFacebookLoginService::class)->redirectUri(),
+                    'facebookNotice' => $this->facebookNotice,
+                    'facebookNoticeTone' => $this->facebookNoticeTone,
                 ]),
         ]);
     }

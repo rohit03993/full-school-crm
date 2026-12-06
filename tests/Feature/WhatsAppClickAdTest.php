@@ -232,6 +232,7 @@ class WhatsAppClickAdTest extends TestCase
     {
         $this->configureMeta();
         Setting::setValue('meta_whatsapp.waba_id', '555', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.ads_access_token', Crypt::encryptString('ads-token-value-1234567890'), 'meta_whatsapp');
 
         Http::fake(function (\Illuminate\Http\Client\Request $request) {
             $url = $request->url();

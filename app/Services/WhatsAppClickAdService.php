@@ -458,7 +458,7 @@ class WhatsAppClickAdService
             return '';
         }
 
-        $data = $this->get($phoneNumberId, ['fields' => 'display_phone_number']);
+        $data = $this->get($phoneNumberId, ['fields' => 'display_phone_number'], (string) $this->meta->accessToken());
 
         return $this->digits((string) ($data['display_phone_number'] ?? ''));
     }
@@ -474,7 +474,7 @@ class WhatsAppClickAdService
         $bytes = $disk->get($ad->image_path);
         $name = basename($ad->image_path);
 
-        $response = Http::withToken((string) $this->meta->accessToken())
+        $response = Http::withToken($this->graphToken())
             ->timeout(60)
             ->attach('filename', $bytes, $name)
             ->post($this->meta->graphUrl('act_'.$this->adAccountId().'/adimages'));
@@ -494,9 +494,9 @@ class WhatsAppClickAdService
      * @param  array<string, mixed>  $query
      * @return array<string, mixed>
      */
-    protected function get(string $path, array $query = []): array
+    protected function get(string $path, array $query = [], ?string $token = null): array
     {
-        $response = Http::withToken((string) $this->meta->accessToken())
+        $response = Http::withToken($token !== null && $token !== '' ? $token : $this->graphToken())
             ->timeout(30)
             ->acceptJson()
             ->get($this->meta->graphUrl($path), $query);
@@ -510,7 +510,7 @@ class WhatsAppClickAdService
      */
     protected function postJson(string $path, array $body): array
     {
-        $response = Http::withToken((string) $this->meta->accessToken())
+        $response = Http::withToken($this->graphToken())
             ->timeout(45)
             ->acceptJson()
             ->asJson()
@@ -637,6 +637,23 @@ class WhatsAppClickAdService
         }
 
         return $message;
+    }
+
+    protected function graphToken(): string
+    {
+        $facebook = app(WhatsAppAdsFacebookLoginService::class)->token();
+
+        if ($facebook !== null) {
+            return $facebook;
+        }
+
+        $message = $this->meta->accessToken();
+
+        if (! filled($message)) {
+            throw new RuntimeException('Connect Facebook before creating an ad.');
+        }
+
+        return (string) $message;
     }
 
     protected function digits(mixed $value): string

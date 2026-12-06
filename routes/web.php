@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CertificateDownloadController;
 use App\Http\Controllers\Admin\ConsolidatedMarksheetDownloadController;
 use App\Http\Controllers\Admin\DocumentDownloadController;
 use App\Http\Controllers\Admin\GoogleDriveOAuthController;
+use App\Http\Controllers\Admin\WhatsAppAdsFacebookController;
 use App\Http\Controllers\Admin\HomeworkFileController;
 use App\Http\Controllers\Admin\IdCardDownloadController;
 use App\Http\Controllers\Admin\MarksheetDownloadController;
@@ -64,6 +65,13 @@ Route::prefix('pwa')->name('pwa.')->group(function (): void {
 });
 
 Route::get('/app', AppLaunchController::class)->name('pwa.app');
+
+Route::middleware(['web', 'throttle:20,1'])->prefix('admin')->group(function () {
+    Route::get('whatsapp-ads/facebook/redirect', [WhatsAppAdsFacebookController::class, 'redirect'])
+        ->name('admin.whatsapp-ads.facebook.redirect');
+    Route::get('whatsapp-ads/facebook/callback', [WhatsAppAdsFacebookController::class, 'callback'])
+        ->name('admin.whatsapp-ads.facebook.callback');
+});
 
 Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
     Route::get('backups/{filename}/download', BackupDownloadController::class)
