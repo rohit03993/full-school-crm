@@ -307,6 +307,15 @@ class WhatsAppClickAdTest extends TestCase
             ->assertSee('Headline')
             ->call('pickCity', '2928514', 'Agra')
             ->assertSet('cityKey', '2928514')
+            ->assertSee('Selected: Agra')
+            ->call('clearCity')
+            ->set('cityChoices', [
+                ['key' => '2928514', 'name' => 'Agra', 'region' => 'Uttar Pradesh'],
+            ])
+            ->call('pickCity', '2928514')
+            ->assertSet('cityKey', '2928514')
+            ->assertSet('cityName', 'Agra')
+            ->assertSet('cityChoices', [])
             ->assertSee('Selected: Agra');
     }
 

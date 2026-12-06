@@ -204,8 +204,33 @@ class ManageWhatsAppClickAds extends Page
         $this->cityChoices = $ads->searchCities($this->cityQuery);
     }
 
-    public function pickCity(string $key, string $name): void
+    public function searchForCity(string $typed, WhatsAppClickAdService $ads): void
     {
+        if ($this->cityKey !== '') {
+            return;
+        }
+
+        $this->cityQuery = trim($typed);
+        $this->cityChoices = $ads->searchCities($this->cityQuery);
+    }
+
+    public function pickCity(string $key, string $name = ''): void
+    {
+        $key = trim($key);
+
+        if ($name === '') {
+            foreach ($this->cityChoices as $choice) {
+                if ((string) ($choice['key'] ?? '') === $key) {
+                    $name = (string) ($choice['name'] ?? '');
+                    break;
+                }
+            }
+        }
+
+        if ($key === '' || $name === '') {
+            return;
+        }
+
         $this->cityKey = $key;
         $this->cityName = $name;
         $this->cityQuery = '';

@@ -318,11 +318,11 @@
                                 <p class="crm-ctwa__help">Selected: {{ $cityName }}. One city is enough.</p>
                                 <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Choose another city</button>
                             @else
-                                <input type="text" wire:model.live.debounce.400ms="cityQuery" class="crm-ctwa__field" placeholder="Type a city, then press one name" />
+                                <input type="text" class="crm-ctwa__field" placeholder="Type a city, then press one name" x-on:input.debounce.400ms="$wire.searchForCity($event.target.value)" />
                                 @if ($cityChoices !== [])
                                     <div class="crm-ctwa__cities">
                                         @foreach ($cityChoices as $choice)
-                                            <button type="button" class="crm-ctwa__city" wire:key="city-{{ $choice['key'] }}" wire:mousedown.prevent='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}{{ ($choice['region'] ?? '') !== '' ? ' · '.$choice['region'] : '' }}</button>
+                                            <button type="button" class="crm-ctwa__city" wire:key="city-{{ $choice['key'] }}" wire:click="pickCity('{{ $choice['key'] }}')">{{ $choice['name'] }}{{ ($choice['region'] ?? '') !== '' ? ' · '.$choice['region'] : '' }}</button>
                                         @endforeach
                                     </div>
                                 @endif

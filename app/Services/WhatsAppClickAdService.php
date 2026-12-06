@@ -258,9 +258,15 @@ class WhatsAppClickAdService
                 continue;
             }
 
+            $key = preg_replace('/[^A-Za-z0-9:_-]/', '', (string) $row['key']) ?? '';
+
+            if ($key === '') {
+                continue;
+            }
+
             $choices[] = [
-                'key' => (string) $row['key'],
-                'name' => (string) ($row['name'] ?? $row['key']),
+                'key' => $key,
+                'name' => (string) ($row['name'] ?? $key),
                 'region' => (string) ($row['region'] ?? ''),
             ];
         }
