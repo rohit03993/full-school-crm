@@ -118,6 +118,85 @@ class WhatsAppClickAdTest extends TestCase
                 && data_get($request->data(), 'billing_event') === 'IMPRESSIONS'
                 && data_get($request->data(), 'promoted_object.whatsapp_phone_number') === '919876543210';
         });
+
+        Http::assertSent(function (Request $request): bool {
+            if (! str_contains($request->url(), '/campaigns')) {
+                return false;
+            }
+
+            return data_get($request->data(), 'is_adset_budget_sharing_enabled') === false
+                && data_get($request->data(), 'objective') === 'OUTCOME_ENGAGEMENT';
+        });
+    }
+
+    public function test_try_again_keeps_the_daily_budget_on_this_ad(): void
+    {
+        $this->configureMeta();
+        Setting::setValue('meta_whatsapp.ad_account_id', '999', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.page_id', '888', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.ad_currency', 'INR', 'meta_whatsapp');
+
+        Storage::fake('public');
+        Storage::disk('public')->put('whatsapp-ads/one.png', 'png-bytes');
+
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/adimages')) {
+                return Http::response(['images' => ['one.png' => ['hash' => 'hash1']]]);
+            }
+
+            if (str_contains($url, '/adsets')) {
+                return Http::response(['id' => 'set1']);
+            }
+
+            if (str_contains($url, '/adcreatives')) {
+                return Http::response(['id' => 'cr1']);
+            }
+
+            if (str_ends_with($url, '/ads')) {
+                return Http::response(['id' => 'ad1']);
+            }
+
+            if (str_contains($url, '1234567890')) {
+                return Http::response(['display_phone_number' => '+91 98765 43210']);
+            }
+
+            if (str_contains($url, 'camp1')) {
+                return Http::response(['success' => true]);
+            }
+
+            return Http::response(['id' => 'unused']);
+        });
+
+        $ad = WhatsAppClickAd::query()->create([
+            'name' => 'Motion Ad 1',
+            'headline' => 'Awaken Your Potential.',
+            'primary_text' => 'Admissions are open.',
+            'welcome_text' => 'Hi! I want to know about admission.',
+            'image_path' => 'whatsapp-ads/one.png',
+            'daily_budget_minor' => 10000,
+            'currency' => 'INR',
+            'age_min' => 18,
+            'age_max' => 65,
+            'country' => 'IN',
+            'city_key' => '2928514',
+            'city_name' => 'Agra',
+            'status' => 'error',
+            'meta_campaign_id' => 'camp1',
+            'last_error' => 'You must specify True or False in the field is_adset_budget_sharing_enabled',
+        ]);
+
+        $saved = app(WhatsAppClickAdService::class)->sendToMeta($ad);
+
+        $this->assertSame('paused', $saved->status);
+        $this->assertSame('ad1', $saved->meta_ad_id);
+        $this->assertNull($saved->last_error);
+
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->url(), 'camp1')
+                && data_get($request->data(), 'is_adset_budget_sharing_enabled') === false;
+        });
     }
 
     public function test_a_chat_from_an_ad_becomes_a_lead(): void

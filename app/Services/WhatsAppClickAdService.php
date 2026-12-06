@@ -295,9 +295,14 @@ class WhatsAppClickAdService
                     'objective' => 'OUTCOME_ENGAGEMENT',
                     'status' => 'PAUSED',
                     'special_ad_categories' => [],
+                    'is_adset_budget_sharing_enabled' => false,
                 ]);
                 $ad->meta_campaign_id = (string) $campaign['id'];
                 $ad->save();
+            } else {
+                $this->postJson($ad->meta_campaign_id, [
+                    'is_adset_budget_sharing_enabled' => false,
+                ]);
             }
 
             if (! filled($ad->meta_adset_id)) {
