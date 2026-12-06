@@ -229,7 +229,7 @@ class WhatsAppClickAdService
     }
 
     /**
-     * @return list<array{key: string, name: string}>
+     * @return list<array{key: string, name: string, region: string}>
      */
     public function searchCities(string $query): array
     {
@@ -261,6 +261,7 @@ class WhatsAppClickAdService
             $choices[] = [
                 'key' => (string) $row['key'],
                 'name' => (string) ($row['name'] ?? $row['key']),
+                'region' => (string) ($row['region'] ?? ''),
             ];
         }
 

@@ -322,7 +322,7 @@
                                 @if ($cityChoices !== [])
                                     <div class="crm-ctwa__cities">
                                         @foreach ($cityChoices as $choice)
-                                            <button type="button" class="crm-ctwa__city" wire:click='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}</button>
+                                            <button type="button" class="crm-ctwa__city" wire:key="city-{{ $choice['key'] }}" wire:mousedown.prevent='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}{{ ($choice['region'] ?? '') !== '' ? ' · '.$choice['region'] : '' }}</button>
                                         @endforeach
                                     </div>
                                 @endif

@@ -304,7 +304,10 @@ class WhatsAppClickAdTest extends TestCase
             ->assertSee('New ad')
             ->set('showComposer', true)
             ->assertSee('Save paused ad')
-            ->assertSee('Headline');
+            ->assertSee('Headline')
+            ->call('pickCity', '2928514', 'Agra')
+            ->assertSet('cityKey', '2928514')
+            ->assertSee('Selected: Agra');
     }
 
     protected function configureMeta(): void

@@ -377,6 +377,7 @@ class ManageWhatsAppClickAds extends Page
                     'primaryText' => $this->primaryText,
                     'welcomeText' => $this->welcomeText,
                     'cityKey' => $this->cityKey,
+                    'cityName' => $this->cityName,
                     'cityChoices' => $this->cityChoices,
                     'lookupMessage' => $this->lookupMessage,
                     'whatsappName' => $this->whatsappName,
