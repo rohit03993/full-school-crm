@@ -126,6 +126,14 @@ class WhatsAppHubPage extends Page
             ];
         }
 
+        if (ManageWhatsAppClickAds::canAccess()) {
+            $cards[] = [
+                'title' => 'WhatsApp ads',
+                'description' => 'Facebook and Instagram ads that open a chat. Meta charges the saved card.',
+                'url' => ManageWhatsAppClickAds::getUrl(),
+            ];
+        }
+
         if (ManageWhatsAppMarketing::canAccess()) {
             $cards[] = [
                 'title' => 'Marketing list',

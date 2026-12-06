@@ -127,6 +127,7 @@ class EnquiryResource extends Resource
                         LeadSource::WalkIn => 'info',
                         LeadSource::DirectAdmission => 'warning',
                         LeadSource::BulkImport => 'gray',
+                        LeadSource::WhatsAppAd => 'info',
                         default => 'gray',
                     })
                     ->formatStateUsing(fn (LeadSource $state): string => $state->label()),

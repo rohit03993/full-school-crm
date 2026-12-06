@@ -56,6 +56,9 @@
                             · {{ ($metaSessionOpen ?? false) ? '24h open' : 'Templates only' }}
                         @endif
                     </p>
+                    @if (filled($adHeadline ?? null))
+                        <p class="crm-wa-global-inbox__chat-phone">Came from an ad: {{ $adHeadline }}</p>
+                    @endif
                     @if (count($chatContact->students ?? []) > 1)
                         <p class="crm-wa-global-inbox__chat-phone">
                             Siblings:

@@ -144,6 +144,16 @@ class MetaWhatsAppWebhookService
                     'preview' => mb_substr($parsed['body_preview'], 0, 80),
                 ]);
 
+                $profileName = '';
+
+                foreach ($value['contacts'] ?? [] as $contact) {
+                    if (is_array($contact) && (string) ($contact['wa_id'] ?? '') === $from) {
+                        $profileName = (string) data_get($contact, 'profile.name', '');
+                    }
+                }
+
+                app(WhatsAppClickAdLeadService::class)->capture($from, $message, $profileName);
+
                 $record = $this->logger->recordInbound(
                     $from,
                     $wamid !== '' ? $wamid : null,

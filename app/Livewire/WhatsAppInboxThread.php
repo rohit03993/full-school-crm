@@ -249,6 +249,8 @@ class WhatsAppInboxThread extends Component
         $viewService = app(WhatsAppInboxViewService::class);
         $seenBy = [];
 
+        $adHeadline = null;
+
         if (filled($phone)) {
             try {
                 $seenBy = $viewService->seenByPhone([
@@ -257,6 +259,16 @@ class WhatsAppInboxThread extends Component
             } catch (\Throwable $exception) {
                 report($exception);
             }
+
+            $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+
+            if (strlen($digits) === 10) {
+                $digits = '91'.$digits;
+            }
+
+            $adHeadline = $digits !== ''
+                ? \App\Models\WhatsAppClickAdChat::query()->where('phone', $digits)->latest('id')->value('headline')
+                : null;
         }
 
         return view('livewire.whatsapp-inbox-thread', [
@@ -266,6 +278,7 @@ class WhatsAppInboxThread extends Component
                 ? app(WhatsAppInboxContactResolver::class)->resolve((string) $phone)
                 : WhatsAppInboxContact::unknown(),
             'seenBy' => $seenBy,
+            'adHeadline' => $adHeadline,
             'selectedPhone' => $phone,
             'metaRoutingActive' => $this->metaRoutingActive,
             'metaSessionOpen' => $this->metaSessionOpen,

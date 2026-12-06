@@ -1,0 +1,327 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\CrmPermission;
+use App\Enums\LicenseFeature;
+use App\Filament\Concerns\RequiresCrmPermission;
+use App\Models\Setting;
+use App\Models\WhatsAppClickAd;
+use App\Services\WhatsAppClickAdService;
+use App\Support\CrmNavigation;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+use UnitEnum;
+
+class ManageWhatsAppClickAds extends Page
+{
+    use RequiresCrmPermission;
+    use WithFileUploads;
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+
+    protected static ?string $slug = 'whatsapp-ads';
+
+    protected static ?string $title = 'WhatsApp ads';
+
+    protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_META_WHATSAPP;
+
+    public string $adAccountId = '';
+
+    public string $pageId = '';
+
+    public bool $showComposer = false;
+
+    public string $name = '';
+
+    public string $headline = '';
+
+    public string $primaryText = '';
+
+    public string $welcomeText = 'Hi! I want to know about admission.';
+
+    public string $dailyBudget = '200';
+
+    public int $ageMin = 18;
+
+    public int $ageMax = 65;
+
+    public string $cityQuery = '';
+
+    public string $cityKey = '';
+
+    public string $cityName = '';
+
+    /** @var list<array{key: string, name: string}> */
+    public array $cityChoices = [];
+
+    public $photo = null;
+
+    protected static function requiredCrmPermission(): CrmPermission
+    {
+        return CrmPermission::MetaWhatsappSettings;
+    }
+
+    protected static function requiredLicenseFeature(): ?LicenseFeature
+    {
+        return LicenseFeature::WhatsApp;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Facebook and Instagram ads that open a WhatsApp chat. Meta charges the card saved on Meta.';
+    }
+
+    public function mount(): void
+    {
+        $this->adAccountId = (string) Setting::getValue('meta_whatsapp.ad_account_id', '');
+        $this->pageId = (string) Setting::getValue('meta_whatsapp.page_id', '');
+    }
+
+    public function connect(WhatsAppClickAdService $ads): void
+    {
+        $result = $ads->connect($this->adAccountId, $this->pageId);
+        $notice = Notification::make()->title($result['message']);
+
+        if ($result['ok']) {
+            $this->adAccountId = $ads->adAccountId();
+            $this->pageId = $ads->pageId();
+            $notice->success();
+        } else {
+            $notice->danger();
+        }
+
+        $notice->send();
+    }
+
+    public function updatedCityQuery(WhatsAppClickAdService $ads): void
+    {
+        if ($this->cityKey !== '' && trim($this->cityQuery) === $this->cityName) {
+            $this->cityChoices = [];
+
+            return;
+        }
+
+        $this->cityKey = '';
+        $this->cityName = '';
+        $this->cityChoices = $ads->searchCities($this->cityQuery);
+    }
+
+    public function pickCity(string $key, string $name): void
+    {
+        $this->cityKey = $key;
+        $this->cityName = $name;
+        $this->cityQuery = $name;
+        $this->cityChoices = [];
+    }
+
+    public function clearCity(): void
+    {
+        $this->cityKey = '';
+        $this->cityName = '';
+        $this->cityQuery = '';
+        $this->cityChoices = [];
+    }
+
+    public function createAd(WhatsAppClickAdService $ads): void
+    {
+        $name = trim($this->name);
+        $headline = trim($this->headline);
+        $primary = trim($this->primaryText);
+        $welcome = trim($this->welcomeText);
+        $budget = (float) $this->dailyBudget;
+
+        if ($name === '' || $headline === '' || $primary === '' || $welcome === '') {
+            $this->warn('Fill the name, headline, text, and the first chat line.');
+
+            return;
+        }
+
+        if (mb_strlen($headline) > 40) {
+            $this->warn('The headline can be 40 letters. Meta stops a longer headline.');
+
+            return;
+        }
+
+        if (mb_strlen($welcome) > 300 || mb_strlen($primary) > 1000) {
+            $this->warn('Shorten the ad text or the first chat line.');
+
+            return;
+        }
+
+        if ($budget < 50) {
+            $this->warn('The daily budget must be at least 50.');
+
+            return;
+        }
+
+        if ($this->ageMin < 18 || $this->ageMax > 65 || $this->ageMin >= $this->ageMax) {
+            $this->warn('Age must start at 18 or more, end at 65 or less, and the start must be lower than the end.');
+
+            return;
+        }
+
+        if (trim($this->cityQuery) !== '' && $this->cityKey === '') {
+            $this->warn('Pick a city from the list, or clear the city to show the ad in all of India.');
+
+            return;
+        }
+
+        if (! $this->photo instanceof TemporaryUploadedFile) {
+            $this->warn('Choose a photo. JPG or PNG.');
+
+            return;
+        }
+
+        $mime = (string) $this->photo->getMimeType();
+
+        if (! in_array($mime, ['image/jpeg', 'image/png'], true)) {
+            $this->warn('Use a JPG or PNG photo.');
+
+            return;
+        }
+
+        $path = $this->photo->store('whatsapp-ads', 'public');
+
+        $ad = WhatsAppClickAd::query()->create([
+            'created_by_user_id' => Auth::id(),
+            'name' => mb_substr($name, 0, 255),
+            'headline' => $headline,
+            'primary_text' => $primary,
+            'welcome_text' => $welcome,
+            'image_path' => $path,
+            'daily_budget_minor' => (int) round($budget * $ads->currencyOffset()),
+            'currency' => $ads->currency(),
+            'age_min' => $this->ageMin,
+            'age_max' => $this->ageMax,
+            'country' => 'IN',
+            'city_key' => $this->cityKey !== '' ? $this->cityKey : null,
+            'city_name' => $this->cityName !== '' ? $this->cityName : null,
+            'status' => 'paused',
+        ]);
+
+        $ad = $ads->sendToMeta($ad);
+        $this->showComposer = false;
+        $this->photo = null;
+
+        if ($ad->status === 'error') {
+            Notification::make()->title('Meta did not take this ad')->body((string) $ad->last_error)->danger()->send();
+
+            return;
+        }
+
+        $this->resetComposer();
+        Notification::make()->title('Ad saved on Meta, still paused')->body('Nothing is spent until you press Start.')->success()->send();
+    }
+
+    public function retryAd(int $adId, WhatsAppClickAdService $ads): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        $ad = $ads->sendToMeta($ad);
+        $this->notifyAd($ad, 'Ad saved on Meta, still paused.');
+    }
+
+    public function startAd(int $adId, WhatsAppClickAdService $ads): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        $ad = $ads->setRunning($ad, true);
+        $this->notifyAd($ad, 'The ad is running. Meta will charge the saved card when people see it.');
+    }
+
+    public function pauseAd(int $adId, WhatsAppClickAdService $ads): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        $ad = $ads->setRunning($ad, false);
+        $this->notifyAd($ad, 'The ad is paused. Meta stops spending on it.');
+    }
+
+    public function refreshAd(int $adId, WhatsAppClickAdService $ads): void
+    {
+        $ad = $this->findAd($adId);
+
+        if (! $ad) {
+            return;
+        }
+
+        $ad = $ads->refreshInsights($ad);
+        $this->notifyAd($ad, 'Numbers updated from Meta.');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('filament.pages.partials.whatsapp-click-ads')
+                ->viewData(fn (): array => [
+                    'connected' => app(WhatsAppClickAdService::class)->isConnected(),
+                    'accountName' => (string) Setting::getValue('meta_whatsapp.ad_account_name', ''),
+                    'pageName' => (string) Setting::getValue('meta_whatsapp.ad_page_name', ''),
+                    'currency' => app(WhatsAppClickAdService::class)->currency(),
+                    'ads' => WhatsAppClickAd::query()->withCount('chats')->latest('id')->get(),
+                    'photoUrl' => $this->photo instanceof TemporaryUploadedFile ? $this->photo->temporaryUrl() : null,
+                    'showComposer' => $this->showComposer,
+                    'name' => $this->name,
+                    'headline' => $this->headline,
+                    'primaryText' => $this->primaryText,
+                    'welcomeText' => $this->welcomeText,
+                    'cityKey' => $this->cityKey,
+                    'cityChoices' => $this->cityChoices,
+                ]),
+        ]);
+    }
+
+    protected function findAd(int $adId): ?WhatsAppClickAd
+    {
+        return WhatsAppClickAd::query()->find($adId);
+    }
+
+    protected function notifyAd(WhatsAppClickAd $ad, string $success): void
+    {
+        if ($ad->status === 'error') {
+            Notification::make()->title('Meta did not do that')->body((string) $ad->last_error)->danger()->send();
+
+            return;
+        }
+
+        Notification::make()->title($success)->success()->send();
+    }
+
+    protected function warn(string $message): void
+    {
+        Notification::make()->title($message)->warning()->send();
+    }
+
+    protected function resetComposer(): void
+    {
+        $this->name = '';
+        $this->headline = '';
+        $this->primaryText = '';
+        $this->welcomeText = 'Hi! I want to know about admission.';
+        $this->dailyBudget = '200';
+        $this->ageMin = 18;
+        $this->ageMax = 65;
+        $this->clearCity();
+    }
+}

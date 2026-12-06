@@ -17,6 +17,7 @@ enum LeadSource: string
     case DirectAdmission = 'direct_admission';
     case Other = 'other';
     case WhatsApp = 'whatsapp';
+    case WhatsAppAd = 'whatsapp_ad';
 
     public function label(): string
     {
@@ -34,6 +35,7 @@ enum LeadSource: string
             self::DirectAdmission => 'Direct admission',
             self::Other => 'Other',
             self::WhatsApp => 'WhatsApp',
+            self::WhatsAppAd => 'WhatsApp ad',
         };
     }
 
