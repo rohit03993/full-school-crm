@@ -103,9 +103,10 @@
     .crm-ctwa__phone-top strong { display: block; font-size: 0.84rem; }
     .crm-ctwa__phone-top span { color: #a8a29e; font-size: 0.72rem; }
     .crm-ctwa__phone-photo {
-        display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; max-height: 15rem;
-        object-fit: cover; border-radius: 0; background: #f5f5f4; color: #a8a29e; font-size: 0.8rem;
+        display: block; width: 100%; height: 14rem; object-fit: cover;
+        background: #f5f5f4; color: #a8a29e; font-size: 0.8rem;
     }
+    div.crm-ctwa__phone-photo { display: grid; place-items: center; }
     .crm-ctwa__phone-copy { padding: 0.7rem 0.8rem 0.85rem; }
     .crm-ctwa__phone h4 { margin: 0 0 0.25rem; font-size: 0.98rem; }
     .crm-ctwa__phone p { margin: 0; color: #57534e; font-size: 0.82rem; line-height: 1.4; }
@@ -266,7 +267,7 @@
         </div>
 
         @if ($showComposer)
-            <section class="crm-ctwa__composer">
+            <section class="crm-ctwa__composer" x-data="{ localPhoto: '' }">
                 <div class="crm-ctwa__fields">
                     <div class="crm-ctwa__block">
                         <h3>What people see</h3>
@@ -284,7 +285,8 @@
                     </label>
                     <label>
                         <span class="crm-ctwa__label">Photo, JPG or PNG</span>
-                        <input type="file" wire:model="photo" accept="image/jpeg,image/png" class="crm-ctwa__field" />
+                        <input type="file" wire:model="photo" accept="image/jpeg,image/png" class="crm-ctwa__field" x-on:change="localPhoto = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''" />
+                        <span class="crm-ctwa__help" wire:loading wire:target="photo">Photo is uploading…</span>
                     </label>
                     </div>
                     <div class="crm-ctwa__block">
@@ -311,17 +313,19 @@
                             </label>
                         </div>
                         <div>
-                            <span class="crm-ctwa__label">City, or leave empty for all of India</span>
-                            <input type="text" wire:model.live.debounce.400ms="cityQuery" class="crm-ctwa__field" placeholder="Type a city" />
+                            <span class="crm-ctwa__label">One city, or leave empty for all of India</span>
                             @if ($cityKey !== '')
-                                <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Use all of India</button>
-                            @endif
-                            @if ($cityChoices !== [])
-                                <div class="crm-ctwa__cities">
-                                    @foreach ($cityChoices as $choice)
-                                        <button type="button" class="crm-ctwa__city" wire:click='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}</button>
-                                    @endforeach
-                                </div>
+                                <p class="crm-ctwa__help">Selected: {{ $cityName }}. One city is enough.</p>
+                                <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Choose another city</button>
+                            @else
+                                <input type="text" wire:model.live.debounce.400ms="cityQuery" class="crm-ctwa__field" placeholder="Type a city, then press one name" />
+                                @if ($cityChoices !== [])
+                                    <div class="crm-ctwa__cities">
+                                        @foreach ($cityChoices as $choice)
+                                            <button type="button" class="crm-ctwa__city" wire:click='pickCity(@js($choice["key"]), @js($choice["name"]))'>{{ $choice['name'] }}</button>
+                                        @endforeach
+                                    </div>
+                                @endif
                             @endif
                         </div>
                     </div>
@@ -344,10 +348,11 @@
                                 <span>Sponsored</span>
                             </div>
                         </div>
+                        <img x-show="localPhoto !== ''" :src="localPhoto" alt="" class="crm-ctwa__phone-photo" />
                         @if ($photoUrl)
-                            <img src="{{ $photoUrl }}" alt="" class="crm-ctwa__phone-photo" />
+                            <img x-show="localPhoto === ''" src="{{ $photoUrl }}" alt="" class="crm-ctwa__phone-photo" />
                         @else
-                            <div class="crm-ctwa__phone-photo">Add a photo</div>
+                            <div x-show="localPhoto === ''" class="crm-ctwa__phone-photo">Add a photo</div>
                         @endif
                         <div class="crm-ctwa__phone-copy">
                             <h4>{{ $headline !== '' ? $headline : 'Headline' }}</h4>

@@ -195,14 +195,12 @@ class ManageWhatsAppClickAds extends Page
 
     public function updatedCityQuery(WhatsAppClickAdService $ads): void
     {
-        if ($this->cityKey !== '' && trim($this->cityQuery) === $this->cityName) {
+        if ($this->cityKey !== '') {
             $this->cityChoices = [];
 
             return;
         }
 
-        $this->cityKey = '';
-        $this->cityName = '';
         $this->cityChoices = $ads->searchCities($this->cityQuery);
     }
 
@@ -210,7 +208,7 @@ class ManageWhatsAppClickAds extends Page
     {
         $this->cityKey = $key;
         $this->cityName = $name;
-        $this->cityQuery = $name;
+        $this->cityQuery = '';
         $this->cityChoices = [];
     }
 
