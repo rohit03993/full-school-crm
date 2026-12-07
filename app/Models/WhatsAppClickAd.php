@@ -93,6 +93,21 @@ class WhatsAppClickAd extends Model
         };
     }
 
+    public function officeError(): string
+    {
+        $error = trim((string) $this->last_error);
+
+        if ($error === '') {
+            return '';
+        }
+
+        if (str_contains($error, 'is_adset_budget_sharing_enabled')) {
+            return 'Meta needs a budget answer. Press Try again.';
+        }
+
+        return 'Meta did not take this ad. Press Try again.';
+    }
+
     public function audienceLabel(): string
     {
         $place = filled($this->city_name) ? (string) $this->city_name : 'All India';

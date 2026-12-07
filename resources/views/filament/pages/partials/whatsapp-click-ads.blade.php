@@ -2,6 +2,7 @@
     .crm-ctwa { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 68rem; }
     .crm-ctwa__note, .crm-ctwa__panel, .crm-ctwa__card, .crm-ctwa__composer {
         border: 1px solid #e7e5e4; border-radius: 1rem; background: #fff;
+        box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
     }
     .dark .crm-ctwa__note, .dark .crm-ctwa__panel, .dark .crm-ctwa__card, .dark .crm-ctwa__composer {
         border-color: #3f3f46; background: #18181b;
@@ -53,7 +54,10 @@
     .dark .crm-ctwa__label { color: #a1a1aa; }
     .crm-ctwa__field, .crm-ctwa__area {
         width: 100%; border: 1px solid #e7e5e4; border-radius: 0.7rem; background: #fff;
-        padding: 0.55rem 0.7rem; font: inherit; color: #1c1917;
+        padding: 0.62rem 0.75rem; font: inherit; color: #1c1917;
+    }
+    .crm-ctwa__field:focus, .crm-ctwa__area:focus {
+        outline: 2px solid #fdba74; border-color: #ea580c;
     }
     .dark .crm-ctwa__field, .dark .crm-ctwa__area { border-color: #3f3f46; background: #09090b; color: #fafafa; }
     .crm-ctwa__area { min-height: 5.2rem; resize: vertical; }
@@ -72,12 +76,31 @@
     .crm-ctwa__btn--ghost { background: #fff; color: #1c1917; border: 1px solid #e7e5e4; }
     .dark .crm-ctwa__btn--ghost { background: #09090b; color: #fafafa; border-color: #3f3f46; }
     .crm-ctwa__btn--quiet { background: transparent; color: #57534e; padding-left: 0; }
+    .crm-ctwa__btn--remove { margin-left: auto; color: #b91c1c; }
     .crm-ctwa__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-    .crm-ctwa__list { display: grid; gap: 0.75rem; }
-    .crm-ctwa__card { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.9rem; padding: 0.9rem; }
-    .crm-ctwa__photo {
-        width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.8rem; background: #f5f5f4;
+    .crm-ctwa__bar, .crm-ctwa__tools {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.9rem;
     }
+    .crm-ctwa__bar { justify-content: space-between; }
+    .crm-ctwa__bar .crm-ctwa__help, .crm-ctwa__tools .crm-ctwa__help { margin: 0; }
+    .crm-ctwa__picked {
+        display: inline-flex; width: fit-content; margin: 0; padding: 0.45rem 0.7rem;
+        border-radius: 0.7rem; background: #fff7ed; color: #9a3412; font-weight: 650;
+    }
+    .dark .crm-ctwa__picked { background: #431407; color: #fdba74; }
+    .crm-ctwa__composer-head { grid-column: 1 / -1; display: grid; gap: 0.2rem; }
+    .crm-ctwa__list { display: grid; gap: 0.75rem; }
+    .crm-ctwa__card {
+        display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem;
+        align-items: start; padding: 1rem;
+    }
+    .crm-ctwa__photo {
+        width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.85rem; background: #f5f5f4;
+    }
+    .crm-ctwa__card .crm-ctwa__actions {
+        margin-top: 0.15rem; padding-top: 0.7rem; border-top: 1px solid #e7e5e4;
+    }
+    .dark .crm-ctwa__card .crm-ctwa__actions { border-top-color: #3f3f46; }
     .crm-ctwa__meta { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0; }
     .crm-ctwa__pill, .crm-ctwa__stat {
         border-radius: 99px; padding: 0.15rem 0.55rem; font-size: 0.75rem; font-weight: 650;
@@ -87,10 +110,22 @@
     .crm-ctwa__pill--active { background: #dcfce7; color: #166534; }
     .crm-ctwa__pill--error { background: #fee2e2; color: #991b1b; }
     .crm-ctwa__stats { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.45rem 0 0.7rem; }
+    .crm-ctwa__report {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin: 0.55rem 0 0.75rem;
+    }
+    .crm-ctwa__report div {
+        display: grid; gap: 0.12rem; padding: 0.5rem 0.55rem; border-radius: 0.75rem; background: #f5f5f4;
+    }
+    .dark .crm-ctwa__report div { background: #27272a; }
+    .crm-ctwa__report strong { font-size: 0.98rem; color: #1c1917; }
+    .dark .crm-ctwa__report strong { color: #fafafa; }
+    .crm-ctwa__report span { font-size: 0.72rem; font-weight: 650; color: #78716c; }
+    .dark .crm-ctwa__report span { color: #a1a1aa; }
     .crm-ctwa__error { margin: 0.35rem 0 0.6rem; color: #b91c1c; font-size: 0.88rem; }
     .crm-ctwa__preview { position: sticky; top: 1rem; display: grid; gap: 0.45rem; }
     .crm-ctwa__phone {
-        border: 1px solid #e7e5e4; border-radius: 1rem; overflow: hidden; background: #fff;
+        border: 1px solid #e7e5e4; border-radius: 1.15rem; overflow: hidden; background: #fff;
+        box-shadow: 0 10px 24px rgba(28, 25, 23, 0.08);
     }
     .dark .crm-ctwa__phone { border-color: #3f3f46; background: #18181b; }
     .crm-ctwa__phone-top {
@@ -122,6 +157,7 @@
     .crm-ctwa__empty { margin: 0; color: #78716c; }
     @media (max-width: 800px) {
         .crm-ctwa__connect, .crm-ctwa__composer, .crm-ctwa__card, .crm-ctwa__row { grid-template-columns: 1fr; }
+        .crm-ctwa__report { grid-template-columns: 1fr 1fr; }
     }
 </style>
 
@@ -131,7 +167,7 @@
         <div>
             @if ($connected && ! $changing)
                 <strong>Connected. {{ $accountName }} · {{ $pageName }}</strong>
-                <p>Chats still come to the WhatsApp number already connected. Meta charges the {{ $currency }} ad account when people see the ad. This screen does not take the payment.</p>
+                <p>Meta charges the {{ $currency }} card on this ad account. Chats still open on the connected WhatsApp number.</p>
             @elseif ($whatsappName !== '' || $whatsappPhone !== '')
                 <strong>WhatsApp is already connected{{ $whatsappName !== '' ? ': '.$whatsappName : '' }}</strong>
                 <p>
@@ -251,7 +287,7 @@
             @endif
         </section>
     @else
-        <div class="crm-ctwa__actions">
+        <div class="crm-ctwa__tools">
             <button type="button" class="crm-ctwa__btn--ghost" wire:click="startChange">Change ad account</button>
             @if ($facebookConnected)
                 <span class="crm-ctwa__help">Facebook: {{ $facebookName !== '' ? $facebookName : 'connected' }}</span>
@@ -261,13 +297,17 @@
     @endif
 
     @if ($connected)
-        <div class="crm-ctwa__actions">
+        <div class="crm-ctwa__bar">
             <button type="button" class="crm-ctwa__btn" wire:click="startNewAd">New ad</button>
             <p class="crm-ctwa__help">One photo, one headline, a daily budget. People who message land in the WhatsApp inbox.</p>
         </div>
 
         @if ($showComposer)
             <section class="crm-ctwa__composer" x-data="{ localPhoto: '' }">
+                <div class="crm-ctwa__composer-head">
+                    <h3>{{ $editingAdId ? 'Edit this ad' : 'New ad' }}</h3>
+                    <p class="crm-ctwa__help">Nothing is spent until you press Start on the saved ad.</p>
+                </div>
                 <div class="crm-ctwa__fields">
                     <div class="crm-ctwa__block">
                         <h3>What people see</h3>
@@ -318,7 +358,7 @@
                         <div>
                             <span class="crm-ctwa__label">One city, or leave empty for all of India</span>
                             @if ($cityKey !== '')
-                                <p class="crm-ctwa__help">Selected: {{ $cityName }}. One city is enough.</p>
+                                <p class="crm-ctwa__picked">Selected: {{ $cityName }}. One city is enough.</p>
                                 <button type="button" class="crm-ctwa__btn--quiet" wire:click="clearCity">Choose another city</button>
                             @else
                                 <input type="text" class="crm-ctwa__field" placeholder="Type a city, then press one name" x-on:input.debounce.400ms="$wire.searchForCity($event.target.value)" />
@@ -339,7 +379,6 @@
                         </button>
                         <button type="button" class="crm-ctwa__btn--ghost" wire:click="cancelComposer">Cancel</button>
                     </div>
-                    <p class="crm-ctwa__help">Nothing is spent until you press Start on the saved ad.</p>
                 </div>
                 <aside class="crm-ctwa__preview">
                     <span class="crm-ctwa__label">How the ad looks</span>
@@ -388,14 +427,14 @@
                             <span class="crm-ctwa__pill">{{ $ad->audienceLabel() }}</span>
                         </div>
                         <p class="crm-ctwa__help">{{ $ad->headline }}</p>
-                        @if ($ad->last_error)
-                            <p class="crm-ctwa__error">{{ $ad->last_error }}</p>
+                        @if ($ad->officeError() !== '')
+                            <p class="crm-ctwa__error">{{ $ad->officeError() }}</p>
                         @endif
-                        <div class="crm-ctwa__stats">
-                            <span class="crm-ctwa__stat">Spent {{ $ad->spendLabel() }}</span>
-                            <span class="crm-ctwa__stat">{{ $ad->impressions ?? '—' }} seen</span>
-                            <span class="crm-ctwa__stat">{{ $ad->clicks ?? '—' }} taps</span>
-                            <span class="crm-ctwa__stat">{{ $ad->chats_count }} chats</span>
+                        <div class="crm-ctwa__report">
+                            <div><strong>{{ $ad->spendLabel() }}</strong><span>Spent</span></div>
+                            <div><strong>{{ $ad->impressions === null ? '—' : $ad->impressions }}</strong><span>Seen</span></div>
+                            <div><strong>{{ $ad->clicks === null ? '—' : $ad->clicks }}</strong><span>Taps</span></div>
+                            <div><strong>{{ $ad->chats_count }}</strong><span>Chats</span></div>
                         </div>
                         <div class="crm-ctwa__actions">
                             @if ($ad->status === 'error' || ! $ad->meta_ad_id)
@@ -406,10 +445,10 @@
                                 <button type="button" class="crm-ctwa__btn" wire:click="startAd({{ $ad->id }})">Start</button>
                             @endif
                             @if ($ad->meta_ad_id)
-                                <button type="button" class="crm-ctwa__btn--ghost" wire:click="refreshAd({{ $ad->id }})">Update numbers</button>
+                                <button type="button" class="crm-ctwa__btn--quiet" wire:click="refreshAd({{ $ad->id }})">Update numbers</button>
                             @endif
-                            <button type="button" class="crm-ctwa__btn--ghost" wire:click="editAd({{ $ad->id }})">Edit</button>
-                            <button type="button" class="crm-ctwa__btn--quiet" wire:click="deleteAd({{ $ad->id }})" wire:confirm="Delete this ad? It leaves this screen. If Meta has it, Meta removes it too.">Delete</button>
+                            <button type="button" class="crm-ctwa__btn--quiet" wire:click="editAd({{ $ad->id }})">Edit</button>
+                            <button type="button" class="crm-ctwa__btn--quiet crm-ctwa__btn--remove" wire:click="deleteAd({{ $ad->id }})" wire:confirm="Delete this ad? It leaves this screen. If Meta has it, Meta removes it too.">Delete</button>
                         </div>
                     </div>
                 </article>
