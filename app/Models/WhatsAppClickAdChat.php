@@ -37,4 +37,26 @@ class WhatsAppClickAdChat extends Model
     {
         return $this->belongsTo(Enquiry::class);
     }
+
+    public function personLabel(): string
+    {
+        $name = trim((string) ($this->enquiry?->student?->name ?? ''));
+
+        if ($name !== '' && $name !== 'WhatsApp ad') {
+            return $name;
+        }
+
+        return $this->phoneLabel();
+    }
+
+    public function phoneLabel(): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $this->phone) ?? '';
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            return '+91 '.substr($digits, 2, 5).' '.substr($digits, 7);
+        }
+
+        return $digits === '' ? (string) $this->phone : '+'.$digits;
+    }
 }

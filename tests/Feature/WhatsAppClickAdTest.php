@@ -431,6 +431,14 @@ class WhatsAppClickAdTest extends TestCase
             'last_error' => 'Meta did not take this ad.',
         ]);
 
+        WhatsAppClickAdChat::query()->create([
+            'whatsapp_click_ad_id' => $ad->id,
+            'phone' => '919876543210',
+            'wamid' => 'wamid.motion-ad-1',
+            'headline' => 'Awaken Your Potential.',
+            'created_at' => now(),
+        ]);
+
         $role = Role::findOrCreate(RoleName::SuperAdmin->value);
         $admin = User::factory()->create(['is_active' => true]);
         $admin->assignRole($role);
@@ -444,6 +452,8 @@ class WhatsAppClickAdTest extends TestCase
             ->assertSee('Seen')
             ->assertSee('Taps')
             ->assertSee('Chats')
+            ->assertSee('+91 98765 43210')
+            ->assertSee('Open chat')
             ->assertSee('Edit')
             ->assertSee('Delete')
             ->call('editAd', $ad->id)

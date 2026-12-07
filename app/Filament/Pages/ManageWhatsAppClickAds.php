@@ -498,7 +498,12 @@ class ManageWhatsAppClickAds extends Page
                     'accountName' => (string) Setting::getValue('meta_whatsapp.ad_account_name', ''),
                     'pageName' => (string) Setting::getValue('meta_whatsapp.ad_page_name', ''),
                     'currency' => app(WhatsAppClickAdService::class)->currency(),
-                    'ads' => WhatsAppClickAd::query()->withCount('chats')->latest('id')->get(),
+                    'ads' => WhatsAppClickAd::query()
+                        ->withCount('chats')
+                        ->with(['chats' => fn ($query) => $query->latest('id')->with('enquiry.student')])
+                        ->latest('id')
+                        ->get(),
+                    'inboxUrl' => WhatsAppInboxPage::getUrl(),
                     'photoUrl' => $this->composerPhotoUrl(),
                     'editingAdId' => $this->editingAdId,
                     'showComposer' => $this->showComposer,

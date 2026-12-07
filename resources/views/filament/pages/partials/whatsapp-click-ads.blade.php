@@ -121,7 +121,11 @@
     .dark .crm-ctwa__report strong { color: #fafafa; }
     .crm-ctwa__report span { font-size: 0.72rem; font-weight: 650; color: #78716c; }
     .dark .crm-ctwa__report span { color: #a1a1aa; }
-    .crm-ctwa__error { margin: 0.35rem 0 0.6rem; color: #b91c1c; font-size: 0.88rem; }
+    .crm-ctwa__people { list-style: none; margin: 0.15rem 0 0.75rem; padding: 0; display: grid; gap: 0.35rem; }
+    .crm-ctwa__people li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
+    .crm-ctwa__people a { color: #c2410c; font-weight: 650; text-decoration: none; }
+    .crm-ctwa__people span { color: #78716c; font-size: 0.78rem; }
+    .dark .crm-ctwa__people span { color: #a1a1aa; }
     .crm-ctwa__preview { position: sticky; top: 1rem; display: grid; gap: 0.45rem; }
     .crm-ctwa__phone {
         border: 1px solid #e7e5e4; border-radius: 1.15rem; overflow: hidden; background: #fff;
@@ -436,6 +440,25 @@
                             <div><strong>{{ $ad->clicks === null ? '—' : $ad->clicks }}</strong><span>Taps</span></div>
                             <div><strong>{{ $ad->chats_count }}</strong><span>Chats</span></div>
                         </div>
+                        @if ($ad->chats->isEmpty())
+                            <p class="crm-ctwa__help">No chats from this ad yet.</p>
+                        @else
+                            <ul class="crm-ctwa__people">
+                                @foreach ($ad->chats as $chat)
+                                    <li>
+                                        <strong>{{ $chat->personLabel() }}</strong>
+                                        @if ($chat->personLabel() !== $chat->phoneLabel())
+                                            <span>{{ $chat->phoneLabel() }}</span>
+                                        @endif
+                                        <span>{{ $chat->created_at?->timezone(config('app.timezone'))->format('d M, g:i A') }}</span>
+                                        <a href="{{ $inboxUrl }}?phone={{ urlencode((string) $chat->phone) }}">Open chat</a>
+                                        @if ($chat->enquiry?->student_id)
+                                            <a href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chat->enquiry->student_id]) }}">Open lead</a>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
                         <div class="crm-ctwa__actions">
                             @if ($ad->status === 'error' || ! $ad->meta_ad_id)
                                 <button type="button" class="crm-ctwa__btn" wire:click="retryAd({{ $ad->id }})">Try again</button>

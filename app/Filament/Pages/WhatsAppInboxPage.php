@@ -102,6 +102,12 @@ class WhatsAppInboxPage extends Page
         $studentId = request()->query('student');
 
         if (! is_numeric($studentId)) {
+            $phone = trim((string) request()->query('phone', ''));
+
+            if ($phone !== '') {
+                $this->selectConversation($phone);
+            }
+
             return;
         }
 
