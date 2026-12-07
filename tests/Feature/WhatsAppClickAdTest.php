@@ -446,6 +446,8 @@ class WhatsAppClickAdTest extends TestCase
 
         Livewire::test(ManageWhatsAppClickAds::class)
             ->assertSee('Motion Ad 1')
+            ->assertDontSee('+91 98765 43210')
+            ->call('openAd', $ad->id)
             ->assertSee('Needs a fix')
             ->assertSee('Meta did not take this ad. Press Try again.')
             ->assertSee('Spent')

@@ -61,6 +61,10 @@ class ManageWhatsAppClickAds extends Page
 
     public ?int $editingAdId = null;
 
+    public ?int $openAdId = null;
+
+    public int $chatPage = 1;
+
     public string $name = '';
 
     public string $headline = '';
@@ -308,6 +312,11 @@ class ManageWhatsAppClickAds extends Page
 
         $ad->delete();
 
+        if ($this->openAdId === $adId) {
+            $this->openAdId = null;
+            $this->chatPage = 1;
+        }
+
         if ($this->editingAdId === $adId) {
             $this->showComposer = false;
             $this->photo = null;
@@ -488,6 +497,24 @@ class ManageWhatsAppClickAds extends Page
         $this->notifyAd($ad, 'Numbers updated from Meta.');
     }
 
+    public function openAd(int $adId): void
+    {
+        if ($this->openAdId === $adId) {
+            $this->openAdId = null;
+            $this->chatPage = 1;
+
+            return;
+        }
+
+        $this->openAdId = $adId;
+        $this->chatPage = 1;
+    }
+
+    public function setChatPage(int $page): void
+    {
+        $this->chatPage = max(1, $page);
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -498,11 +525,9 @@ class ManageWhatsAppClickAds extends Page
                     'accountName' => (string) Setting::getValue('meta_whatsapp.ad_account_name', ''),
                     'pageName' => (string) Setting::getValue('meta_whatsapp.ad_page_name', ''),
                     'currency' => app(WhatsAppClickAdService::class)->currency(),
-                    'ads' => WhatsAppClickAd::query()
-                        ->withCount('chats')
-                        ->with(['chats' => fn ($query) => $query->latest('id')->with('enquiry.student')])
-                        ->latest('id')
-                        ->get(),
+                    'ads' => WhatsAppClickAd::query()->withCount('chats')->latest('id')->get(),
+                    ...$this->openedAd(),
+                    'chatPage' => $this->chatPage,
                     'inboxUrl' => WhatsAppInboxPage::getUrl(),
                     'photoUrl' => $this->composerPhotoUrl(),
                     'editingAdId' => $this->editingAdId,
@@ -555,6 +580,27 @@ class ManageWhatsAppClickAds extends Page
                 $this->pageId = $pool[0]['id'];
             }
         }
+    }
+
+    protected function openedAd(): array
+    {
+        if ($this->openAdId === null) {
+            return ['openAd' => null, 'openChats' => null];
+        }
+
+        $ad = WhatsAppClickAd::query()->withCount('chats')->find($this->openAdId);
+
+        if (! $ad) {
+            return ['openAd' => null, 'openChats' => null];
+        }
+
+        $last = max(1, (int) ceil(((int) $ad->chats_count) / 10));
+        $this->chatPage = min(max(1, $this->chatPage), $last);
+
+        return [
+            'openAd' => $ad,
+            'openChats' => $ad->chats()->latest('id')->with('enquiry.student')->paginate(10, ['*'], 'chatPage', $this->chatPage),
+        ];
     }
 
     protected function composerPhotoUrl(): ?string

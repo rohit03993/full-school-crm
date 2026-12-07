@@ -121,7 +121,18 @@
     .dark .crm-ctwa__report strong { color: #fafafa; }
     .crm-ctwa__report span { font-size: 0.72rem; font-weight: 650; color: #78716c; }
     .dark .crm-ctwa__report span { color: #a1a1aa; }
-    .crm-ctwa__people { list-style: none; margin: 0.15rem 0 0.75rem; padding: 0; display: grid; gap: 0.35rem; }
+    .crm-ctwa__name {
+        border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; font: inherit;
+    }
+    .crm-ctwa__card > .crm-ctwa__name { width: 100%; }
+    .crm-ctwa__name:hover h3 { color: #c2410c; }
+    .crm-ctwa__card.is-open { border-color: #fdba74; }
+    .crm-ctwa__detail {
+        grid-column: 1 / -1; display: grid; gap: 0.7rem; padding-top: 0.2rem;
+    }
+    .crm-ctwa__pages { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    .crm-ctwa__pages button:disabled { opacity: 0.4; cursor: default; }
+    .crm-ctwa__people { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
     .crm-ctwa__people li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
     .crm-ctwa__people a { color: #c2410c; font-weight: 650; text-decoration: none; }
     .crm-ctwa__people span { color: #78716c; font-size: 0.78rem; }
@@ -413,14 +424,18 @@
 
         <section class="crm-ctwa__list">
             @forelse ($ads as $ad)
-                <article class="crm-ctwa__card">
-                    @if ($ad->imageUrl())
-                        <img src="{{ $ad->imageUrl() }}" alt="" class="crm-ctwa__photo" />
-                    @else
-                        <div class="crm-ctwa__photo"></div>
-                    @endif
+                <article @class(['crm-ctwa__card', 'is-open' => $openAd && $openAd->id === $ad->id])>
+                    <button type="button" class="crm-ctwa__name" wire:click="openAd({{ $ad->id }})">
+                        @if ($ad->imageUrl())
+                            <img src="{{ $ad->imageUrl() }}" alt="" class="crm-ctwa__photo" />
+                        @else
+                            <div class="crm-ctwa__photo"></div>
+                        @endif
+                    </button>
                     <div>
-                        <h3>{{ $ad->name }}</h3>
+                        <button type="button" class="crm-ctwa__name" wire:click="openAd({{ $ad->id }})">
+                            <h3>{{ $ad->name }}</h3>
+                        </button>
                         <div class="crm-ctwa__meta">
                             <span @class([
                                 'crm-ctwa__pill',
@@ -429,35 +444,11 @@
                             ])>{{ $ad->statusLabel() }}</span>
                             <span class="crm-ctwa__pill">{{ $ad->budgetLabel() }} / day</span>
                             <span class="crm-ctwa__pill">{{ $ad->audienceLabel() }}</span>
+                            <span class="crm-ctwa__pill">{{ $ad->chats_count }} chats</span>
                         </div>
                         <p class="crm-ctwa__help">{{ $ad->headline }}</p>
                         @if ($ad->officeError() !== '')
                             <p class="crm-ctwa__error">{{ $ad->officeError() }}</p>
-                        @endif
-                        <div class="crm-ctwa__report">
-                            <div><strong>{{ $ad->spendLabel() }}</strong><span>Spent</span></div>
-                            <div><strong>{{ $ad->impressions === null ? '—' : $ad->impressions }}</strong><span>Seen</span></div>
-                            <div><strong>{{ $ad->clicks === null ? '—' : $ad->clicks }}</strong><span>Taps</span></div>
-                            <div><strong>{{ $ad->chats_count }}</strong><span>Chats</span></div>
-                        </div>
-                        @if ($ad->chats->isEmpty())
-                            <p class="crm-ctwa__help">No chats from this ad yet.</p>
-                        @else
-                            <ul class="crm-ctwa__people">
-                                @foreach ($ad->chats as $chat)
-                                    <li>
-                                        <strong>{{ $chat->personLabel() }}</strong>
-                                        @if ($chat->personLabel() !== $chat->phoneLabel())
-                                            <span>{{ $chat->phoneLabel() }}</span>
-                                        @endif
-                                        <span>{{ $chat->created_at?->timezone(config('app.timezone'))->format('d M, g:i A') }}</span>
-                                        <a href="{{ $inboxUrl }}?phone={{ urlencode((string) $chat->phone) }}">Open chat</a>
-                                        @if ($chat->enquiry?->student_id)
-                                            <a href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chat->enquiry->student_id]) }}">Open lead</a>
-                                        @endif
-                                    </li>
-                                @endforeach
-                            </ul>
                         @endif
                         <div class="crm-ctwa__actions">
                             @if ($ad->status === 'error' || ! $ad->meta_ad_id)
@@ -474,6 +465,42 @@
                             <button type="button" class="crm-ctwa__btn--quiet crm-ctwa__btn--remove" wire:click="deleteAd({{ $ad->id }})" wire:confirm="Delete this ad? It leaves this screen. If Meta has it, Meta removes it too.">Delete</button>
                         </div>
                     </div>
+                    @if ($openAd && $openAd->id === $ad->id && $openChats)
+                        <div class="crm-ctwa__detail">
+                            <div class="crm-ctwa__report">
+                                <div><strong>{{ $openAd->spendLabel() }}</strong><span>Spent</span></div>
+                                <div><strong>{{ $openAd->impressions === null ? '—' : $openAd->impressions }}</strong><span>Seen</span></div>
+                                <div><strong>{{ $openAd->clicks === null ? '—' : $openAd->clicks }}</strong><span>Taps</span></div>
+                                <div><strong>{{ $openAd->chats_count }}</strong><span>Chats</span></div>
+                            </div>
+                            @if ($openChats->isEmpty())
+                                <p class="crm-ctwa__help">No chats from this ad yet.</p>
+                            @else
+                                <ul class="crm-ctwa__people">
+                                    @foreach ($openChats as $chat)
+                                        <li>
+                                            <strong>{{ $chat->personLabel() }}</strong>
+                                            @if ($chat->personLabel() !== $chat->phoneLabel())
+                                                <span>{{ $chat->phoneLabel() }}</span>
+                                            @endif
+                                            <span>{{ $chat->created_at?->timezone(config('app.timezone'))->format('d M, g:i A') }}</span>
+                                            <a href="{{ $inboxUrl }}?phone={{ urlencode((string) $chat->phone) }}">Open chat</a>
+                                            @if ($chat->enquiry?->student_id)
+                                                <a href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chat->enquiry->student_id]) }}">Open lead</a>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($openChats->lastPage() > 1)
+                                    <div class="crm-ctwa__pages">
+                                        <button type="button" class="crm-ctwa__btn--ghost" wire:click="setChatPage({{ $chatPage - 1 }})" @disabled($chatPage <= 1)>Previous</button>
+                                        <span class="crm-ctwa__help">Page {{ $openChats->currentPage() }} of {{ $openChats->lastPage() }} · {{ $openChats->total() }} leads</span>
+                                        <button type="button" class="crm-ctwa__btn--ghost" wire:click="setChatPage({{ $chatPage + 1 }})" @disabled($chatPage >= $openChats->lastPage())>Next</button>
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+                    @endif
                 </article>
             @empty
                 <p class="crm-ctwa__empty">No ads yet. Press New ad. It stays paused until you press Start.</p>
