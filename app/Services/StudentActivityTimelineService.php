@@ -147,7 +147,9 @@ class StudentActivityTimelineService
             ->limit($limit)
             ->get()
             ->map(function (Visit $visit): array {
-                $label = $visit->isCampusVisit() ? 'Campus visit' : 'Visit';
+                $label = $visit->isSchoolListNote()
+                    ? 'School list'
+                    : ($visit->isCampusVisit() ? 'Campus visit' : 'Visit');
 
                 return $this->item(
                     id: 'visit-'.$visit->id,

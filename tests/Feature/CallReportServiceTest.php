@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\CallLogService;
 use App\Services\CallReportService;
 use App\Services\EnquiryService;
+use App\Services\LeadAssignmentService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -248,6 +249,70 @@ class CallReportServiceTest extends TestCase
             ->assertSee('Export CSV')
             ->call('exportCsv')
             ->assertFileDownloaded();
+    }
+
+    public function test_caller_productivity_counts_each_callers_results(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $callerA = $this->createStaffUser('Caller A');
+        $callerB = $this->createStaffUser('Caller B');
+
+        $leadA = app(EnquiryService::class)->create([
+            'name' => 'Assigned Child',
+            'mobile' => '9000000311',
+            'discussion_summary' => 'Assigned for calling.',
+            'visit_status' => VisitStatus::Interested->value,
+        ], $admin, LeadSource::WalkIn);
+
+        app(LeadAssignmentService::class)->assignForCalling($leadA, $callerA, $admin);
+
+        app(CallLogService::class)->log($leadA->student, $callerA, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'visit_status' => VisitStatus::Interested->value,
+            'call_notes' => 'Parent is interested in class nine.',
+            'next_followup_at' => now()->addDays(2)->format('Y-m-d H:i:s'),
+        ]);
+
+        $leadB = app(EnquiryService::class)->create([
+            'name' => 'Waiting Child',
+            'mobile' => '9000000312',
+            'discussion_summary' => 'Waiting for a call.',
+            'visit_status' => VisitStatus::Interested->value,
+        ], $admin, LeadSource::WalkIn);
+
+        app(LeadAssignmentService::class)->assignForCalling($leadB, $callerB, $admin);
+
+        $report = app(CallReportService::class);
+        $filters = $report->normalizeFilters([], $admin);
+        $rows = collect($report->callerProductivity($filters, $admin))->keyBy('name');
+
+        $this->assertSame(1, $rows['Caller A']['calls']);
+        $this->assertSame(1, $rows['Caller A']['connected']);
+        $this->assertSame(1, $rows['Caller A']['interested']);
+        $this->assertSame(1, $rows['Caller A']['assigned']);
+        $this->assertSame(0, $rows['Caller A']['waiting']);
+        $this->assertSame(0, $rows['Caller B']['calls']);
+        $this->assertSame(1, $rows['Caller B']['assigned']);
+        $this->assertSame(1, $rows['Caller B']['waiting']);
+
+        $own = collect($report->callerProductivity($filters, $callerA))->pluck('name')->all();
+        $this->assertSame(['Caller A'], $own);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(CallReportPage::class)
+            ->assertSuccessful()
+            ->assertSee('Caller productivity')
+            ->assertSee('Caller A')
+            ->assertSee('Caller B')
+            ->call('showCaller', $callerA->id)
+            ->assertSet('staffUserId', $callerA->id);
     }
 
     protected function createStaffUser(string $name = 'Staff User'): User

@@ -102,6 +102,11 @@ class CallReportPage extends Page
     public int $perPage = CrmPagination::PER_PAGE;
 
     /**
+     * @var list<array<string, int|string>>
+     */
+    public array $callers = [];
+
+    /**
      * @var array{total: int, connected: int, not_connected: int, new_calls: int, followup_calls: int}
      */
     public array $summary = [
@@ -260,6 +265,18 @@ class CallReportPage extends Page
         $this->dateFrom = $filters['from'];
         $this->dateTo = $filters['to'];
         $this->summary = $report->summary($filters, $viewer);
+        $this->callers = $report->callerProductivity($filters, $viewer);
+    }
+
+    public function showCaller(int $userId): void
+    {
+        if (! $this->canViewAllStaff) {
+            return;
+        }
+
+        $this->staffUserId = $this->staffUserId === $userId ? null : $userId;
+        $this->resetPage();
+        $this->loadReport(app(CallReportService::class));
     }
 
     /**
@@ -296,6 +313,10 @@ class CallReportPage extends Page
 
                     return [
                         'summary' => $this->summary,
+                        'callers' => $this->callers,
+                        'staffUserId' => $this->staffUserId,
+                        'dateFrom' => $this->dateFrom,
+                        'dateTo' => $this->dateTo,
                         'calls' => $calls,
                         'canViewAllStaff' => $this->canViewAllStaff,
                         'staffOptions' => $report->staffOptions(),

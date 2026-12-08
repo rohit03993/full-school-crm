@@ -20,6 +20,8 @@ class Visit extends Model
         'Incoming call',
     ];
 
+    public const SCHOOL_LIST_IMPORT_REMARKS = 'school_list_import';
+
     protected $fillable = [
         'student_id',
         'enquiry_id',
@@ -50,6 +52,15 @@ class Visit extends Model
         return $this->campus_purpose !== null || $this->campus_outcome !== null;
     }
 
+    public function isSchoolListNote(): bool
+    {
+        if ($this->remarks === self::SCHOOL_LIST_IMPORT_REMARKS) {
+            return true;
+        }
+
+        return str_starts_with((string) $this->discussion_summary, 'School list import.');
+    }
+
     public function isPhoneCallLog(): bool
     {
         return $this->remarks !== null
@@ -65,6 +76,23 @@ class Visit extends Model
         return $query->where(function ($query): void {
             $query->whereNull('remarks')
                 ->orWhereNotIn('remarks', self::PHONE_CALL_REMARKS);
+        });
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<static>
+     */
+    public function scopeExcludingSchoolListImport($query)
+    {
+        return $query->where(function ($query): void {
+            $query->where(function ($query): void {
+                $query->whereNull('remarks')
+                    ->orWhere('remarks', '!=', self::SCHOOL_LIST_IMPORT_REMARKS);
+            })->where(function ($query): void {
+                $query->whereNull('discussion_summary')
+                    ->orWhere('discussion_summary', 'not like', 'School list import.%');
+            });
         });
     }
 

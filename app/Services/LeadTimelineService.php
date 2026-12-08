@@ -34,10 +34,14 @@ class LeadTimelineService
                 $sequence = $sequenceMap[$visit->id] ?? 1;
 
                 return [
-                    'type' => $visit->isCampusVisit() ? 'campus_visit' : 'visit',
-                    'label' => $visit->isCampusVisit()
-                        ? 'Campus visit'
-                        : 'Visit #'.$sequence,
+                    'type' => $visit->isSchoolListNote()
+                        ? 'school_list'
+                        : ($visit->isCampusVisit() ? 'campus_visit' : 'visit'),
+                    'label' => $visit->isSchoolListNote()
+                        ? 'School list'
+                        : ($visit->isCampusVisit()
+                            ? 'Campus visit'
+                            : 'Visit #'.$sequence),
                     'occurred_at' => Carbon::parse($visit->visit_date)->startOfDay(),
                     'summary' => $visit->discussion_summary,
                     'detail' => $visit->remarks,
@@ -80,6 +84,7 @@ class LeadTimelineService
     {
         $orderedIds = $student->visits()
             ->inPerson()
+            ->excludingSchoolListImport()
             ->orderBy('visit_date')
             ->orderBy('id')
             ->pluck('id');

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\EnquiryService;
 use App\Services\LeadAssignmentService;
 use App\Services\LeadBulkColumnMapper;
+use App\Services\InstituteVisitsService;
 use App\Services\LeadBulkImportService;
 use App\Support\LeadBulkImportFields;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,6 +80,7 @@ class LeadBulkImportServiceTest extends TestCase
         $this->assertSame(1, $import->class_counts['10']);
         $this->assertSame(1, LeadTag::query()->where('kind', LeadTagKind::School)->where('name', 'Army School')->count());
         $this->assertSame(0, Student::query()->inStudentsDirectory()->count());
+        $this->assertSame(0, app(InstituteVisitsService::class)->stats(now(), now())['total_visits']);
         $this->assertSame(4, Enquiry::query()->where('lead_source', LeadSource::SchoolList)->count());
 
         $again = $this->import($staff, [

@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Enums\CallStatus;
+use App\Enums\CrmPermission;
 use App\Enums\EnrolledCallPurpose;
 use App\Enums\RoleName;
+use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use App\Models\Enquiry;
 use App\Models\StudentCall;
 use App\Models\User;
+use App\Support\CrmAccess;
 use App\Support\CrmPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -136,7 +140,137 @@ class CallReportService
 
     public function canViewAllStaff(User $viewer): bool
     {
-        return $viewer->hasRole(RoleName::SuperAdmin->value);
+        return CrmAccess::can($viewer, CrmPermission::LeadsReassign);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return list<array{
+     *     user_id: int,
+     *     name: string,
+     *     assigned: int,
+     *     waiting: int,
+     *     calls: int,
+     *     connected: int,
+     *     connected_rate: int,
+     *     interested: int,
+     *     admission_ready: int,
+     *     not_interested: int
+     * }>
+     */
+    public function callerProductivity(array $filters, User $viewer): array
+    {
+        $from = Carbon::parse($filters['from'])->startOfDay();
+        $to = Carbon::parse($filters['to'])->endOfDay();
+        $today = today()->toDateString();
+        $onlyUserId = $this->canViewAllStaff($viewer) ? null : $viewer->id;
+
+        $calls = StudentCall::query()
+            ->whereBetween('called_at', [$from, $to])
+            ->when($onlyUserId, fn (Builder $query) => $query->where('user_id', $onlyUserId))
+            ->select('user_id')
+            ->selectRaw('COUNT(*) as calls')
+            ->selectRaw('SUM(CASE WHEN call_status = ? THEN 1 ELSE 0 END) as connected', [CallStatus::Connected->value])
+            ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as interested', [VisitStatus::Interested->value])
+            ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as admission_ready', [VisitStatus::AdmissionReady->value])
+            ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as not_interested', [VisitStatus::NotInterested->value])
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        $assigned = Enquiry::query()
+            ->whereNotNull('calling_assigned_at')
+            ->whereNotNull('meeting_with_user_id')
+            ->when($onlyUserId, fn (Builder $query) => $query->where('meeting_with_user_id', $onlyUserId))
+            ->select('meeting_with_user_id')
+            ->selectRaw('COUNT(*) as assigned')
+            ->groupBy('meeting_with_user_id')
+            ->pluck('assigned', 'meeting_with_user_id');
+
+        $waiting = DB::table('enquiries as e')
+            ->join('students as s', 's.id', '=', 'e.student_id')
+            ->whereNull('e.deleted_at')
+            ->whereNull('s.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereNotNull('e.meeting_with_user_id')
+            ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->where('s.is_call_blocked', false)
+            ->where('s.status', '!=', StudentStatus::Enrolled->value)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 's.id')
+                    ->where('enrollments.is_active', true);
+            })
+            ->where(function ($query) use ($today): void {
+                $query->where(function ($inner): void {
+                    $inner->whereNull('s.next_call_followup_at')
+                        ->where('s.total_calls', 0);
+                })->orWhere(function ($inner) use ($today): void {
+                    $inner->whereNotNull('s.next_call_followup_at')
+                        ->whereDate('s.next_call_followup_at', '<', $today);
+                })->orWhere(function ($inner) use ($today): void {
+                    $inner->whereNotNull('s.next_call_followup_at')
+                        ->whereDate('s.next_call_followup_at', $today)
+                        ->where(function ($called) use ($today): void {
+                            $called->whereNull('s.last_call_at')
+                                ->orWhereDate('s.last_call_at', '<', $today);
+                        });
+                });
+            })
+            ->groupBy('e.meeting_with_user_id')
+            ->selectRaw('e.meeting_with_user_id as user_id, COUNT(DISTINCT s.id) as waiting')
+            ->pluck('waiting', 'user_id');
+
+        $userIds = $calls->keys()
+            ->merge($assigned->keys())
+            ->merge($waiting->keys())
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
+
+        if ($userIds->isEmpty()) {
+            return [];
+        }
+
+        $names = User::query()
+            ->whereIn('id', $userIds)
+            ->pluck('name', 'id');
+
+        $rows = [];
+
+        foreach ($userIds as $userId) {
+            $callRow = $calls->get($userId);
+            $callCount = (int) ($callRow->calls ?? 0);
+            $connected = (int) ($callRow->connected ?? 0);
+
+            $rows[] = [
+                'user_id' => $userId,
+                'name' => (string) ($names[$userId] ?? 'Staff'),
+                'assigned' => (int) ($assigned[$userId] ?? 0),
+                'waiting' => (int) ($waiting[$userId] ?? 0),
+                'calls' => $callCount,
+                'connected' => $connected,
+                'connected_rate' => $callCount > 0 ? (int) round(($connected / $callCount) * 100) : 0,
+                'interested' => (int) ($callRow->interested ?? 0),
+                'admission_ready' => (int) ($callRow->admission_ready ?? 0),
+                'not_interested' => (int) ($callRow->not_interested ?? 0),
+            ];
+        }
+
+        usort($rows, function (array $left, array $right): int {
+            if ($left['calls'] !== $right['calls']) {
+                return $right['calls'] <=> $left['calls'];
+            }
+
+            if ($left['waiting'] !== $right['waiting']) {
+                return $right['waiting'] <=> $left['waiting'];
+            }
+
+            return strcasecmp($left['name'], $right['name']);
+        });
+
+        return $rows;
     }
 
     public function isNewCall(StudentCall $call): bool

@@ -122,6 +122,105 @@
         </div>
     </div>
 
+    <div class="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-gray-100 px-4 py-4 dark:border-white/10 sm:px-5">
+            <div>
+                <h2 class="text-base font-semibold text-gray-950 dark:text-white">
+                    {{ $canViewAllStaff ? 'Caller productivity' : 'Your calling work' }}
+                </h2>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Calls and results use {{ \Illuminate\Support\Carbon::parse($dateFrom)->format('d M') }} – {{ \Illuminate\Support\Carbon::parse($dateTo)->format('d M Y') }}.
+                    Assigned and still to call are the list right now.
+                    @if ($canViewAllStaff)
+                        Select a caller to open their calls.
+                    @endif
+                </p>
+            </div>
+            @if ($canViewAllStaff && filled($staffUserId))
+                <button
+                    type="button"
+                    wire:click="showCaller({{ (int) $staffUserId }})"
+                    class="rounded-lg px-3 py-2 text-sm font-semibold text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50 dark:text-gray-300 dark:ring-white/10 dark:hover:bg-white/5"
+                >
+                    Show every caller
+                </button>
+            @endif
+        </div>
+
+        @if (($callers ?? []) === [])
+            <p class="px-4 py-8 text-sm text-gray-500 dark:text-gray-400 sm:px-5">No assigned leads and no calls in these dates.</p>
+        @else
+            <div class="hidden lg:block">
+                <table class="min-w-full divide-y divide-gray-100 dark:divide-white/10">
+                    <thead class="bg-gray-50 dark:bg-white/5">
+                        <tr>
+                            @foreach (['Caller', 'Assigned', 'Still to call', 'Calls', 'Connected', 'Interested', 'Admission ready', 'Not interested'] as $heading)
+                                <th @class([
+                                    'px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400',
+                                    'text-left' => $heading === 'Caller',
+                                    'text-right' => $heading !== 'Caller',
+                                ])>{{ $heading }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-white/10">
+                        @foreach ($callers as $caller)
+                            <tr
+                                @class([
+                                    'transition',
+                                    'cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5' => $canViewAllStaff,
+                                    'bg-primary-50/80 dark:bg-primary-500/10' => (int) ($staffUserId ?? 0) === (int) $caller['user_id'],
+                                ])
+                                @if ($canViewAllStaff) wire:click="showCaller({{ (int) $caller['user_id'] }})" @endif
+                            >
+                                <td class="px-4 py-3">
+                                    <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
+                                </td>
+                                <td class="px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-950 dark:text-white">{{ number_format($caller['assigned']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums {{ $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white' }}">{{ number_format($caller['waiting']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">{{ number_format($caller['calls']) }}</td>
+                                <td class="px-4 py-3 text-right">
+                                    <p class="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{{ number_format($caller['connected']) }}</p>
+                                    <div class="ml-auto mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                                        <div class="h-full rounded-full bg-emerald-500" style="width: {{ (int) $caller['connected_rate'] }}%"></div>
+                                    </div>
+                                    <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{{ (int) $caller['connected_rate'] }}%</p>
+                                </td>
+                                <td class="px-4 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">{{ number_format($caller['interested']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums text-primary-700 dark:text-primary-300">{{ number_format($caller['admission_ready']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm tabular-nums text-gray-600 dark:text-gray-300">{{ number_format($caller['not_interested']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="space-y-3 p-3 lg:hidden">
+                @foreach ($callers as $caller)
+                    <button
+                        type="button"
+                        @if ($canViewAllStaff) wire:click="showCaller({{ (int) $caller['user_id'] }})" @endif
+                        @class([
+                            'w-full rounded-xl p-3 text-left ring-1',
+                            'bg-primary-50 ring-primary-200 dark:bg-primary-500/10 dark:ring-primary-400/30' => (int) ($staffUserId ?? 0) === (int) $caller['user_id'],
+                            'bg-gray-50 ring-gray-200 dark:bg-white/5 dark:ring-white/10' => (int) ($staffUserId ?? 0) !== (int) $caller['user_id'],
+                        ])
+                    >
+                        <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
+                        <dl class="mt-3 grid grid-cols-2 gap-2 text-xs">
+                            <div><dt class="text-gray-500">Assigned</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['assigned']) }}</dd></div>
+                            <div><dt class="text-gray-500">Still to call</dt><dd class="font-semibold text-amber-700 dark:text-amber-400">{{ number_format($caller['waiting']) }}</dd></div>
+                            <div><dt class="text-gray-500">Calls</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['calls']) }}</dd></div>
+                            <div><dt class="text-gray-500">Connected</dt><dd class="font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($caller['connected']) }} · {{ (int) $caller['connected_rate'] }}%</dd></div>
+                            <div><dt class="text-gray-500">Interested</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['interested']) }}</dd></div>
+                            <div><dt class="text-gray-500">Admission ready</dt><dd class="font-semibold text-primary-700 dark:text-primary-300">{{ number_format($caller['admission_ready']) }}</dd></div>
+                        </dl>
+                    </button>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
     <div class="fi-section overflow-hidden rounded-xl shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10">
         @if (! $calls || $calls->isEmpty())
             <div class="px-4 py-10 text-center sm:px-6">

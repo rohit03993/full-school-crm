@@ -12,6 +12,7 @@ use App\Models\LeadImport;
 use App\Models\LeadTag;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\Visit;
 use App\Support\IndianMobileNumber;
 use App\Support\LeadBulkImportFields;
 use Illuminate\Support\Facades\Storage;
@@ -291,6 +292,7 @@ class LeadBulkImportService
             'mobile' => $mobile,
             'alternate_mobile' => $alternate,
             'discussion_summary' => $summary,
+            'remarks' => Visit::SCHOOL_LIST_IMPORT_REMARKS,
             'visit_status' => VisitStatus::Interested->value,
             'enquiry_number' => $enquiryNumber,
         ];

@@ -21,6 +21,8 @@ class InstituteVisitsService
             ->whereDate('visit_date', '>=', $from->toDateString())
             ->whereDate('visit_date', '<=', $to->toDateString());
 
+        $this->applyCountedVisitRules($query);
+
         $this->applyEnrollmentFilter($query, $enrollmentFilter);
         $this->applySearch($query, $search);
 
@@ -66,16 +68,20 @@ class InstituteVisitsService
         $uniqueStudents = (clone $base)->distinct('student_id')->count('student_id');
 
         $prospectVisits = $this->applyEnrollmentFilter(
-            Visit::query()
-                ->whereDate('visit_date', '>=', $from->toDateString())
-                ->whereDate('visit_date', '<=', $to->toDateString()),
+            $this->applyCountedVisitRules(
+                Visit::query()
+                    ->whereDate('visit_date', '>=', $from->toDateString())
+                    ->whereDate('visit_date', '<=', $to->toDateString()),
+            ),
             'prospect',
         )->count();
 
         $enrolledVisits = $this->applyEnrollmentFilter(
-            Visit::query()
-                ->whereDate('visit_date', '>=', $from->toDateString())
-                ->whereDate('visit_date', '<=', $to->toDateString()),
+            $this->applyCountedVisitRules(
+                Visit::query()
+                    ->whereDate('visit_date', '>=', $from->toDateString())
+                    ->whereDate('visit_date', '<=', $to->toDateString()),
+            ),
             'enrolled',
         )->count();
 
@@ -102,6 +108,15 @@ class InstituteVisitsService
         }
 
         return [$resolvedFrom, $resolvedTo];
+    }
+
+    /**
+     * @param  Builder<Visit>  $query
+     * @return Builder<Visit>
+     */
+    protected function applyCountedVisitRules(Builder $query): Builder
+    {
+        return $query->excludingSchoolListImport();
     }
 
     /**
@@ -144,7 +159,7 @@ class InstituteVisitsService
 
     protected function repeatVisitStudentCount(Carbon $from, Carbon $to, string $enrollmentFilter): int
     {
-        $query = Visit::query()
+        $query = $this->applyCountedVisitRules(Visit::query())
             ->select('student_id')
             ->whereDate('visit_date', '>=', $from->toDateString())
             ->whereDate('visit_date', '<=', $to->toDateString())
@@ -160,13 +175,21 @@ class InstituteVisitsService
 
     protected function firstTimeVisitorCount(Carbon $from, Carbon $to, string $enrollmentFilter): int
     {
-        $query = Visit::query()
+        $query = $this->applyCountedVisitRules(Visit::query())
             ->select('student_id')
             ->whereDate('visit_date', '>=', $from->toDateString())
             ->whereDate('visit_date', '<=', $to->toDateString())
             ->whereNotIn('student_id', function ($sub) use ($from): void {
                 $sub->select('student_id')
                     ->from('visits')
+                    ->where(function ($query): void {
+                        $query->whereNull('remarks')
+                            ->orWhere('remarks', '!=', Visit::SCHOOL_LIST_IMPORT_REMARKS);
+                    })
+                    ->where(function ($query): void {
+                        $query->whereNull('discussion_summary')
+                            ->orWhere('discussion_summary', 'not like', 'School list import.%');
+                    })
                     ->whereDate('visit_date', '<', $from->toDateString());
             })
             ->distinct();

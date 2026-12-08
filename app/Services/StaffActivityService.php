@@ -245,6 +245,7 @@ class StaffActivityService
             StaffActivityType::Visits => Visit::query()
                 ->with('student')
                 ->where('staff_user_id', $subject->id)
+                ->excludingSchoolListImport()
                 ->where(function (Builder $query): void {
                     $query->whereNull('remarks')
                         ->orWhereNotIn('remarks', Visit::PHONE_CALL_REMARKS);

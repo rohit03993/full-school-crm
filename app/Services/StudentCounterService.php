@@ -336,6 +336,7 @@ class StudentCounterService
         return Visit::query()
             ->where('student_id', $student->id)
             ->inPerson()
+            ->excludingSchoolListImport()
             ->count();
     }
 
