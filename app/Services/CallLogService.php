@@ -114,6 +114,20 @@ class CallLogService
 
         $purpose = EnrolledCallPurpose::from($validated['call_purpose']);
 
+        if ($connected && $purpose === EnrolledCallPurpose::CallbackNeeded && blank($data['next_followup_at'] ?? null)) {
+            throw ValidationException::withMessages([
+                'next_followup_at' => 'Choose the next call date when a callback is needed.',
+            ]);
+        }
+
+        if (filled($data['next_followup_at'] ?? null)) {
+            Validator::make($data, [
+                'next_followup_at' => 'date|after:now',
+            ], [], ['next_followup_at' => 'next follow-up'])->validate();
+        }
+
+        $nextFollowup = $this->enrolledNextFollowup($connected, $callStatus, $purpose, $data);
+
         // Purpose is the tag — no separate quick-tag selection for enrolled service calls.
         $tags = $purpose !== null ? [$purpose->value] : [];
 
@@ -123,7 +137,7 @@ class CallLogService
             ]);
         }
 
-        $call = DB::transaction(function () use ($student, $staff, $validated, $connected, $direction, $callStatus, $purpose, $tags): StudentCall {
+        $call = DB::transaction(function () use ($student, $staff, $validated, $connected, $direction, $callStatus, $purpose, $tags, $nextFollowup): StudentCall {
             $lockedStudent = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
 
             $call = StudentCall::query()->create([
@@ -139,7 +153,7 @@ class CallLogService
                 'tags' => $tags,
                 'call_purpose' => $purpose?->value,
                 'visit_status_changed_to' => null,
-                'next_followup_at' => null,
+                'next_followup_at' => $nextFollowup,
                 'called_at' => now(),
             ]);
 
@@ -147,6 +161,7 @@ class CallLogService
             $lockedStudent->last_call_at = $call->called_at;
             $lockedStudent->last_call_status = $call->call_status;
             $lockedStudent->last_call_notes = filled($call->call_notes) ? $call->call_notes : $lockedStudent->last_call_notes;
+            $lockedStudent->next_call_followup_at = $nextFollowup;
             $lockedStudent->save();
 
             $this->audit->log(
@@ -164,7 +179,39 @@ class CallLogService
             return $call->load(['staff']);
         });
 
+        CrmCacheInvalidator::afterCallLogged($staff->id);
+
         return $call;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function enrolledNextFollowup(
+        bool $connected,
+        CallStatus $callStatus,
+        EnrolledCallPurpose $purpose,
+        array $data,
+    ): ?Carbon {
+        if ($purpose === EnrolledCallPurpose::Resolved) {
+            return null;
+        }
+
+        if (filled($data['next_followup_at'] ?? null)) {
+            return Carbon::parse($data['next_followup_at']);
+        }
+
+        if ($connected) {
+            return null;
+        }
+
+        return match ($callStatus) {
+            CallStatus::NoAnswer, CallStatus::NotReachable, CallStatus::SwitchedOff => now()->addDay(),
+            CallStatus::Busy => now()->addHours(2),
+            CallStatus::Callback => now()->addHours(4),
+            CallStatus::WrongNumber => null,
+            default => null,
+        };
     }
 
     /**

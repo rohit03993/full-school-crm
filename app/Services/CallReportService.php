@@ -150,6 +150,8 @@ class CallReportService
      *     name: string,
      *     assigned: int,
      *     waiting: int,
+     *     followups_due: int,
+     *     student_followups_due: int,
      *     calls: int,
      *     connected: int,
      *     connected_rate: int,
@@ -222,9 +224,54 @@ class CallReportService
             ->selectRaw('e.meeting_with_user_id as user_id, COUNT(DISTINCT s.id) as waiting')
             ->pluck('waiting', 'user_id');
 
+        $followupsDue = DB::table('enquiries as e')
+            ->join('students as s', 's.id', '=', 'e.student_id')
+            ->whereNull('e.deleted_at')
+            ->whereNull('s.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereNotNull('e.meeting_with_user_id')
+            ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->where('s.is_call_blocked', false)
+            ->where('s.status', '!=', StudentStatus::Enrolled->value)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 's.id')
+                    ->where('enrollments.is_active', true);
+            })
+            ->whereNotNull('s.next_call_followup_at')
+            ->whereDate('s.next_call_followup_at', '<=', $today)
+            ->groupBy('e.meeting_with_user_id')
+            ->selectRaw('e.meeting_with_user_id as user_id, COUNT(DISTINCT s.id) as followups_due')
+            ->pluck('followups_due', 'user_id');
+
+        $latestCalls = DB::table('student_calls')
+            ->select('student_id', DB::raw('MAX(id) as last_call_id'))
+            ->groupBy('student_id');
+
+        $studentFollowupsDue = DB::table('students as s')
+            ->joinSub($latestCalls, 'latest', 'latest.student_id', '=', 's.id')
+            ->join('student_calls as sc', 'sc.id', '=', 'latest.last_call_id')
+            ->whereNull('s.deleted_at')
+            ->where('s.is_call_blocked', false)
+            ->whereNotNull('s.next_call_followup_at')
+            ->whereDate('s.next_call_followup_at', '<=', $today)
+            ->when($onlyUserId, fn ($query) => $query->where('sc.user_id', $onlyUserId))
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 's.id')
+                    ->where('enrollments.is_active', true);
+            })
+            ->groupBy('sc.user_id')
+            ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_due')
+            ->pluck('student_followups_due', 'user_id');
+
         $userIds = $calls->keys()
             ->merge($assigned->keys())
             ->merge($waiting->keys())
+            ->merge($followupsDue->keys())
+            ->merge($studentFollowupsDue->keys())
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values();
@@ -249,6 +296,8 @@ class CallReportService
                 'name' => (string) ($names[$userId] ?? 'Staff'),
                 'assigned' => (int) ($assigned[$userId] ?? 0),
                 'waiting' => (int) ($waiting[$userId] ?? 0),
+                'followups_due' => (int) ($followupsDue[$userId] ?? 0),
+                'student_followups_due' => (int) ($studentFollowupsDue[$userId] ?? 0),
                 'calls' => $callCount,
                 'connected' => $connected,
                 'connected_rate' => $callCount > 0 ? (int) round(($connected / $callCount) * 100) : 0,

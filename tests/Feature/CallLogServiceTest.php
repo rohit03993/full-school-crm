@@ -103,7 +103,7 @@ class CallLogServiceTest extends TestCase
         $this->assertSame(1, $student->total_calls);
     }
 
-    public function test_enrolled_callback_skips_follow_up_and_visit_status(): void
+    public function test_enrolled_callback_saves_follow_up_without_changing_the_lead(): void
     {
         $staff = $this->createStaffUser();
         [$student, $enquiry] = $this->createEnrolledStudentWithEnquiry($staff);
@@ -121,8 +121,8 @@ class CallLogServiceTest extends TestCase
 
         $this->assertSame(VisitStatus::Interested, $enquiry->latest_visit_status);
         $this->assertSame(EnrolledCallPurpose::CallbackNeeded, $call->call_purpose);
-        $this->assertNull($call->next_followup_at);
-        $this->assertNull($student->next_call_followup_at);
+        $this->assertNotNull($call->next_followup_at);
+        $this->assertNotNull($student->next_call_followup_at);
     }
 
     public function test_enrolled_not_connected_call_requires_and_saves_purpose(): void

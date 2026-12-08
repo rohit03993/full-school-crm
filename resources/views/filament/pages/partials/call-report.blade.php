@@ -130,7 +130,7 @@
                 </h2>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     Calls and results use {{ \Illuminate\Support\Carbon::parse($dateFrom)->format('d M') }} – {{ \Illuminate\Support\Carbon::parse($dateTo)->format('d M Y') }}.
-                    Assigned and still to call are the list right now.
+                    Assigned and still to call are leads right now. Lead follow-ups and student follow-ups are kept apart.
                     @if ($canViewAllStaff)
                         Select a caller to open their calls.
                     @endif
@@ -154,7 +154,7 @@
                 <table class="min-w-full divide-y divide-gray-100 dark:divide-white/10">
                     <thead class="bg-gray-50 dark:bg-white/5">
                         <tr>
-                            @foreach (['Caller', 'Assigned', 'Still to call', 'Calls', 'Connected', 'Interested', 'Admission ready', 'Not interested'] as $heading)
+                            @foreach (['Caller', 'Assigned', 'Still to call', 'Lead follow-ups', 'Student follow-ups', 'Calls', 'Connected', 'Interested', 'Admission ready', 'Not interested'] as $heading)
                                 <th @class([
                                     'px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400',
                                     'text-left' => $heading === 'Caller',
@@ -178,6 +178,8 @@
                                 </td>
                                 <td class="px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-950 dark:text-white">{{ number_format($caller['assigned']) }}</td>
                                 <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums {{ $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white' }}">{{ number_format($caller['waiting']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums {{ $caller['followups_due'] > 0 ? 'text-danger-600 dark:text-danger-400' : 'text-gray-950 dark:text-white' }}">{{ number_format($caller['followups_due']) }}</td>
+                                <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums {{ $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white' }}">{{ number_format($caller['student_followups_due']) }}</td>
                                 <td class="px-4 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">{{ number_format($caller['calls']) }}</td>
                                 <td class="px-4 py-3 text-right">
                                     <p class="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{{ number_format($caller['connected']) }}</p>
@@ -210,6 +212,8 @@
                         <dl class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             <div><dt class="text-gray-500">Assigned</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['assigned']) }}</dd></div>
                             <div><dt class="text-gray-500">Still to call</dt><dd class="font-semibold text-amber-700 dark:text-amber-400">{{ number_format($caller['waiting']) }}</dd></div>
+                            <div><dt class="text-gray-500">Lead follow-ups</dt><dd class="font-semibold text-danger-600 dark:text-danger-400">{{ number_format($caller['followups_due']) }}</dd></div>
+                            <div><dt class="text-gray-500">Student follow-ups</dt><dd class="font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($caller['student_followups_due']) }}</dd></div>
                             <div><dt class="text-gray-500">Calls</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['calls']) }}</dd></div>
                             <div><dt class="text-gray-500">Connected</dt><dd class="font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($caller['connected']) }} · {{ (int) $caller['connected_rate'] }}%</dd></div>
                             <div><dt class="text-gray-500">Interested</dt><dd class="font-semibold text-gray-950 dark:text-white">{{ number_format($caller['interested']) }}</dd></div>

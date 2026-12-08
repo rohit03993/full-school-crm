@@ -11,8 +11,8 @@
     @endif
 
     @include('filament.pages.partials.follow-ups-call-table', [
-        'title' => 'Call callbacks — due & overdue',
-        'description' => 'Students with a scheduled call follow-up on or before today.',
+        'title' => 'Lead callbacks — due & overdue',
+        'description' => 'Leads with a scheduled call on or before today. These stay out of the student call list.',
         'students' => $dueCallFollowUps,
         'empty' => 'No call callbacks due right now.',
         'worklist' => $worklist,
@@ -20,6 +20,19 @@
         'total' => $dueCallFollowUpsTotal,
         'listLimit' => $listLimit,
         'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+    ])
+
+    @include('filament.pages.partials.follow-ups-call-table', [
+        'title' => 'Student callbacks — due & overdue',
+        'description' => 'Enrolled students with a scheduled call on or before today. These stay out of the lead queue.',
+        'students' => $dueEnrolledCallFollowUps,
+        'empty' => 'No student callbacks due right now.',
+        'worklist' => $worklist,
+        'shown' => $dueEnrolledCallFollowUps->count(),
+        'total' => $dueEnrolledCallFollowUpsTotal,
+        'listLimit' => $listLimit,
+        'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+        'assigneeFromLastCall' => true,
     ])
 
     @include('filament.pages.partials.follow-ups-table', [
@@ -35,8 +48,8 @@
     ])
 
     @include('filament.pages.partials.follow-ups-call-table', [
-        'title' => 'Call callbacks — upcoming (next 7 days)',
-        'description' => 'Scheduled call follow-ups so staff can plan ahead.',
+        'title' => 'Lead callbacks — upcoming (next 7 days)',
+        'description' => 'Scheduled lead calls so staff can plan ahead.',
         'students' => $upcomingCallFollowUps,
         'empty' => 'No call callbacks scheduled for the next week.',
         'worklist' => $worklist,
@@ -44,6 +57,19 @@
         'total' => $upcomingCallFollowUpsTotal,
         'listLimit' => $listLimit,
         'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+    ])
+
+    @include('filament.pages.partials.follow-ups-call-table', [
+        'title' => 'Student callbacks — upcoming (next 7 days)',
+        'description' => 'Scheduled student calls so staff can plan ahead.',
+        'students' => $upcomingEnrolledCallFollowUps,
+        'empty' => 'No student callbacks scheduled for the next week.',
+        'worklist' => $worklist,
+        'shown' => $upcomingEnrolledCallFollowUps->count(),
+        'total' => $upcomingEnrolledCallFollowUpsTotal,
+        'listLimit' => $listLimit,
+        'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+        'assigneeFromLastCall' => true,
     ])
 
     @include('filament.pages.partials.follow-ups-table', [

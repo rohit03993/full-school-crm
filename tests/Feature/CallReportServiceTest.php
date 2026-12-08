@@ -286,6 +286,10 @@ class CallReportServiceTest extends TestCase
         ], $admin, LeadSource::WalkIn);
 
         app(LeadAssignmentService::class)->assignForCalling($leadB, $callerB, $admin);
+        $leadB->student->update([
+            'total_calls' => 1,
+            'next_call_followup_at' => now()->subDay(),
+        ]);
 
         $report = app(CallReportService::class);
         $filters = $report->normalizeFilters([], $admin);
@@ -296,9 +300,13 @@ class CallReportServiceTest extends TestCase
         $this->assertSame(1, $rows['Caller A']['interested']);
         $this->assertSame(1, $rows['Caller A']['assigned']);
         $this->assertSame(0, $rows['Caller A']['waiting']);
+        $this->assertSame(0, $rows['Caller A']['followups_due']);
         $this->assertSame(0, $rows['Caller B']['calls']);
         $this->assertSame(1, $rows['Caller B']['assigned']);
         $this->assertSame(1, $rows['Caller B']['waiting']);
+        $this->assertSame(1, $rows['Caller B']['followups_due']);
+        $this->assertSame(0, $rows['Caller A']['student_followups_due']);
+        $this->assertSame(0, $rows['Caller B']['student_followups_due']);
 
         $own = collect($report->callerProductivity($filters, $callerA))->pluck('name')->all();
         $this->assertSame(['Caller A'], $own);

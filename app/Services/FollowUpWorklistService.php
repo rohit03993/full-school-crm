@@ -120,12 +120,58 @@ class FollowUpWorklistService
             ->count();
     }
 
+    /**
+     * @return EloquentCollection<int, Student>
+     */
+    public function dueEnrolledCallFollowUps(User $viewer, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        return $this->enrolledCallFollowUpBaseQuery($viewer)
+            ->whereDate('next_call_followup_at', '<=', today())
+            ->orderBy('next_call_followup_at')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * @return EloquentCollection<int, Student>
+     */
+    public function upcomingEnrolledCallFollowUps(User $viewer, int $days = 7, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        $until = today()->addDays($days);
+
+        return $this->enrolledCallFollowUpBaseQuery($viewer)
+            ->whereDate('next_call_followup_at', '>', today())
+            ->whereDate('next_call_followup_at', '<=', $until)
+            ->orderBy('next_call_followup_at')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function dueEnrolledCallFollowUpCount(User $viewer): int
+    {
+        return $this->enrolledCallFollowUpCountQuery($viewer)
+            ->whereDate('next_call_followup_at', '<=', today())
+            ->count();
+    }
+
+    public function upcomingEnrolledCallFollowUpsCount(User $viewer, int $days = 7): int
+    {
+        $until = today()->addDays($days);
+
+        return $this->enrolledCallFollowUpCountQuery($viewer)
+            ->whereDate('next_call_followup_at', '>', today())
+            ->whereDate('next_call_followup_at', '<=', $until)
+            ->count();
+    }
+
     public function totalDueCount(User $viewer): int
     {
         $cacheKey = $this->dueCountCacheKey($viewer);
 
         return Cache::remember($cacheKey, self::DUE_COUNT_CACHE_SECONDS, function () use ($viewer): int {
-            return $this->dueCount($viewer) + $this->dueCallFollowUpCount($viewer);
+            return $this->dueCount($viewer)
+                + $this->dueCallFollowUpCount($viewer)
+                + $this->dueEnrolledCallFollowUpCount($viewer);
         });
     }
 
@@ -190,6 +236,37 @@ class FollowUpWorklistService
                 'enquiries' => fn ($query) => $query->latest()->limit(1),
                 'enquiries.course',
                 'enquiries.meetingWith',
+            ]);
+    }
+
+    /**
+     * @return Builder<Student>
+     */
+    protected function enrolledCallFollowUpCountQuery(User $viewer): Builder
+    {
+        $query = Student::query()
+            ->where('is_call_blocked', false)
+            ->whereNotNull('next_call_followup_at')
+            ->whereHas('activeEnrollment');
+
+        if ($this->canViewAllFollowUps($viewer)) {
+            return $query;
+        }
+
+        return $query->whereHas('lastCall', fn (Builder $callQuery) => $callQuery->where('user_id', $viewer->id));
+    }
+
+    /**
+     * @return Builder<Student>
+     */
+    protected function enrolledCallFollowUpBaseQuery(User $viewer): Builder
+    {
+        return $this->enrolledCallFollowUpCountQuery($viewer)
+            ->with([
+                'lastCall.staff',
+                'activeEnrollment.course',
+                'enquiries' => fn ($query) => $query->latest()->limit(1),
+                'enquiries.course',
             ]);
     }
 

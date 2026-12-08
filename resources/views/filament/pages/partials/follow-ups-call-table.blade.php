@@ -39,6 +39,9 @@
                             $isOverdue = $followUpAt?->isPast() && ! $followUpAt?->isToday();
                             $isDueToday = $followUpAt?->isToday();
                             $enquiry = $student->enquiries->first();
+                            $courseName = ($assigneeFromLastCall ?? false)
+                                ? ($student->activeEnrollment?->course?->name ?? $enquiry?->course?->name)
+                                : $enquiry?->course?->name;
                         @endphp
                         <tr class="hover:bg-gray-50/80 dark:hover:bg-white/5">
                             <td class="whitespace-nowrap px-4 py-3" data-label="Callback">
@@ -59,11 +62,13 @@
                                 <p class="text-xs text-gray-500 dark:text-gray-400"><x-crm.student-mobile :mobile="$student->mobile" /></p>
                             </td>
                             <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Course">
-                                {{ $enquiry?->course?->name ?? 'Not decided' }}
+                                {{ $courseName ?? 'Not decided' }}
                             </td>
                             @if ($canViewAllFollowUps ?? false)
                                 @php
-                                    $assigneeName = $worklist->callFollowUpAssigneeName($student);
+                                    $assigneeName = ($assigneeFromLastCall ?? false)
+                                        ? $student->lastCall?->staff?->name
+                                        : $worklist->callFollowUpAssigneeName($student);
                                 @endphp
                                 <td class="px-4 py-3" data-label="Assigned to">
                                     @if ($assigneeName)

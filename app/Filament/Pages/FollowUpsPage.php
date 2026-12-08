@@ -80,6 +80,16 @@ class FollowUpsPage extends Page
      */
     public Collection $upcomingCallFollowUps;
 
+    /**
+     * @var Collection<int, \App\Models\Student>
+     */
+    public Collection $dueEnrolledCallFollowUps;
+
+    /**
+     * @var Collection<int, \App\Models\Student>
+     */
+    public Collection $upcomingEnrolledCallFollowUps;
+
     public int $dueVisitsTotal = 0;
 
     public int $upcomingVisitsTotal = 0;
@@ -87,6 +97,10 @@ class FollowUpsPage extends Page
     public int $dueCallFollowUpsTotal = 0;
 
     public int $upcomingCallFollowUpsTotal = 0;
+
+    public int $dueEnrolledCallFollowUpsTotal = 0;
+
+    public int $upcomingEnrolledCallFollowUpsTotal = 0;
 
     public function mount(FollowUpWorklistService $worklist): void
     {
@@ -97,11 +111,15 @@ class FollowUpsPage extends Page
         $this->upcomingVisits = $worklist->upcoming($viewer);
         $this->dueCallFollowUps = $worklist->dueCallFollowUps($viewer);
         $this->upcomingCallFollowUps = $worklist->upcomingCallFollowUps($viewer);
+        $this->dueEnrolledCallFollowUps = $worklist->dueEnrolledCallFollowUps($viewer);
+        $this->upcomingEnrolledCallFollowUps = $worklist->upcomingEnrolledCallFollowUps($viewer);
 
         $this->dueVisitsTotal = $worklist->dueAndOverdueCount($viewer);
         $this->upcomingVisitsTotal = $worklist->upcomingVisitsCount($viewer);
         $this->dueCallFollowUpsTotal = $worklist->dueCallFollowUpCount($viewer);
         $this->upcomingCallFollowUpsTotal = $worklist->upcomingCallFollowUpsCount($viewer);
+        $this->dueEnrolledCallFollowUpsTotal = $worklist->dueEnrolledCallFollowUpCount($viewer);
+        $this->upcomingEnrolledCallFollowUpsTotal = $worklist->upcomingEnrolledCallFollowUpsCount($viewer);
     }
 
     public static function getNavigationBadge(): ?string
@@ -131,10 +149,14 @@ class FollowUpsPage extends Page
                     'upcomingVisits' => $this->upcomingVisits,
                     'dueCallFollowUps' => $this->dueCallFollowUps,
                     'upcomingCallFollowUps' => $this->upcomingCallFollowUps,
+                    'dueEnrolledCallFollowUps' => $this->dueEnrolledCallFollowUps,
+                    'upcomingEnrolledCallFollowUps' => $this->upcomingEnrolledCallFollowUps,
                     'dueVisitsTotal' => $this->dueVisitsTotal,
                     'upcomingVisitsTotal' => $this->upcomingVisitsTotal,
                     'dueCallFollowUpsTotal' => $this->dueCallFollowUpsTotal,
                     'upcomingCallFollowUpsTotal' => $this->upcomingCallFollowUpsTotal,
+                    'dueEnrolledCallFollowUpsTotal' => $this->dueEnrolledCallFollowUpsTotal,
+                    'upcomingEnrolledCallFollowUpsTotal' => $this->upcomingEnrolledCallFollowUpsTotal,
                     'listLimit' => FollowUpWorklistService::LIST_LIMIT,
                     'worklist' => app(FollowUpWorklistService::class),
                     'canViewAllFollowUps' => Auth::user()
