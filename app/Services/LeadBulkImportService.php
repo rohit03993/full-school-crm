@@ -93,7 +93,7 @@ class LeadBulkImportService
         $invalid = 0;
 
         foreach ($slice['rows'] as $index => $item) {
-            $result = $this->importOne($staff, $item['data'], $numbers[$index] ?? null);
+            $result = $this->importOne($staff, $item['data'], $numbers[$index] ?? null, $import->id);
 
             if ($result['status'] === 'created') {
                 $created++;
@@ -203,7 +203,7 @@ class LeadBulkImportService
      * @param  array<string, string|null>  $data
      * @return array{status: string, reason: string|null, name: string|null, school: string|null, class: string|null}
      */
-    protected function importOne(User $staff, array $data, ?string $enquiryNumber = null): array
+    protected function importOne(User $staff, array $data, ?string $enquiryNumber = null, ?int $leadImportId = null): array
     {
         $name = trim((string) ($data[LeadBulkImportFields::NAME] ?? ''));
         $schoolRaw = trim((string) ($data[LeadBulkImportFields::SCHOOL] ?? ''));
@@ -314,6 +314,7 @@ class LeadBulkImportService
         $enquiry->update([
             'lead_school_tag_id' => $school->id,
             'lead_class_tag_id' => $classTag?->id,
+            'lead_import_id' => $leadImportId,
         ]);
 
         return [

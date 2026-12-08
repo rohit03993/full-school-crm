@@ -15,6 +15,7 @@ use App\Models\Enquiry;
 use App\Models\LeadTag;
 use App\Models\User;
 use App\Services\LeadAssignmentService;
+use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
@@ -322,6 +323,35 @@ class EnquiryResource extends Resource
                             Notification::make()
                                 ->title('Leads unassigned')
                                 ->body("{$count} lead(s) removed from calling queues.")
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('removeUncalledExcelLeads')
+                        ->label('Remove uncalled Excel leads')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->color('danger')
+                        ->visible(fn (): bool => app(UncalledExcelLeadDeleteService::class)->isSuperAdmin(Auth::user()))
+                        ->requiresConfirmation()
+                        ->modalHeading('Remove uncalled Excel leads')
+                        ->modalDescription('Excel leads in this selection that have not been called will be removed. A lead with a call, a campus visit, or a joined child stays. Leads that did not come from Excel stay.')
+                        ->modalSubmitActionLabel('Remove uncalled Excel leads')
+                        ->action(function (Collection $records): void {
+                            $actor = Auth::user();
+
+                            if (! $actor instanceof User) {
+                                return;
+                            }
+
+                            $result = app(UncalledExcelLeadDeleteService::class)->deleteIds(
+                                $actor,
+                                $records->pluck('id')->all(),
+                                'Selected leads',
+                            );
+
+                            Notification::make()
+                                ->title($result['removed'] > 0 ? 'Excel leads removed' : 'No Excel leads removed')
+                                ->body($result['removed'].' leads removed. '.$result['kept'].' stayed.')
                                 ->success()
                                 ->send();
                         })

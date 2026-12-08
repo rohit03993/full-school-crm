@@ -8,6 +8,7 @@ use App\Filament\Pages\StudentSearchPage;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\User;
 use App\Services\LeadAssignmentService;
+use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -92,6 +93,41 @@ class ListEnquiries extends ListRecords
                         ->body($count > 0
                             ? "{$count} lead(s) assigned to {$staff->name}."
                             : 'Every lead in this filter is already assigned.')
+                        ->success()
+                        ->send();
+                }),
+            Action::make('removeUncalledExcelLeads')
+                ->label('Remove uncalled Excel leads')
+                ->icon(Heroicon::OutlinedTrash)
+                ->color('danger')
+                ->visible(fn (): bool => app(UncalledExcelLeadDeleteService::class)->isSuperAdmin(Auth::user()))
+                ->requiresConfirmation()
+                ->modalHeading('Remove uncalled Excel leads')
+                ->modalDescription(function (): string {
+                    $preview = app(UncalledExcelLeadDeleteService::class)->previewQuery($this->getFilteredTableQuery());
+
+                    return $preview['removable'].' Excel leads in this list have not been called. They will be removed. '
+                        .$preview['kept'].' leads in this list will stay. A stay means a call was logged, the family visited, the child has joined, or the lead did not come from Excel.';
+                })
+                ->modalSubmitActionLabel('Remove uncalled Excel leads')
+                ->action(function (): void {
+                    $actor = Auth::user();
+                    $query = $this->getFilteredTableQuery();
+
+                    if (! $actor instanceof User || $query === null) {
+                        return;
+                    }
+
+                    $ids = (clone $query)->reorder()->select('enquiries.id')->pluck('enquiries.id')->all();
+                    $result = app(UncalledExcelLeadDeleteService::class)->deleteIds(
+                        $actor,
+                        $ids,
+                        'All leads list',
+                    );
+
+                    Notification::make()
+                        ->title($result['removed'] > 0 ? 'Excel leads removed' : 'No Excel leads removed')
+                        ->body($result['removed'].' leads removed. '.$result['kept'].' stayed.')
                         ->success()
                         ->send();
                 }),

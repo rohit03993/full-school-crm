@@ -4,12 +4,16 @@ namespace App\Filament\Pages;
 
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
+use App\Enums\RoleName;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Filament\Resources\Enquiries\EnquiryResource;
+use App\Models\Enquiry;
 use App\Models\LeadImport;
+use App\Models\User;
 use App\Services\LeadBulkColumnMapper;
 use App\Services\LeadBulkImportService;
 use App\Services\StudentImportFileReader;
+use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
@@ -264,6 +268,52 @@ class BulkLeadImportPage extends Page
         return EnquiryResource::getUrl('index');
     }
 
+    public function removeUncalledFromImport(int $importId): void
+    {
+        $actor = Auth::user();
+        $import = LeadImport::query()->find($importId);
+
+        if (! $actor instanceof User || ! $import instanceof LeadImport) {
+            return;
+        }
+
+        if (! $actor->hasRole(RoleName::SuperAdmin->value)) {
+            return;
+        }
+
+        $result = app(UncalledExcelLeadDeleteService::class)->deleteImport($actor, $import);
+
+        Notification::make()
+            ->title($result['removed'] > 0 ? 'Excel leads removed' : 'No Excel leads removed')
+            ->body($result['removed'].' leads from '.$import->original_filename.' were removed. '.$result['kept'].' stayed because a call was already logged, or the child has joined.')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * @return list<LeadImport>
+     */
+    protected function recentImportsForAdmin(): array
+    {
+        $actor = Auth::user();
+
+        if (! $actor instanceof User || ! $actor->hasRole(RoleName::SuperAdmin->value)) {
+            return [];
+        }
+
+        return LeadImport::query()
+            ->latest()
+            ->limit(8)
+            ->get()
+            ->each(function (LeadImport $import): void {
+                $import->setAttribute(
+                    'linked_leads',
+                    Enquiry::query()->where('lead_import_id', $import->id)->count(),
+                );
+            })
+            ->all();
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -282,6 +332,8 @@ class BulkLeadImportPage extends Page
                     'importError' => $this->importError,
                     'progress' => $this->importProgressPercent(),
                     'leadsUrl' => $this->leadsUrl(),
+                    'canRemoveUploads' => Auth::user() instanceof User && Auth::user()->hasRole(RoleName::SuperAdmin->value),
+                    'recentImports' => $this->recentImportsForAdmin(),
                     'schoolMapped' => in_array(LeadBulkImportFields::SCHOOL, $this->columnMapping, true),
                     'classMapped' => in_array(LeadBulkImportFields::CLASS_NAME, $this->columnMapping, true),
                 ]),

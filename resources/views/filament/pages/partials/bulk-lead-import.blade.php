@@ -21,6 +21,38 @@
         @endforeach
     </div>
 
+    @if (($canRemoveUploads ?? false) && ($recentImports ?? []) !== [])
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <h2 class="text-base font-semibold text-gray-950 dark:text-white">Uploaded Excel files</h2>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Super Admin can remove the leads from a wrong file when nobody has called them yet.</p>
+            <ul class="mt-4 divide-y divide-gray-100 dark:divide-white/10">
+                @foreach ($recentImports as $file)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div>
+                            <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $file->original_filename }}</p>
+                            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                {{ $file->created_at?->format('d M Y, h:i A') }}
+                                · {{ number_format($file->created_count) }} new leads
+                            </p>
+                        </div>
+                        @if ((int) ($file->linked_leads ?? 0) > 0)
+                            <button
+                                type="button"
+                                wire:click="removeUncalledFromImport({{ (int) $file->id }})"
+                                wire:confirm="Remove every lead from this file that has not been called. Leads that already have a call stay."
+                                class="rounded-lg px-3 py-2 text-sm font-semibold text-danger-700 ring-1 ring-danger-200 hover:bg-danger-50 dark:text-danger-300 dark:ring-danger-500/30 dark:hover:bg-danger-500/10"
+                            >
+                                Remove uncalled leads
+                            </button>
+                        @else
+                            <p class="max-w-xs text-xs text-gray-500 dark:text-gray-400">This file is not linked to each lead. Use Remove uncalled Excel leads on All leads.</p>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     @if (filled($importError ?? null))
         <div class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-200">
             {{ $importError }}
@@ -250,6 +282,16 @@
 
             <div class="mt-6 flex flex-wrap gap-3">
                 <a href="{{ $leadsUrl }}" class="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-500">Open All leads</a>
+                @if ($canRemoveUploads ?? false)
+                    <button
+                        type="button"
+                        wire:click="removeUncalledFromImport({{ (int) $import->id }})"
+                        wire:confirm="Remove every lead from this file that has not been called. Leads that already have a call stay."
+                        class="inline-flex items-center rounded-lg px-4 py-2.5 text-sm font-semibold text-danger-700 ring-1 ring-danger-200 hover:bg-danger-50 dark:text-danger-300 dark:ring-danger-500/30"
+                    >
+                        Remove uncalled leads from this file
+                    </button>
+                @endif
                 <button type="button" wire:click="startOver" class="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-800 dark:border-white/15 dark:text-white">Upload another file</button>
             </div>
         </div>
