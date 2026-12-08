@@ -119,6 +119,17 @@ class CallReportPage extends Page
 
     public bool $canViewAllStaff = false;
 
+    public bool $detailOpen = false;
+
+    public string $detailTitle = '';
+
+    public int $detailTotal = 0;
+
+    /**
+     * @var list<array{student_id: int, name: string, meta: string, url: string}>
+     */
+    public array $detailRows = [];
+
     public function mount(CallReportService $report): void
     {
         $this->canViewAllStaff = $report->canViewAllStaff(Auth::user());
@@ -268,6 +279,40 @@ class CallReportPage extends Page
         $this->callers = $report->callerProductivity($filters, $viewer);
     }
 
+    public function openCallerDetail(int $userId, string $metric): void
+    {
+        $viewer = Auth::user();
+
+        if (! $viewer) {
+            return;
+        }
+
+        if (! $this->canViewAllStaff && $userId !== $viewer->id) {
+            return;
+        }
+
+        $list = app(CallReportService::class)->callerMetricList($userId, $metric, [
+            'from' => $this->dateFrom,
+            'to' => $this->dateTo,
+        ], $viewer);
+
+        $this->detailTitle = $list['title'];
+        $this->detailTotal = $list['total'];
+        $this->detailRows = array_map(function (array $row): array {
+            $row['url'] = filled($row['student_id'] ?? null)
+                ? StudentProfilePage::getUrl(['record' => $row['student_id']])
+                : '';
+
+            return $row;
+        }, $list['rows']);
+        $this->detailOpen = $list['title'] !== '';
+    }
+
+    public function closeCallerDetail(): void
+    {
+        $this->detailOpen = false;
+    }
+
     public function showCaller(int $userId): void
     {
         if (! $this->canViewAllStaff) {
@@ -317,6 +362,10 @@ class CallReportPage extends Page
                         'staffUserId' => $this->staffUserId,
                         'dateFrom' => $this->dateFrom,
                         'dateTo' => $this->dateTo,
+                        'detailOpen' => $this->detailOpen,
+                        'detailTitle' => $this->detailTitle,
+                        'detailTotal' => $this->detailTotal,
+                        'detailRows' => $this->detailRows,
                         'calls' => $calls,
                         'canViewAllStaff' => $this->canViewAllStaff,
                         'staffOptions' => $report->staffOptions(),

@@ -320,7 +320,10 @@ class CallReportServiceTest extends TestCase
             ->assertSee('Caller A')
             ->assertSee('Caller B')
             ->call('showCaller', $callerA->id)
-            ->assertSet('staffUserId', $callerA->id);
+            ->assertSet('staffUserId', $callerA->id)
+            ->call('openCallerDetail', $callerB->id, 'followups_due')
+            ->assertSet('detailOpen', true)
+            ->assertSee('Waiting Child');
     }
 
     protected function createStaffUser(string $name = 'Staff User'): User

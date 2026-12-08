@@ -9,6 +9,7 @@ use App\Enums\RoleName;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
 use App\Models\Enquiry;
+use App\Models\Student;
 use App\Models\StudentCall;
 use App\Models\User;
 use App\Support\CrmAccess;
@@ -513,5 +514,153 @@ class CallReportService
         } else {
             $query->whereRaw("{$table}.id <> (SELECT MIN(sc2.id) FROM {$table} sc2 WHERE sc2.student_id = {$table}.student_id)");
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, total: int, rows: list<array{student_id: int, name: string, meta: string}>}
+     */
+    public function callerMetricList(int $userId, string $metric, array $filters, User $viewer): array
+    {
+        if (! $this->canViewAllStaff($viewer) && $userId !== $viewer->id) {
+            return ['title' => '', 'total' => 0, 'rows' => []];
+        }
+
+        $callerName = (string) (User::query()->whereKey($userId)->value('name') ?: 'Caller');
+        $from = Carbon::parse($filters['from'])->startOfDay();
+        $to = Carbon::parse($filters['to'])->endOfDay();
+        $limit = 12;
+
+        $labels = [
+            'assigned' => 'Assigned leads',
+            'waiting' => 'Still to call',
+            'followups_due' => 'Lead follow-ups',
+            'student_followups_due' => 'Student follow-ups',
+            'calls' => 'Calls',
+            'connected' => 'Connected calls',
+            'interested' => 'Interested',
+            'admission_ready' => 'Admission ready',
+            'not_interested' => 'Not interested',
+        ];
+
+        if (! isset($labels[$metric])) {
+            return ['title' => '', 'total' => 0, 'rows' => []];
+        }
+
+        if ($metric === 'assigned') {
+            $query = Enquiry::query()
+                ->where('meeting_with_user_id', $userId)
+                ->whereNotNull('calling_assigned_at')
+                ->with('student');
+            $total = (clone $query)->count();
+            $rows = $query->orderByDesc('calling_assigned_at')->limit($limit)->get()->map(function (Enquiry $enquiry): array {
+                return [
+                    'student_id' => (int) $enquiry->student_id,
+                    'name' => (string) ($enquiry->student?->name ?: 'Student'),
+                    'meta' => 'Assigned '.($enquiry->calling_assigned_at?->format('d M') ?: ''),
+                ];
+            })->all();
+
+            return [
+                'title' => $callerName.' · '.$labels[$metric],
+                'total' => $total,
+                'rows' => $rows,
+            ];
+        }
+
+        if (in_array($metric, ['calls', 'connected', 'interested', 'admission_ready', 'not_interested'], true)) {
+            $query = StudentCall::query()
+                ->where('user_id', $userId)
+                ->whereBetween('called_at', [$from, $to])
+                ->with('student');
+
+            if ($metric === 'connected') {
+                $query->where('call_status', CallStatus::Connected);
+            } elseif ($metric === 'interested') {
+                $query->where('visit_status_changed_to', VisitStatus::Interested);
+            } elseif ($metric === 'admission_ready') {
+                $query->where('visit_status_changed_to', VisitStatus::AdmissionReady);
+            } elseif ($metric === 'not_interested') {
+                $query->where('visit_status_changed_to', VisitStatus::NotInterested);
+            }
+
+            $total = (clone $query)->count();
+            $rows = $query->orderByDesc('called_at')->limit($limit)->get()->map(function (StudentCall $call): array {
+                return [
+                    'student_id' => (int) $call->student_id,
+                    'name' => (string) ($call->student?->name ?: 'Student'),
+                    'meta' => trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: '')),
+                ];
+            })->all();
+
+            return [
+                'title' => $callerName.' · '.$labels[$metric],
+                'total' => $total,
+                'rows' => $rows,
+            ];
+        }
+
+        $students = Student::query()
+            ->where('is_call_blocked', false)
+            ->whereNull('deleted_at');
+
+        if ($metric === 'student_followups_due') {
+            $students->whereHas('activeEnrollment')
+                ->whereNotNull('next_call_followup_at')
+                ->whereDate('next_call_followup_at', '<=', today())
+                ->whereHas('lastCall', fn (Builder $query) => $query->where('user_id', $userId));
+        } else {
+            $students->where('status', '!=', StudentStatus::Enrolled)
+                ->whereDoesntHave('activeEnrollment')
+                ->whereHas('enquiries', function (Builder $query) use ($userId): void {
+                    $query->where('meeting_with_user_id', $userId)
+                        ->whereNotNull('calling_assigned_at');
+                });
+
+            if ($metric === 'followups_due') {
+                $students->whereNotNull('next_call_followup_at')
+                    ->whereDate('next_call_followup_at', '<=', today());
+            } elseif ($metric === 'waiting') {
+                $today = today()->toDateString();
+                $students->where(function (Builder $query) use ($today): void {
+                    $query->where(function (Builder $inner): void {
+                        $inner->whereNull('next_call_followup_at')->where('total_calls', 0);
+                    })->orWhere(function (Builder $inner) use ($today): void {
+                        $inner->whereNotNull('next_call_followup_at')
+                            ->whereDate('next_call_followup_at', '<', $today);
+                    })->orWhere(function (Builder $inner) use ($today): void {
+                        $inner->whereNotNull('next_call_followup_at')
+                            ->whereDate('next_call_followup_at', $today)
+                            ->where(function (Builder $called) use ($today): void {
+                                $called->whereNull('last_call_at')
+                                    ->orWhereDate('last_call_at', '<', $today);
+                            });
+                    });
+                });
+            }
+        }
+
+        $total = (clone $students)->count();
+        $rows = $students->orderBy('name')->limit($limit)->get()->map(function (Student $student) use ($metric): array {
+            $when = $student->next_call_followup_at?->format('d M, h:i A');
+
+            $meta = match ($metric) {
+                'followups_due', 'student_followups_due' => $when ? 'Due '.$when : 'Due',
+                'waiting' => $student->total_calls === 0 ? 'Not called yet' : ($when ? 'Callback '.$when : 'Waiting'),
+                default => 'On this caller’s list',
+            };
+
+            return [
+                'student_id' => (int) $student->id,
+                'name' => (string) $student->name,
+                'meta' => $meta,
+            ];
+        })->all();
+
+        return [
+            'title' => $callerName.' · '.$labels[$metric],
+            'total' => $total,
+            'rows' => $rows,
+        ];
     }
 }
