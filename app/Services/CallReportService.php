@@ -518,7 +518,7 @@ class CallReportService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{title: string, total: int, rows: list<array{student_id: int, name: string, meta: string}>}
+     * @return array{title: string, total: int, rows: list<array{student_id: int, name: string, mobile: string, father: string, school: string, meta: string}>}
      */
     public function callerMetricList(int $userId, string $metric, array $filters, User $viewer): array
     {
@@ -551,14 +551,14 @@ class CallReportService
             $query = Enquiry::query()
                 ->where('meeting_with_user_id', $userId)
                 ->whereNotNull('calling_assigned_at')
-                ->with('student');
+                ->with(['student', 'schoolTag']);
             $total = (clone $query)->count();
             $rows = $query->orderByDesc('calling_assigned_at')->limit($limit)->get()->map(function (Enquiry $enquiry): array {
-                return [
-                    'student_id' => (int) $enquiry->student_id,
-                    'name' => (string) ($enquiry->student?->name ?: 'Student'),
-                    'meta' => 'Assigned '.($enquiry->calling_assigned_at?->format('d M') ?: ''),
-                ];
+                return $this->callerListRow(
+                    $enquiry->student,
+                    'Assigned '.($enquiry->calling_assigned_at?->format('d M') ?: ''),
+                    (string) ($enquiry->schoolTag?->name ?: ''),
+                );
             })->all();
 
             return [
@@ -572,7 +572,7 @@ class CallReportService
             $query = StudentCall::query()
                 ->where('user_id', $userId)
                 ->whereBetween('called_at', [$from, $to])
-                ->with('student');
+                ->with(['student.enquiries.schoolTag']);
 
             if ($metric === 'connected') {
                 $query->where('call_status', CallStatus::Connected);
@@ -586,11 +586,10 @@ class CallReportService
 
             $total = (clone $query)->count();
             $rows = $query->orderByDesc('called_at')->limit($limit)->get()->map(function (StudentCall $call): array {
-                return [
-                    'student_id' => (int) $call->student_id,
-                    'name' => (string) ($call->student?->name ?: 'Student'),
-                    'meta' => trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: '')),
-                ];
+                return $this->callerListRow(
+                    $call->student,
+                    trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: '')),
+                );
             })->all();
 
             return [
@@ -641,26 +640,56 @@ class CallReportService
         }
 
         $total = (clone $students)->count();
-        $rows = $students->orderBy('name')->limit($limit)->get()->map(function (Student $student) use ($metric): array {
-            $when = $student->next_call_followup_at?->format('d M, h:i A');
+        $rows = (clone $students)
+            ->with(['enquiries.schoolTag'])
+            ->orderBy('next_call_followup_at')
+            ->orderBy('name')
+            ->limit($limit)
+            ->get()
+            ->map(function (Student $student) use ($metric): array {
+                $when = $student->next_call_followup_at?->format('d M, h:i A');
 
-            $meta = match ($metric) {
-                'followups_due', 'student_followups_due' => $when ? 'Due '.$when : 'Due',
-                'waiting' => $student->total_calls === 0 ? 'Not called yet' : ($when ? 'Callback '.$when : 'Waiting'),
-                default => 'On this caller’s list',
-            };
+                $meta = match ($metric) {
+                    'followups_due', 'student_followups_due' => $when ? 'Due '.$when : 'Due',
+                    'waiting' => $student->total_calls === 0 ? 'Not called yet' : ($when ? 'Callback '.$when : 'Waiting'),
+                    default => 'On this caller’s list',
+                };
 
-            return [
-                'student_id' => (int) $student->id,
-                'name' => (string) $student->name,
-                'meta' => $meta,
-            ];
-        })->all();
+                return $this->callerListRow($student, $meta);
+            })->all();
 
         return [
             'title' => $callerName.' · '.$labels[$metric],
             'total' => $total,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * @return array{student_id: int, name: string, mobile: string, father: string, school: string, meta: string}
+     */
+    protected function callerListRow(?Student $student, string $meta, ?string $school = null): array
+    {
+        $name = trim((string) ($student?->name ?? ''));
+
+        return [
+            'student_id' => (int) ($student?->id ?? 0),
+            'name' => $name !== '' ? $name : 'Student',
+            'mobile' => (string) ($student?->mobile ?? ''),
+            'father' => trim((string) ($student?->father_name ?? '')),
+            'school' => trim($school ?? $this->schoolNameFromStudent($student)),
+            'meta' => $meta,
+        ];
+    }
+
+    protected function schoolNameFromStudent(?Student $student): string
+    {
+        if ($student === null || ! $student->relationLoaded('enquiries')) {
+            return '';
+        }
+
+        $enquiry = $student->enquiries->sortByDesc('id')->first();
+
+        return (string) ($enquiry?->schoolTag?->name ?: '');
     }
 }

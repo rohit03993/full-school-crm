@@ -150,7 +150,15 @@
         @if (($callers ?? []) === [])
             <p class="px-4 py-8 text-sm text-gray-500 dark:text-gray-400 sm:px-5">No assigned leads and no calls in these dates.</p>
         @else
-            <div class="hidden overflow-x-auto lg:block">
+            <style>
+                .caller-board-table { display: none; }
+                .caller-board-cards { display: block; }
+                @media (min-width: 1024px) {
+                    .caller-board-table { display: block; }
+                    .caller-board-cards { display: none; }
+                }
+            </style>
+            <div class="caller-board-table overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-100 dark:divide-white/10">
                     <thead class="bg-gray-50 dark:bg-white/5">
                         <tr>
@@ -232,18 +240,20 @@
                 </table>
             </div>
 
-            <div class="space-y-3 p-3 lg:hidden">
+            <div class="caller-board-cards space-y-3 p-3">
                 @foreach ($callers as $caller)
-                    <button
-                        type="button"
-                        @if ($canViewAllStaff) wire:click="showCaller({{ (int) $caller['user_id'] }})" @endif
+                    <div
                         @class([
                             'w-full rounded-xl p-3 text-left ring-1',
                             'bg-primary-50 ring-primary-200 dark:bg-primary-500/10 dark:ring-primary-400/30' => (int) ($staffUserId ?? 0) === (int) $caller['user_id'],
                             'bg-gray-50 ring-gray-200 dark:bg-white/5 dark:ring-white/10' => (int) ($staffUserId ?? 0) !== (int) $caller['user_id'],
                         ])
                     >
-                        <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
+                        @if ($canViewAllStaff)
+                            <button type="button" wire:click="showCaller({{ (int) $caller['user_id'] }})" class="text-left text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</button>
+                        @else
+                            <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
+                        @endif
                         <dl class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             @foreach ([
                                 'assigned' => 'Assigned',
@@ -254,6 +264,7 @@
                                 'connected' => 'Connected',
                                 'interested' => 'Interested',
                                 'admission_ready' => 'Admission ready',
+                                'not_interested' => 'Not interested',
                             ] as $metric => $label)
                                 <div>
                                     <dt class="text-gray-500">{{ $label }}</dt>
@@ -265,38 +276,52 @@
                                 </div>
                             @endforeach
                         </dl>
-                    </button>
+                    </div>
                 @endforeach
             </div>
         @endif
     </div>
 
     @if ($detailOpen ?? false)
-        <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" wire:click.self="closeCallerDetail">
-            <div class="flex max-h-[min(70dvh,32rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-gray-950/10 dark:bg-gray-900 dark:ring-white/10">
-                <div class="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-white/10">
+        <div class="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-4 sm:items-center" wire:click.self="closeCallerDetail">
+            <div class="flex max-h-[min(80dvh,36rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-950/10 dark:bg-gray-900 dark:ring-white/10">
+                <div class="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-white/10">
                     <div>
-                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">{{ $detailTitle }}</h3>
-                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Students</p>
+                        <h3 class="mt-0.5 text-base font-semibold text-gray-950 dark:text-white">{{ $detailTitle }}</h3>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                             @if (($detailTotal ?? 0) > count($detailRows ?? []))
-                                Showing {{ count($detailRows ?? []) }} of {{ number_format($detailTotal) }}
+                                Showing {{ count($detailRows ?? []) }} of {{ number_format($detailTotal) }} students
                             @else
-                                {{ number_format($detailTotal ?? 0) }} {{ ($detailTotal ?? 0) === 1 ? 'person' : 'people' }}
+                                {{ number_format($detailTotal ?? 0) }} {{ ($detailTotal ?? 0) === 1 ? 'student' : 'students' }}
                             @endif
                         </p>
                     </div>
-                    <button type="button" wire:click="closeCallerDetail" class="text-sm font-semibold text-gray-500">Close</button>
+                    <button type="button" wire:click="closeCallerDetail" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50 dark:text-gray-300 dark:ring-white/15 dark:hover:bg-white/5">Close</button>
                 </div>
                 <ul class="divide-y divide-gray-100 overflow-y-auto dark:divide-white/10">
                     @forelse ($detailRows ?? [] as $row)
+                        @php
+                            $who = collect([$row['father'] ?? '', $row['school'] ?? ''])->filter(fn ($part) => filled($part))->implode(' · ');
+                        @endphp
                         <li>
-                            <a href="{{ $row['url'] }}" class="block px-4 py-3 hover:bg-gray-50 dark:hover:bg-white/5">
-                                <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</p>
-                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ $row['meta'] }}</p>
+                            <a href="{{ $row['url'] }}" class="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-gray-50 dark:hover:bg-white/5">
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</span>
+                                    @if ($who !== '')
+                                        <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{{ $who }}</span>
+                                    @endif
+                                    <span class="mt-0.5 block text-xs text-gray-700 dark:text-gray-300">
+                                        <x-crm.student-mobile :mobile="$row['mobile'] ?? null" />
+                                    </span>
+                                </span>
+                                @if (filled($row['meta'] ?? null))
+                                    <span class="max-w-[11rem] shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-right text-[11px] font-semibold leading-4 text-gray-700 dark:bg-white/10 dark:text-gray-200">{{ $row['meta'] }}</span>
+                                @endif
                             </a>
                         </li>
                     @empty
-                        <li class="px-4 py-8 text-center text-sm text-gray-500">Nothing in this list.</li>
+                        <li class="px-5 py-10 text-center text-sm text-gray-500">No students in this list.</li>
                     @endforelse
                 </ul>
             </div>

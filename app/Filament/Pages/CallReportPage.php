@@ -126,7 +126,7 @@ class CallReportPage extends Page
     public int $detailTotal = 0;
 
     /**
-     * @var list<array{student_id: int, name: string, meta: string, url: string}>
+     * @var list<array{student_id: int, name: string, mobile: string, father: string, school: string, meta: string, url: string}>
      */
     public array $detailRows = [];
 
