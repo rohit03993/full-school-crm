@@ -158,20 +158,14 @@
                         && ($logCallForm['call_connected'] ?? true)
                         && in_array($logCallForm['visit_status'] ?? '', ['interested', 'follow_up_required', 'admission_ready'], true);
                 @endphp
-                @php
-                    $requiresStudentFollowUp = $isEnrolledCall
-                        && ($logCallForm['call_connected'] ?? true)
-                        && ($logCallForm['call_purpose'] ?? '') === 'callback_needed';
-                    $hideStudentFollowUp = $isEnrolledCall && ($logCallForm['call_purpose'] ?? '') === 'resolved';
-                @endphp
-                @if ($isLeadCall || ($isEnrolledCall && ! $hideStudentFollowUp))
+                @if ($isLeadCall || $isEnrolledCall)
                 <div>
                     <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Next follow-up @if ($requiresLeadFollowUp || $requiresStudentFollowUp) <span class="text-danger-600">*</span> @endif
+                        Next follow-up @if ($requiresLeadFollowUp) <span class="text-danger-600">*</span> @endif
                     </label>
-                    <input type="datetime-local" wire:model="logCallForm.next_followup_at" class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-gray-800" @if ($requiresLeadFollowUp || $requiresStudentFollowUp) required @endif>
+                    <input type="datetime-local" wire:model="logCallForm.next_followup_at" class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-gray-800" @if ($requiresLeadFollowUp) required @endif>
                     @if ($isEnrolledCall)
-                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">This date stays on the student call list. It does not enter the lead queue. A missed call with no date comes back tomorrow.</p>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Optional. Leave this empty when no call back is needed. A date you pick stays on the student list, not the lead list.</p>
                     @elseif ($requiresLeadFollowUp)
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Required. The lead appears in the telecaller queue on this date (not before).</p>
                     @else

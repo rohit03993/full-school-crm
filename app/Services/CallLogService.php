@@ -114,19 +114,13 @@ class CallLogService
 
         $purpose = EnrolledCallPurpose::from($validated['call_purpose']);
 
-        if ($connected && $purpose === EnrolledCallPurpose::CallbackNeeded && blank($data['next_followup_at'] ?? null)) {
-            throw ValidationException::withMessages([
-                'next_followup_at' => 'Choose the next call date when a callback is needed.',
-            ]);
-        }
-
         if (filled($data['next_followup_at'] ?? null)) {
             Validator::make($data, [
                 'next_followup_at' => 'date|after:now',
             ], [], ['next_followup_at' => 'next follow-up'])->validate();
         }
 
-        $nextFollowup = $this->enrolledNextFollowup($connected, $callStatus, $purpose, $data);
+        $nextFollowup = $this->enrolledNextFollowup($data);
 
         // Purpose is the tag — no separate quick-tag selection for enrolled service calls.
         $tags = $purpose !== null ? [$purpose->value] : [];
@@ -187,31 +181,12 @@ class CallLogService
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function enrolledNextFollowup(
-        bool $connected,
-        CallStatus $callStatus,
-        EnrolledCallPurpose $purpose,
-        array $data,
-    ): ?Carbon {
-        if ($purpose === EnrolledCallPurpose::Resolved) {
-            return null;
-        }
-
+    protected function enrolledNextFollowup(array $data): ?Carbon {
         if (filled($data['next_followup_at'] ?? null)) {
             return Carbon::parse($data['next_followup_at']);
         }
 
-        if ($connected) {
-            return null;
-        }
-
-        return match ($callStatus) {
-            CallStatus::NoAnswer, CallStatus::NotReachable, CallStatus::SwitchedOff => now()->addDay(),
-            CallStatus::Busy => now()->addHours(2),
-            CallStatus::Callback => now()->addHours(4),
-            CallStatus::WrongNumber => null,
-            default => null,
-        };
+        return null;
     }
 
     /**

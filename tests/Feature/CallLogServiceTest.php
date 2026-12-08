@@ -123,6 +123,16 @@ class CallLogServiceTest extends TestCase
         $this->assertSame(EnrolledCallPurpose::CallbackNeeded, $call->call_purpose);
         $this->assertNotNull($call->next_followup_at);
         $this->assertNotNull($student->next_call_followup_at);
+
+        $open = app(CallLogService::class)->logForEnrolledStudent($student->fresh(['activeEnrollment']), $staff, [
+            'call_connected' => true,
+            'who_answered' => 'mother',
+            'call_purpose' => EnrolledCallPurpose::CallbackNeeded->value,
+            'call_notes' => 'Parent will call the office, so no date was set.',
+        ]);
+
+        $this->assertNull($open->next_followup_at);
+        $this->assertNull($student->fresh()->next_call_followup_at);
     }
 
     public function test_enrolled_not_connected_call_requires_and_saves_purpose(): void
@@ -153,6 +163,8 @@ class CallLogServiceTest extends TestCase
         $this->assertSame(EnrolledCallPurpose::Attendance, $call->call_purpose);
         $this->assertSame([EnrolledCallPurpose::Attendance->value], $call->tags);
         $this->assertNull($call->who_answered);
+        $this->assertNull($call->next_followup_at);
+        $this->assertNull($student->fresh()->next_call_followup_at);
     }
 
     public function test_case_call_still_skips_lead_pipeline(): void
