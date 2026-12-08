@@ -12,6 +12,7 @@ enum CrmPermission: string
     case LeadsViewAssigned = 'crm.leads.view_assigned';
     case LeadsCall = 'crm.leads.call';
     case LeadsReassign = 'crm.leads.reassign';
+    case LeadsImport = 'crm.leads.import';
     case VisitsViewAll = 'crm.visits.view_all';
 
     case CasesView = 'crm.cases.view';
@@ -65,6 +66,7 @@ enum CrmPermission: string
             self::LeadsViewAssigned => 'View assigned leads',
             self::LeadsCall => 'Call queue & log calls',
             self::LeadsReassign => 'Reassign leads',
+            self::LeadsImport => 'Bulk upload leads',
             self::VisitsViewAll => 'View all campus visits',
             self::CasesView => 'View student cases',
             self::CasesOpen => 'Open student cases',

@@ -15,6 +15,8 @@ class StudentImportFileReader
 {
     public const MAX_ROWS = 2000;
 
+    protected int $rowLimit = self::MAX_ROWS;
+
     /**
      * @return array{
      *     headers: list<string|null>,
@@ -22,8 +24,10 @@ class StudentImportFileReader
      *     path: string
      * }
      */
-    public function storeAndParse(UploadedFile $file, bool $detectMarksHeaderRow = false): array
+    public function storeAndParse(UploadedFile $file, bool $detectMarksHeaderRow = false, ?int $maxRows = null): array
     {
+        $this->rowLimit = $maxRows ?? self::MAX_ROWS;
+
         $path = $file->store('temp-student-imports');
 
         if (! $path) {
@@ -36,7 +40,7 @@ class StudentImportFileReader
             throw new RuntimeException('Uploaded file could not be read after storage.');
         }
 
-        $parsed = $this->parse($absolutePath, $detectMarksHeaderRow);
+        $parsed = $this->parse($absolutePath, $detectMarksHeaderRow, $this->rowLimit);
 
         return [
             ...$parsed,
@@ -47,8 +51,10 @@ class StudentImportFileReader
     /**
      * @return array{headers: list<string|null>, rows: list<list<string|null>>}
      */
-    public function parse(string $absolutePath, bool $detectMarksHeaderRow = false): array
+    public function parse(string $absolutePath, bool $detectMarksHeaderRow = false, ?int $maxRows = null): array
     {
+        $this->rowLimit = $maxRows ?? self::MAX_ROWS;
+
         $extension = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
 
         if (in_array($extension, ['csv', 'txt'], true)) {
@@ -116,7 +122,7 @@ class StudentImportFileReader
 
             $rows[] = $rowData;
 
-            if (count($rows) >= self::MAX_ROWS) {
+            if (count($rows) >= $this->rowLimit) {
                 break;
             }
         }
@@ -189,7 +195,7 @@ class StudentImportFileReader
                 $row,
             );
 
-            if (count($rows) >= self::MAX_ROWS) {
+            if (count($rows) >= $this->rowLimit) {
                 break;
             }
         }

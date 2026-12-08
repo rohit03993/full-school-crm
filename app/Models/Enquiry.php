@@ -21,6 +21,8 @@ class Enquiry extends Model
         'enquiry_number',
         'course_id',
         'lead_source',
+        'lead_school_tag_id',
+        'lead_class_tag_id',
         'website_form_id',
         'meeting_with_user_id',
         'calling_assigned_at',
@@ -57,6 +59,16 @@ class Enquiry extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function schoolTag(): BelongsTo
+    {
+        return $this->belongsTo(LeadTag::class, 'lead_school_tag_id');
+    }
+
+    public function classTag(): BelongsTo
+    {
+        return $this->belongsTo(LeadTag::class, 'lead_class_tag_id');
     }
 
     public function meetingWith(): BelongsTo

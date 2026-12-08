@@ -6,11 +6,13 @@ use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
 use App\Enums\VisitStatus;
 use App\Filament\Pages\StudentProfilePage;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Filament\Support\CrmTable;
 use App\Models\Enquiry;
+use App\Models\LeadTag;
 use App\Models\User;
 use App\Services\LeadAssignmentService;
 use App\Support\CrmAccess;
@@ -83,7 +85,7 @@ class EnquiryResource extends Resource
     {
         return parent::getEloquentQuery()
             ->activeLeads()
-            ->with(['student', 'course', 'meetingWith', 'websiteForm']);
+            ->with(['student', 'course', 'meetingWith', 'websiteForm', 'schoolTag', 'classTag']);
     }
 
     public static function table(Table $table): Table
@@ -110,6 +112,17 @@ class EnquiryResource extends Resource
                         auth()->user(),
                         $record->student?->mobile,
                     )),
+                TextColumn::make('schoolTag.name')
+                    ->label('School')
+                    ->placeholder('—')
+                    ->badge()
+                    ->color('info')
+                    ->toggleable(),
+                TextColumn::make('classTag.name')
+                    ->label('Class')
+                    ->placeholder('—')
+                    ->badge()
+                    ->toggleable(),
                 TextColumn::make('course.name')
                     ->label('Course')
                     ->placeholder('Not decided')
@@ -127,6 +140,7 @@ class EnquiryResource extends Resource
                         LeadSource::WalkIn => 'info',
                         LeadSource::DirectAdmission => 'warning',
                         LeadSource::BulkImport => 'gray',
+                        LeadSource::SchoolList => 'info',
                         LeadSource::WhatsAppAd => 'info',
                         default => 'gray',
                     })
@@ -179,6 +193,27 @@ class EnquiryResource extends Resource
                     ->options(collect(VisitStatus::cases())
                         ->mapWithKeys(fn (VisitStatus $status): array => [$status->value => $status->label()])
                         ->all()),
+                SelectFilter::make('lead_school_tag_id')
+                    ->label('School')
+                    ->options(fn (): array => LeadTag::query()
+                        ->where('kind', LeadTagKind::School->value)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable(),
+                SelectFilter::make('lead_class_tag_id')
+                    ->label('Class')
+                    ->options(function (): array {
+                        return LeadTag::query()
+                            ->where('kind', LeadTagKind::ClassName->value)
+                            ->get()
+                            ->sortBy(fn (LeadTag $tag): string => ctype_digit($tag->name)
+                                ? str_pad($tag->name, 2, '0', STR_PAD_LEFT)
+                                : $tag->name)
+                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => $tag->name])
+                            ->all();
+                    })
+                    ->searchable(),
                 SelectFilter::make('meeting_with_user_id')
                     ->label('Assigned staff')
                     ->options(fn (): array => LeadAssignmentService::activeStaffOptions())

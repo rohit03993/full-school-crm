@@ -14,6 +14,7 @@ enum LeadSource: string
     case Banner = 'banner';
     case Newspaper = 'newspaper';
     case BulkImport = 'bulk_import';
+    case SchoolList = 'school_list';
     case DirectAdmission = 'direct_admission';
     case Other = 'other';
     case WhatsApp = 'whatsapp';
@@ -32,6 +33,7 @@ enum LeadSource: string
             self::Banner => 'Banner',
             self::Newspaper => 'Newspaper',
             self::BulkImport => 'Bulk Import',
+            self::SchoolList => 'School list',
             self::DirectAdmission => 'Direct admission',
             self::Other => 'Other',
             self::WhatsApp => 'WhatsApp',

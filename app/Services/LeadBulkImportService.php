@@ -1,0 +1,440 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
+use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
+use App\Models\LeadImport;
+use App\Models\LeadTag;
+use App\Models\Student;
+use App\Models\User;
+use App\Support\IndianMobileNumber;
+use App\Support\LeadBulkImportFields;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+class LeadBulkImportService
+{
+    public const MAX_ROWS = 10000;
+
+    public const CHUNK_SIZE = 75;
+
+    public function __construct(
+        protected EnquiryService $enquiries,
+        protected StudentMobileService $mobiles,
+    ) {}
+
+    /**
+     * @param  list<array<string, string|null>>  $mappedRows
+     */
+    public function begin(User $staff, string $filename, array $mappedRows): LeadImport
+    {
+        $import = LeadImport::query()->create([
+            'user_id' => $staff->id,
+            'original_filename' => $filename,
+            'status' => 'processing',
+            'total_rows' => count($mappedRows),
+            'school_counts' => [],
+            'class_counts' => [],
+            'skipped_samples' => [],
+        ]);
+
+        $path = 'lead-bulk-imports/'.$import->id.'.jsonl';
+        $lines = [];
+
+        foreach ($mappedRows as $index => $row) {
+            $lines[] = json_encode([
+                'row' => $index + 2,
+                'data' => $row,
+            ], JSON_UNESCAPED_UNICODE);
+        }
+
+        Storage::disk('local')->put($path, implode("\n", $lines));
+
+        $import->update(['rows_path' => $path]);
+
+        return $import->fresh();
+    }
+
+    /**
+     * @return array{done: bool, processed: int}
+     */
+    public function processNextChunk(LeadImport $import, User $staff): array
+    {
+        if ($import->status === 'completed' || $import->processed_rows >= $import->total_rows) {
+            $this->finish($import);
+
+            return ['done' => true, 'processed' => 0];
+        }
+
+        $slice = $this->readSlice($import, $import->processed_rows, self::CHUNK_SIZE);
+
+        if ($slice === []) {
+            $this->finish($import);
+
+            return ['done' => true, 'processed' => 0];
+        }
+
+        $schoolCounts = $import->school_counts ?? [];
+        $classCounts = $import->class_counts ?? [];
+        $samples = $import->skipped_samples ?? [];
+        $created = 0;
+        $existing = 0;
+        $enrolled = 0;
+        $invalid = 0;
+
+        foreach ($slice as $item) {
+            $result = $this->importOne($staff, $item['data']);
+
+            if ($result['status'] === 'created') {
+                $created++;
+                $school = $result['school'];
+                $className = $result['class'];
+
+                if ($school !== null) {
+                    $schoolCounts[$school] = ($schoolCounts[$school] ?? 0) + 1;
+                }
+
+                if ($className !== null) {
+                    $classCounts[$className] = ($classCounts[$className] ?? 0) + 1;
+                }
+            } elseif ($result['status'] === 'existing') {
+                $existing++;
+            } elseif ($result['status'] === 'enrolled') {
+                $enrolled++;
+            } else {
+                $invalid++;
+
+                if (count($samples) < 40) {
+                    $samples[] = [
+                        'row' => $item['row'],
+                        'reason' => $result['reason'],
+                        'name' => $result['name'],
+                    ];
+                }
+            }
+        }
+
+        $processed = $import->processed_rows + count($slice);
+
+        $import->update([
+            'processed_rows' => $processed,
+            'created_count' => $import->created_count + $created,
+            'skipped_existing_lead' => $import->skipped_existing_lead + $existing,
+            'skipped_enrolled' => $import->skipped_enrolled + $enrolled,
+            'skipped_invalid' => $import->skipped_invalid + $invalid,
+            'school_counts' => $schoolCounts,
+            'class_counts' => $classCounts,
+            'skipped_samples' => $samples,
+        ]);
+
+        if ($processed >= $import->total_rows) {
+            $this->finish($import->fresh());
+        }
+
+        return [
+            'done' => $processed >= $import->total_rows,
+            'processed' => count($slice),
+        ];
+    }
+
+    /**
+     * @param  list<list<string|null>>  $rows
+     * @param  array<int, string>  $mapping
+     * @return list<array<string, string|null>>
+     */
+    public function mapRows(array $rows, array $mapping): array
+    {
+        $mapped = [];
+
+        foreach ($rows as $row) {
+            $data = [
+                LeadBulkImportFields::NAME => null,
+                LeadBulkImportFields::FATHER_NAME => null,
+                LeadBulkImportFields::MOBILE => null,
+                LeadBulkImportFields::ALTERNATE_MOBILE => null,
+                LeadBulkImportFields::SCHOOL => null,
+                LeadBulkImportFields::CLASS_NAME => null,
+            ];
+
+            foreach ($mapping as $index => $field) {
+                if ($field === LeadBulkImportFields::SKIP || ! array_key_exists($field, $data)) {
+                    continue;
+                }
+
+                $value = $row[$index] ?? null;
+                $data[$field] = filled($value) ? trim((string) $value) : null;
+            }
+
+            $mapped[] = $data;
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * @param  array<string, string|null>  $data
+     * @return array{status: string, reason: string|null, name: string|null, school: string|null, class: string|null}
+     */
+    protected function importOne(User $staff, array $data): array
+    {
+        $name = trim((string) ($data[LeadBulkImportFields::NAME] ?? ''));
+        $schoolRaw = trim((string) ($data[LeadBulkImportFields::SCHOOL] ?? ''));
+        $blank = [
+            'status' => 'invalid',
+            'reason' => null,
+            'name' => $name !== '' ? $name : null,
+            'school' => null,
+            'class' => null,
+        ];
+
+        if ($name === '') {
+            return [...$blank, 'reason' => 'Student name is empty'];
+        }
+
+        if ($schoolRaw === '') {
+            return [...$blank, 'reason' => 'School name is empty'];
+        }
+
+        $mobile = IndianMobileNumber::normalizeFromSpreadsheet($data[LeadBulkImportFields::MOBILE] ?? null);
+
+        if ($mobile === null) {
+            $rawMobile = trim((string) ($data[LeadBulkImportFields::MOBILE] ?? ''));
+            $reason = $rawMobile === ''
+                ? 'Mobile is empty'
+                : (IndianMobileNumber::isLossyScientificNotation($rawMobile)
+                    ? 'Mobile lost digits in Excel. Format that column as Text and upload the Excel file again.'
+                    : 'Mobile is not a valid 10-digit number');
+
+            return [...$blank, 'reason' => $reason];
+        }
+
+        $alternateRaw = $data[LeadBulkImportFields::ALTERNATE_MOBILE] ?? null;
+        $alternate = null;
+
+        if (filled($alternateRaw)) {
+            $alternate = IndianMobileNumber::normalizeFromSpreadsheet($alternateRaw);
+
+            if ($alternate === null) {
+                return [...$blank, 'reason' => 'Second mobile is not a valid 10-digit number'];
+            }
+
+            if ($alternate === $mobile) {
+                $alternate = null;
+            }
+        }
+
+        $father = trim((string) ($data[LeadBulkImportFields::FATHER_NAME] ?? ''));
+        $father = $father !== '' ? $father : null;
+
+        if ($this->mobileBelongsToProtectedStudent($mobile) || ($alternate !== null && $this->mobileBelongsToProtectedStudent($alternate))) {
+            return [
+                'status' => 'enrolled',
+                'reason' => null,
+                'name' => $name,
+                'school' => null,
+                'class' => null,
+            ];
+        }
+
+        $same = $this->mobiles->findSamePerson($mobile, $name, $father);
+
+        if ($same instanceof Student && $same->enquiries()->exists()) {
+            return [
+                'status' => 'existing',
+                'reason' => null,
+                'name' => $name,
+                'school' => null,
+                'class' => null,
+            ];
+        }
+
+        $school = $this->tag(LeadTagKind::School, $this->schoolDisplay($schoolRaw));
+        $classDisplay = $this->classDisplay((string) ($data[LeadBulkImportFields::CLASS_NAME] ?? ''));
+        $classTag = $classDisplay !== '' ? $this->tag(LeadTagKind::ClassName, $classDisplay) : null;
+
+        $summary = 'School list import. School: '.$school->name.'.';
+
+        if ($classTag !== null) {
+            $summary .= ' Class: '.$classTag->name.'.';
+        }
+
+        $payload = [
+            'name' => $name,
+            'father_name' => $father,
+            'mobile' => $mobile,
+            'alternate_mobile' => $alternate,
+            'discussion_summary' => $summary,
+            'visit_status' => VisitStatus::Interested->value,
+        ];
+
+        try {
+            if ($same instanceof Student) {
+                $enquiry = $this->enquiries->createForExistingStudent($same, $payload, $staff, LeadSource::SchoolList);
+            } else {
+                $enquiry = $this->enquiries->create($payload, $staff, LeadSource::SchoolList);
+            }
+        } catch (ValidationException $exception) {
+            $reason = collect($exception->errors())->flatten()->first();
+
+            return [...$blank, 'reason' => is_string($reason) ? $reason : 'This row could not be saved'];
+        } catch (\Throwable $exception) {
+            return [...$blank, 'reason' => 'This row could not be saved'];
+        }
+
+        $enquiry->update([
+            'lead_school_tag_id' => $school->id,
+            'lead_class_tag_id' => $classTag?->id,
+        ]);
+
+        return [
+            'status' => 'created',
+            'reason' => null,
+            'name' => $name,
+            'school' => $school->name,
+            'class' => $classTag?->name,
+        ];
+    }
+
+    protected function mobileBelongsToProtectedStudent(string $mobile): bool
+    {
+        return Student::query()
+            ->where(function ($query) use ($mobile): void {
+                $query->where('mobile', $mobile)
+                    ->orWhere('alternate_mobile', $mobile);
+            })
+            ->where(function ($query): void {
+                $query->whereIn('status', [
+                    StudentStatus::Enrolled->value,
+                    StudentStatus::Completed->value,
+                    StudentStatus::Dropped->value,
+                    StudentStatus::Approved->value,
+                    StudentStatus::AdmissionSubmitted->value,
+                    StudentStatus::VerificationPending->value,
+                ])->orWhereHas('activeEnrollment');
+            })
+            ->exists();
+    }
+
+    protected function tag(LeadTagKind $kind, string $display): LeadTag
+    {
+        $key = mb_strtolower($display);
+
+        return LeadTag::query()->firstOrCreate(
+            [
+                'kind' => $kind->value,
+                'name_key' => $key,
+            ],
+            [
+                'name' => $display,
+            ],
+        );
+    }
+
+    public function schoolDisplay(string $raw): string
+    {
+        $value = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
+
+        return trim($value);
+    }
+
+    public function classDisplay(string $raw): string
+    {
+        $value = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
+        $value = trim($value);
+
+        if ($value === '') {
+            return '';
+        }
+
+        $lower = mb_strtolower($value);
+        $lower = preg_replace('/^(class|std|standard|grade)\s+/u', '', $lower) ?? $lower;
+        $lower = trim($lower);
+
+        if (preg_match('/^0*(\d{1,2})$/', $lower, $matches) === 1) {
+            $number = (int) $matches[1];
+
+            if ($number >= 1 && $number <= 12) {
+                return (string) $number;
+            }
+        }
+
+        return $value;
+    }
+
+    protected function finish(LeadImport $import): void
+    {
+        if ($import->rows_path) {
+            Storage::disk('local')->delete($import->rows_path);
+        }
+
+        $import->update([
+            'status' => 'completed',
+            'rows_path' => null,
+            'processed_rows' => $import->total_rows,
+        ]);
+    }
+
+    /**
+     * @return list<array{row: int, data: array<string, string|null>}>
+     */
+    protected function readSlice(LeadImport $import, int $offset, int $limit): array
+    {
+        if (! filled($import->rows_path)) {
+            return [];
+        }
+
+        $absolute = Storage::disk('local')->path($import->rows_path);
+
+        if (! is_readable($absolute)) {
+            throw new RuntimeException('The uploaded rows could not be read. Upload the file again.');
+        }
+
+        $handle = fopen($absolute, 'rb');
+
+        if ($handle === false) {
+            throw new RuntimeException('The uploaded rows could not be read. Upload the file again.');
+        }
+
+        $line = 0;
+        $taken = 0;
+        $slice = [];
+
+        try {
+            while (($buffer = fgets($handle)) !== false) {
+                if (trim($buffer) === '') {
+                    continue;
+                }
+
+                if ($line < $offset) {
+                    $line++;
+
+                    continue;
+                }
+
+                if ($taken >= $limit) {
+                    break;
+                }
+
+                $decoded = json_decode($buffer, true);
+
+                if (is_array($decoded) && isset($decoded['data']) && is_array($decoded['data'])) {
+                    $slice[] = [
+                        'row' => (int) ($decoded['row'] ?? ($line + 2)),
+                        'data' => $decoded['data'],
+                    ];
+                    $taken++;
+                }
+
+                $line++;
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        return $slice;
+    }
+}

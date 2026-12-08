@@ -68,6 +68,11 @@ final class CrmMenuLabels
         return 'All leads';
     }
 
+    public static function bulkUploadLeads(): string
+    {
+        return 'Bulk upload leads';
+    }
+
     public static function campusVisits(): string
     {
         return 'Campus visits';

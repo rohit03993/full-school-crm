@@ -43,6 +43,7 @@ class CrmHint
         'batches.create' => 'Link to a programme and academic session, choose subjects for this section, and assign staff beside each subject.',
         'sessions.list' => 'Create the academic year (e.g. 2025–26) and mark one as current. Batches and enrollments use the current session.',
         'enquiries.list' => 'All leads for Admission officers and Super Admin — filter, bulk-assign for calling. Counsellors see their list under Assigned to Call.',
+        'leads.bulk_upload' => 'Upload one Excel of marketing names. A school column and a class column become filters. These people stay in Leads.',
         'students.search' => 'Fastest way to open a student profile when you know the mobile number. For browsing all institute leads, use All Leads; for your calling list, use Assigned to Call.',
         'staff.list' => 'Create logins with one or more job roles (Counsellor, Admission, Accountant, Fee adjuster, Academic, Teacher, WhatsApp inbox / bulk campaigns / fee notices, or full WhatsApp desk). Permissions combine across selected roles. Only Super Admin creates staff accounts.',
         'staff.create' => 'Set mobile, password, and tick every role this person needs. “Can see student mobile numbers” is separate — calling staff do not see numbers unless you tick it. Super Admin alone creates accounts and changes Setup.',

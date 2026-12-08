@@ -1,0 +1,241 @@
+@php
+    $steps = [
+        1 => 'Upload',
+        2 => 'Check columns',
+        3 => 'Save leads',
+    ];
+    $shownStep = ($step ?? 1) >= 4 ? 3 : ($step ?? 1);
+@endphp
+
+<div class="mx-auto max-w-5xl space-y-6 pb-24 lg:pb-8">
+    <div class="grid gap-3 sm:grid-cols-3">
+        @foreach ($steps as $number => $label)
+            <div @class([
+                'rounded-xl border px-4 py-3',
+                'border-primary-300 bg-primary-50 dark:border-primary-500/40 dark:bg-primary-500/10' => $shownStep === $number,
+                'border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900' => $shownStep !== $number,
+            ])>
+                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Step {{ $number }}</p>
+                <p class="mt-1 text-sm font-semibold text-gray-950 dark:text-white">{{ $label }}</p>
+            </div>
+        @endforeach
+    </div>
+
+    @if (filled($importError ?? null))
+        <div class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-200">
+            {{ $importError }}
+        </div>
+    @endif
+
+    @if (($step ?? 1) === 1)
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Upload the marketing Excel</h2>
+            <p class="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
+                One file can hold many schools. Put the school in its own column and the class in its own column.
+                The people are saved as leads. They do not appear in All Students.
+            </p>
+
+            <div class="mt-5 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 dark:border-white/15 dark:bg-white/5">
+                <input
+                    type="file"
+                    wire:model="uploadFile"
+                    accept=".xlsx,.xls,.csv,.txt"
+                    class="block w-full text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-primary-600 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary-500 dark:text-gray-200"
+                />
+                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Excel or CSV, up to 20 MB. About 10,000 rows in one file.</p>
+                <div wire:loading wire:target="uploadFile" class="mt-2 text-sm text-primary-700 dark:text-primary-300">Reading the file…</div>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button
+                    type="button"
+                    wire:click="parseFile"
+                    wire:loading.attr="disabled"
+                    class="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
+                >
+                    <span wire:loading.remove wire:target="parseFile">Read columns</span>
+                    <span wire:loading wire:target="parseFile">Reading…</span>
+                </button>
+            </div>
+        </div>
+    @endif
+
+    @if (($step ?? 1) === 2)
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $originalFilename }}</h2>
+                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ number_format($rowCount) }} rows. Check the columns, then save.</p>
+                </div>
+                <button type="button" wire:click="startOver" class="text-sm font-medium text-gray-600 underline dark:text-gray-300">Choose another file</button>
+            </div>
+
+            @if ($hitRowLimit)
+                <p class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
+                    This file reached {{ number_format(\App\Services\LeadBulkImportService::MAX_ROWS) }} rows. Split the rest into a second file. The same school name will join the same filter.
+                </p>
+            @endif
+
+            <div class="mt-4 flex flex-wrap gap-2">
+                <span @class([
+                    'rounded-full px-3 py-1 text-xs font-semibold',
+                    'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $schoolMapped,
+                    'bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-300' => ! $schoolMapped,
+                ])>{{ $schoolMapped ? 'School column found' : 'School column not found — pick it below' }}</span>
+                <span @class([
+                    'rounded-full px-3 py-1 text-xs font-semibold',
+                    'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $classMapped,
+                    'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' => ! $classMapped,
+                ])>{{ $classMapped ? 'Class column found' : 'Class column not found — optional' }}</span>
+            </div>
+
+            <div class="mt-5 overflow-x-auto">
+                <table class="min-w-full text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-gray-200 dark:border-white/10">
+                            <th class="px-3 py-2 font-medium text-gray-500">Excel column</th>
+                            <th class="px-3 py-2 font-medium text-gray-500">Example</th>
+                            <th class="px-3 py-2 font-medium text-gray-500">Save as</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($fileHeaders as $index => $header)
+                            <tr class="border-b border-gray-100 dark:border-white/5">
+                                <td class="px-3 py-3 font-medium text-gray-950 dark:text-white">{{ $header ?: 'Column '.($index + 1) }}</td>
+                                <td class="px-3 py-3 text-gray-600 dark:text-gray-300">{{ $sampleRows[0][$index] ?? '—' }}</td>
+                                <td class="px-3 py-3">
+                                    <select
+                                        wire:model="columnMapping.{{ $index }}"
+                                        class="w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-gray-950 dark:text-white"
+                                    >
+                                        @foreach ($fieldLabels as $value => $label)
+                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            @if ($sampleRows !== [])
+                <h3 class="mt-6 text-sm font-semibold text-gray-950 dark:text-white">First rows</h3>
+                <div class="mt-2 overflow-x-auto rounded-xl border border-gray-200 dark:border-white/10">
+                    <table class="min-w-full text-left text-sm">
+                        <thead class="bg-gray-50 dark:bg-white/5">
+                            <tr>
+                                @foreach ($fileHeaders as $header)
+                                    <th class="px-3 py-2 font-medium text-gray-500">{{ $header ?: '—' }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($sampleRows as $sample)
+                                <tr class="border-t border-gray-100 dark:border-white/5">
+                                    @foreach ($fileHeaders as $index => $header)
+                                        <td class="px-3 py-2 text-gray-700 dark:text-gray-200">{{ $sample[$index] ?? '' }}</td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
+            <div class="mt-6 flex justify-end">
+                <button
+                    type="button"
+                    wire:click="startImport"
+                    wire:loading.attr="disabled"
+                    class="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-60"
+                >
+                    <span wire:loading.remove wire:target="startImport">Save as leads</span>
+                    <span wire:loading wire:target="startImport">Starting…</span>
+                </button>
+            </div>
+        </div>
+    @endif
+
+    @if (($isImporting ?? false) && ($step ?? 1) === 3)
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Saving leads</h2>
+            <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                {{ number_format($import?->processed_rows ?? 0) }} of {{ number_format($import?->total_rows ?? $rowCount) }} rows
+            </p>
+            <div class="mt-4 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                <div class="h-full rounded-full bg-primary-600 transition-all" style="width: {{ max(4, $progress ?? 0) }}%"></div>
+            </div>
+            <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Keep this tab open until the count finishes.</p>
+        </div>
+    @endif
+
+    @if (($step ?? 1) === 4 && $import)
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Upload finished</h2>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $import->original_filename }}</p>
+
+            <div class="mt-5 grid gap-3 sm:grid-cols-4">
+                <div class="rounded-xl bg-primary-50 px-4 py-3 dark:bg-primary-500/10">
+                    <p class="text-2xl font-semibold text-primary-700 dark:text-primary-300">{{ number_format($import->created_count) }}</p>
+                    <p class="text-xs text-primary-800 dark:text-primary-200">New leads</p>
+                </div>
+                <div class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-white/5">
+                    <p class="text-2xl font-semibold text-gray-950 dark:text-white">{{ number_format($import->skipped_existing_lead) }}</p>
+                    <p class="text-xs text-gray-600 dark:text-gray-300">Already a lead</p>
+                </div>
+                <div class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-white/5">
+                    <p class="text-2xl font-semibold text-gray-950 dark:text-white">{{ number_format($import->skipped_enrolled) }}</p>
+                    <p class="text-xs text-gray-600 dark:text-gray-300">Already a student</p>
+                </div>
+                <div class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-white/5">
+                    <p class="text-2xl font-semibold text-gray-950 dark:text-white">{{ number_format($import->skipped_invalid) }}</p>
+                    <p class="text-xs text-gray-600 dark:text-gray-300">Could not read</p>
+                </div>
+            </div>
+
+            <div class="mt-6 grid gap-6 lg:grid-cols-2">
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Schools</h3>
+                    <ul class="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
+                        @forelse (collect($import->school_counts ?? [])->sortDesc() as $school => $count)
+                            <li class="flex items-center justify-between px-3 py-2 text-sm">
+                                <span class="text-gray-800 dark:text-gray-100">{{ $school }}</span>
+                                <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($count) }}</span>
+                            </li>
+                        @empty
+                            <li class="px-3 py-2 text-sm text-gray-500">No new school rows.</li>
+                        @endforelse
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Classes</h3>
+                    <ul class="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
+                        @forelse (collect($import->class_counts ?? [])->sortBy(fn ($count, $name): string => ctype_digit((string) $name) ? str_pad((string) $name, 2, '0', STR_PAD_LEFT) : (string) $name) as $className => $count)
+                            <li class="flex items-center justify-between px-3 py-2 text-sm">
+                                <span class="text-gray-800 dark:text-gray-100">Class {{ $className }}</span>
+                                <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($count) }}</span>
+                            </li>
+                        @empty
+                            <li class="px-3 py-2 text-sm text-gray-500">No class column on the new rows.</li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
+
+            @if (($import->skipped_samples ?? []) !== [])
+                <h3 class="mt-6 text-sm font-semibold text-gray-950 dark:text-white">Rows that were not saved</h3>
+                <ul class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300">
+                    @foreach ($import->skipped_samples as $sample)
+                        <li>Row {{ $sample['row'] ?? '?' }}{{ filled($sample['name'] ?? null) ? ' ('.$sample['name'].')' : '' }}: {{ $sample['reason'] ?? 'Skipped' }}</li>
+                    @endforeach
+                </ul>
+            @endif
+
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="{{ $leadsUrl }}" class="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-500">Open All leads</a>
+                <button type="button" wire:click="startOver" class="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-800 dark:border-white/15 dark:text-white">Upload another file</button>
+            </div>
+        </div>
+    @endif
+</div>

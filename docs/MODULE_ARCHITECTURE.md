@@ -156,13 +156,13 @@ Every management system below lists:
 | **Formal name** | Leads and Enquiries Management System |
 | **Key** | `enquiries` |
 | **Status** | Incomplete (strong ops; packaging gaps) |
-| **Includes** | All leads, My Leads, Campus visits, Follow-ups (visit side), lead assign, enquiry create (Find student / website), visit status pipeline, lead widgets |
+| **Includes** | All leads, Bulk upload leads, My Leads, Campus visits, Follow-ups (visit side), lead assign, enquiry create (Find student / website), visit status pipeline, lead widgets |
 | **Works today** | Mobile-first enquiry, assignment, visit log, institute visits, meeting assign/close, custom fields |
 | **Omit** | Salesforce automation builder; VoIP |
 | **Edit** | Gate Find student with `enquiries` (or split directory search vs create lead); dual-gate Follow-ups (`enquiries` OR `calls`); decouple My work from Enquiries-only |
 | **Add** | Optional lead aging report when Enquiries ON |
 
-**Key files:** `StudentSearchPage`, `EnquiryResource`, `MyLeadsPage`, `CampusVisitsPage`, `FollowUpsPage`, `EnquiryService`, `LeadAssignmentService`
+**Key files:** `StudentSearchPage`, `EnquiryResource`, `BulkLeadImportPage`, `MyLeadsPage`, `CampusVisitsPage`, `FollowUpsPage`, `EnquiryService`, `LeadAssignmentService`, `LeadBulkImportService`
 
 ---
 
