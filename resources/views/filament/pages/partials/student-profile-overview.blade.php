@@ -143,7 +143,11 @@
                 </div>
                 <dl class="grid gap-3 px-4 py-4 text-sm sm:grid-cols-2 sm:gap-4 sm:px-6 sm:pb-6">
                     <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Name</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $record->name }}</dd></div>
+                    <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Father name</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $record->father_name ?: '—' }}</dd></div>
                     <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Mobile</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white"><x-crm.student-mobile :mobile="$record->mobile" /></dd></div>
+                    <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Second mobile</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white"><x-crm.student-mobile :mobile="$record->alternate_mobile" /></dd></div>
+                    <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Current school</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $enquiries->sortByDesc('id')->first()?->schoolTag?->name ?: '—' }}</dd></div>
+                    <div><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Class</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $enquiries->sortByDesc('id')->first()?->classTag?->name ?: '—' }}</dd></div>
                     <div class="sm:col-span-2"><dt class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Address</dt><dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ collect([$record->address, $record->city, $record->state, $record->pincode])->filter()->implode(', ') ?: '—' }}</dd></div>
                 </dl>
             </div>
@@ -158,8 +162,11 @@
                     <div class="divide-y divide-gray-100 dark:divide-white/10">
                         @foreach ($enquiries->take(5) as $enquiry)
                             <div class="px-4 py-3 sm:px-6">
-                                <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $enquiry->course?->name ?? 'Course not selected' }}</p>
+                                <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $enquiry->schoolTag?->name ?: ($enquiry->course?->name ?? 'Course not selected') }}</p>
                                 <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                    @if ($enquiry->classTag?->name)
+                                        Class {{ $enquiry->classTag->name }} ·
+                                    @endif
                                     {{ $enquiry->enquiry_number }}
                                     · {{ $enquiry->latest_visit_status?->label() ?? '—' }}
                                 </p>

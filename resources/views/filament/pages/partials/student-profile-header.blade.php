@@ -29,6 +29,15 @@
                 <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     <div class="min-w-0 flex-1">
                         <h2 class="min-w-0 truncate text-lg font-bold text-gray-950 sm:text-xl dark:text-white">{{ $record->name }}</h2>
+                        @if ($phase->isLeadStage() && filled($leadSources['current_school'] ?? null))
+                            <p class="mt-1 text-sm font-semibold text-gray-950 dark:text-white">{{ $leadSources['current_school'] }}</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                Current school
+                                @if (filled($leadSources['current_class'] ?? null))
+                                    · Class {{ $leadSources['current_class'] }}
+                                @endif
+                            </p>
+                        @endif
                         <div class="mt-1 flex items-center gap-2">
                             <x-crm.student-mobile :mobile="$record->mobile" class="text-sm font-semibold text-primary-600 dark:text-primary-400 sm:text-base" />
                             @include('filament.pages.partials.student-call-button', ['record' => $record, 'hideOnMobile' => true])
@@ -52,7 +61,9 @@
                             </div>
                         @endif
 
-                        @include('filament.pages.partials.lead-intent-highlight', ['leadSources' => $leadSources])
+                        @if (($leadSources['latest_source']?->value ?? null) !== 'school_list')
+                            @include('filament.pages.partials.lead-intent-highlight', ['leadSources' => $leadSources])
+                        @endif
 
                         @if (! empty(array_filter($leadSources['meeting_for_counts'] ?? [])))
                             <div class="mt-3">

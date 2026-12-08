@@ -64,14 +64,16 @@ class StudentCounterService
     public function profile(Student $student): array
     {
         $student->loadMissing([
-            'latestEnquiry',
+            'latestEnquiry.schoolTag',
+            'latestEnquiry.classTag',
             'activeEnrollment.course',
             'activeEnrollment.feeStructure',
             'activeEnrollment.admission.documents',
             'activeBatchStudent.batch.trainer',
             'latestDrop.batch.trainer',
             'latestDrop.droppedBy',
-            'enquiries',
+            'enquiries.schoolTag',
+            'enquiries.classTag',
         ]);
 
         $phase = $this->phaseFor($student);
@@ -136,6 +138,8 @@ class StudentCounterService
             'latest_source' => $latestSource,
             'latest_meeting_for' => $latestMeetingFor,
             'latest_intent' => $this->latestIntentLabel($latest),
+            'current_school' => $latest?->schoolTag?->name,
+            'current_class' => $latest?->classTag?->name,
             'headline' => $this->leadSourceHeadline($websiteCount, $walkInCount, $directAdmissionCount, $latestSource),
             'detail' => $this->leadSourceDetail(
                 $firstSource,
@@ -152,6 +156,15 @@ class StudentCounterService
     {
         if (! $enquiry) {
             return null;
+        }
+
+        if ($enquiry->lead_source === LeadSource::SchoolList) {
+            $school = $enquiry->schoolTag?->name;
+            $className = $enquiry->classTag?->name;
+
+            if (filled($school)) {
+                return filled($className) ? $school.' · Class '.$className : $school;
+            }
         }
 
         if ($enquiry->lead_source?->isSystemEnrollment()) {

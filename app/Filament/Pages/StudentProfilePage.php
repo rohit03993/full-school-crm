@@ -3263,6 +3263,10 @@ class StudentProfilePage extends Page
         $regenerateIdCard = (bool) ($data['regenerate_id_card'] ?? false);
         unset($data['regenerate_id_card']);
 
+        $schoolName = array_key_exists('lead_school_name', $data) ? (string) ($data['lead_school_name'] ?? '') : null;
+        $className = array_key_exists('lead_class_name', $data) ? (string) ($data['lead_class_name'] ?? '') : null;
+        unset($data['lead_school_name'], $data['lead_class_name']);
+
         $documentFields = [
             'photo' => DocumentType::Photo,
             'aadhaar' => DocumentType::Aadhaar,
@@ -3306,6 +3310,18 @@ class StudentProfilePage extends Page
         unset($data['enrollment_number'], $data['course_id'], $data['batch_id']);
 
         $this->record = $studentUpdates->update($this->record, $data, Auth::user());
+
+        if ($schoolName !== null || $className !== null) {
+            $enquiry = $this->record->enquiries()->latest('id')->first();
+
+            if ($enquiry instanceof \App\Models\Enquiry) {
+                app(\App\Services\LeadBulkImportService::class)->assignLabels(
+                    $enquiry,
+                    $schoolName ?? '',
+                    $className ?? '',
+                );
+            }
+        }
 
         $enrollment = $this->record->activeEnrollment;
         $rollNumberChanged = false;
@@ -4315,16 +4331,29 @@ class StudentProfilePage extends Page
                 ->modalWidth('2xl')
                 ->form(function (): array {
                     $admission = $this->resolveAdmissionForDocuments();
-
-                    return StudentProfileFormSchema::forEdit(
+                    $fields = StudentProfileFormSchema::forEdit(
                         $this->record->activeEnrollment !== null,
                         $this->record->id,
                         $admission,
                         $this->record->activeEnrollment?->hasIdCard() ?? false,
                         $this->record->activeEnrollment,
                     );
+
+                    if ($this->record->activeEnrollment === null) {
+                        $fields[] = TextInput::make('lead_school_name')
+                            ->label('Current school')
+                            ->maxLength(255);
+                        $fields[] = TextInput::make('lead_class_name')
+                            ->label('Class')
+                            ->maxLength(50);
+                    }
+
+                    return $fields;
                 })
-                ->fillForm(fn (): array => [
+                ->fillForm(function (): array {
+                    $enquiry = $this->record->enquiries()->with(['schoolTag', 'classTag'])->latest('id')->first();
+
+                    return [
                     'name' => $this->record->name,
                     'father_name' => $this->record->father_name,
                     'date_of_birth' => $this->record->date_of_birth,
@@ -4340,7 +4369,10 @@ class StudentProfilePage extends Page
                     'batch_id' => $this->record->activeBatchStudent?->batch_id,
                     'enrollment_number' => $this->record->activeEnrollment?->enrollment_number,
                     'custom_data' => $this->record->custom_data ?? [],
-                ])
+                    'lead_school_name' => $enquiry?->schoolTag?->name,
+                    'lead_class_name' => $enquiry?->classTag?->name,
+                    ];
+                })
                 ->action(function (
                     array $data,
                     StudentUpdateService $studentUpdates,

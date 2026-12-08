@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\NumberSequenceType;
 use App\Enums\LeadSource;
 use App\Enums\LeadTagKind;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use App\Models\Enquiry;
 use App\Models\LeadImport;
 use App\Models\LeadTag;
 use App\Models\Student;
@@ -20,11 +22,12 @@ class LeadBulkImportService
 {
     public const MAX_ROWS = 10000;
 
-    public const CHUNK_SIZE = 75;
+    public const CHUNK_SIZE = 400;
 
     public function __construct(
         protected EnquiryService $enquiries,
         protected StudentMobileService $mobiles,
+        protected NumberGeneratorService $numbers,
     ) {}
 
     /**
@@ -70,13 +73,15 @@ class LeadBulkImportService
             return ['done' => true, 'processed' => 0];
         }
 
-        $slice = $this->readSlice($import, $import->processed_rows, self::CHUNK_SIZE);
+        $slice = $this->readSlice($import);
 
-        if ($slice === []) {
+        if ($slice['rows'] === []) {
             $this->finish($import);
 
             return ['done' => true, 'processed' => 0];
         }
+
+        $numbers = $this->numbers->allocate(NumberSequenceType::Enquiry, count($slice['rows']));
 
         $schoolCounts = $import->school_counts ?? [];
         $classCounts = $import->class_counts ?? [];
@@ -86,8 +91,8 @@ class LeadBulkImportService
         $enrolled = 0;
         $invalid = 0;
 
-        foreach ($slice as $item) {
-            $result = $this->importOne($staff, $item['data']);
+        foreach ($slice['rows'] as $index => $item) {
+            $result = $this->importOne($staff, $item['data'], $numbers[$index] ?? null);
 
             if ($result['status'] === 'created') {
                 $created++;
@@ -118,10 +123,11 @@ class LeadBulkImportService
             }
         }
 
-        $processed = $import->processed_rows + count($slice);
+        $processed = $import->processed_rows + count($slice['rows']);
 
         $import->update([
             'processed_rows' => $processed,
+            'rows_byte_offset' => $slice['byte_offset'],
             'created_count' => $import->created_count + $created,
             'skipped_existing_lead' => $import->skipped_existing_lead + $existing,
             'skipped_enrolled' => $import->skipped_enrolled + $enrolled,
@@ -135,9 +141,11 @@ class LeadBulkImportService
             $this->finish($import->fresh());
         }
 
+        \App\Support\CrmCacheInvalidator::afterEnquiryChange();
+
         return [
             'done' => $processed >= $import->total_rows,
-            'processed' => count($slice),
+            'processed' => count($slice['rows']),
         ];
     }
 
@@ -175,11 +183,26 @@ class LeadBulkImportService
         return $mapped;
     }
 
+    public function assignLabels(Enquiry $enquiry, string $schoolRaw, string $classRaw): void
+    {
+        $schoolDisplay = $this->schoolDisplay($schoolRaw);
+        $classDisplay = $this->classDisplay($classRaw);
+
+        $enquiry->update([
+            'lead_school_tag_id' => $schoolDisplay !== ''
+                ? $this->tag(LeadTagKind::School, $schoolDisplay)->id
+                : null,
+            'lead_class_tag_id' => $classDisplay !== ''
+                ? $this->tag(LeadTagKind::ClassName, $classDisplay)->id
+                : null,
+        ]);
+    }
+
     /**
      * @param  array<string, string|null>  $data
      * @return array{status: string, reason: string|null, name: string|null, school: string|null, class: string|null}
      */
-    protected function importOne(User $staff, array $data): array
+    protected function importOne(User $staff, array $data, ?string $enquiryNumber = null): array
     {
         $name = trim((string) ($data[LeadBulkImportFields::NAME] ?? ''));
         $schoolRaw = trim((string) ($data[LeadBulkImportFields::SCHOOL] ?? ''));
@@ -269,13 +292,14 @@ class LeadBulkImportService
             'alternate_mobile' => $alternate,
             'discussion_summary' => $summary,
             'visit_status' => VisitStatus::Interested->value,
+            'enquiry_number' => $enquiryNumber,
         ];
 
         try {
             if ($same instanceof Student) {
-                $enquiry = $this->enquiries->createForExistingStudent($same, $payload, $staff, LeadSource::SchoolList);
+                $enquiry = $this->enquiries->createForExistingStudent($same, $payload, $staff, LeadSource::SchoolList, true);
             } else {
-                $enquiry = $this->enquiries->create($payload, $staff, LeadSource::SchoolList);
+                $enquiry = $this->enquiries->create($payload, $staff, LeadSource::SchoolList, true);
             }
         } catch (ValidationException $exception) {
             $reason = collect($exception->errors())->flatten()->first();
@@ -379,12 +403,14 @@ class LeadBulkImportService
     }
 
     /**
-     * @return list<array{row: int, data: array<string, string|null>}>
+     * @return array{rows: list<array{row: int, data: array<string, string|null>}>, byte_offset: int}
      */
-    protected function readSlice(LeadImport $import, int $offset, int $limit): array
+    protected function readSlice(LeadImport $import): array
     {
+        $empty = ['rows' => [], 'byte_offset' => (int) $import->rows_byte_offset];
+
         if (! filled($import->rows_path)) {
-            return [];
+            return $empty;
         }
 
         $absolute = Storage::disk('local')->path($import->rows_path);
@@ -399,42 +425,38 @@ class LeadBulkImportService
             throw new RuntimeException('The uploaded rows could not be read. Upload the file again.');
         }
 
-        $line = 0;
         $taken = 0;
         $slice = [];
 
         try {
-            while (($buffer = fgets($handle)) !== false) {
+            if ((int) $import->rows_byte_offset > 0) {
+                fseek($handle, (int) $import->rows_byte_offset);
+            }
+
+            while ($taken < self::CHUNK_SIZE && ($buffer = fgets($handle)) !== false) {
                 if (trim($buffer) === '') {
                     continue;
-                }
-
-                if ($line < $offset) {
-                    $line++;
-
-                    continue;
-                }
-
-                if ($taken >= $limit) {
-                    break;
                 }
 
                 $decoded = json_decode($buffer, true);
 
                 if (is_array($decoded) && isset($decoded['data']) && is_array($decoded['data'])) {
                     $slice[] = [
-                        'row' => (int) ($decoded['row'] ?? ($line + 2)),
+                        'row' => (int) ($decoded['row'] ?? 0),
                         'data' => $decoded['data'],
                     ];
                     $taken++;
                 }
-
-                $line++;
             }
+
+            $byteOffset = ftell($handle);
         } finally {
             fclose($handle);
         }
 
-        return $slice;
+        return [
+            'rows' => $slice,
+            'byte_offset' => $byteOffset === false ? (int) $import->rows_byte_offset : $byteOffset,
+        ];
     }
 }

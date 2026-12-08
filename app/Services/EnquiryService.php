@@ -32,26 +32,26 @@ class EnquiryService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data, ?User $staff = null, LeadSource $leadSource = LeadSource::Website): Enquiry
+    public function create(array $data, ?User $staff = null, LeadSource $leadSource = LeadSource::Website, bool $quiet = false): Enquiry
     {
-        return DB::transaction(function () use ($data, $staff, $leadSource): Enquiry {
+        return DB::transaction(function () use ($data, $staff, $leadSource, $quiet): Enquiry {
             $student = $this->resolveStudent($data);
 
-            return $this->storeEnquiry($student, $data, $staff, $leadSource);
+            return $this->storeEnquiry($student, $data, $staff, $leadSource, $quiet);
         });
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function createForExistingStudent(Student $student, array $data, User $staff, LeadSource $leadSource): Enquiry
+    public function createForExistingStudent(Student $student, array $data, User $staff, LeadSource $leadSource, bool $quiet = false): Enquiry
     {
-        return DB::transaction(function () use ($student, $data, $staff, $leadSource): Enquiry {
+        return DB::transaction(function () use ($student, $data, $staff, $leadSource, $quiet): Enquiry {
             if ($student->status !== StudentStatus::Enrolled) {
                 $student->update(['status' => StudentStatus::Enquiry]);
             }
 
-            return $this->storeEnquiry($student, $data, $staff, $leadSource);
+            return $this->storeEnquiry($student, $data, $staff, $leadSource, $quiet);
         });
     }
 
@@ -95,7 +95,7 @@ class EnquiryService
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function storeEnquiry(Student $student, array $data, ?User $staff, LeadSource $leadSource): Enquiry
+    protected function storeEnquiry(Student $student, array $data, ?User $staff, LeadSource $leadSource, bool $quiet = false): Enquiry
     {
         $this->ensureStudentCanReceiveEnquiry($student);
 
@@ -113,7 +113,9 @@ class EnquiryService
 
         $enquiry = Enquiry::query()->create([
             'student_id' => $student->id,
-            'enquiry_number' => $this->numberGenerator->generate(NumberSequenceType::Enquiry),
+            'enquiry_number' => filled($data['enquiry_number'] ?? null)
+                ? (string) $data['enquiry_number']
+                : $this->numberGenerator->generate(NumberSequenceType::Enquiry),
             'course_id' => $courseId,
             'lead_source' => $leadSource,
             'meeting_with_user_id' => $data['meeting_with_user_id'] ?? null,
@@ -139,6 +141,10 @@ class EnquiryService
             'remarks' => $data['remarks'] ?? null,
             'status' => $visitStatus,
         ]);
+
+        if ($quiet) {
+            return $enquiry->load(['student', 'course']);
+        }
 
         $this->audit->log(
             action: 'Enquiry Created',

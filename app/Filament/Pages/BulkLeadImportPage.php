@@ -190,10 +190,16 @@ class BulkLeadImportPage extends Page
         @set_time_limit(120);
 
         try {
-            $result = $imports->processNextChunk($import, Auth::user());
-            $import->refresh();
+            $started = microtime(true);
+            $done = false;
 
-            if ($result['done'] || $import->isFinished()) {
+            do {
+                $result = $imports->processNextChunk($import->fresh(), Auth::user());
+                $import->refresh();
+                $done = $result['done'] || $import->isFinished();
+            } while (! $done && (microtime(true) - $started) < 20);
+
+            if ($done) {
                 $this->isImporting = false;
                 $this->step = 4;
 

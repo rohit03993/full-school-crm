@@ -166,7 +166,7 @@
             <div class="mt-4 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                 <div class="h-full rounded-full bg-primary-600 transition-all" style="width: {{ max(4, $progress ?? 0) }}%"></div>
             </div>
-            <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Keep this tab open until the count finishes.</p>
+            <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">A large file moves in big steps. Keep this tab open.</p>
         </div>
     @endif
 
@@ -194,33 +194,49 @@
                 </div>
             </div>
 
-            <div class="mt-6 grid gap-6 lg:grid-cols-2">
-                <div>
-                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Schools</h3>
-                    <ul class="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
-                        @forelse (collect($import->school_counts ?? [])->sortDesc() as $school => $count)
-                            <li class="flex items-center justify-between px-3 py-2 text-sm">
-                                <span class="text-gray-800 dark:text-gray-100">{{ $school }}</span>
-                                <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($count) }}</span>
-                            </li>
-                        @empty
-                            <li class="px-3 py-2 text-sm text-gray-500">No new school rows.</li>
-                        @endforelse
-                    </ul>
+            <div class="mt-6" x-data="{ q: '' }">
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Schools in this file</h3>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ count($import->school_counts ?? []) }} schools. The same spelling is one school. Open a lead and press Edit to correct a name.</p>
+                    </div>
+                    <input
+                        x-model="q"
+                        type="search"
+                        placeholder="Find a school"
+                        class="w-full rounded-lg border-gray-300 text-sm sm:w-64 dark:border-white/10 dark:bg-gray-950 dark:text-white"
+                    />
                 </div>
-                <div>
-                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Classes</h3>
+                <ul class="mt-3 max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
+                    @forelse (collect($import->school_counts ?? [])->sortDesc() as $school => $count)
+                        <li
+                            data-school="{{ mb_strtolower((string) $school) }}"
+                            x-show="q === '' || $el.dataset.school.includes(q.toLowerCase())"
+                            class="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                        >
+                            <span class="text-gray-800 dark:text-gray-100">{{ $school }}</span>
+                            <span class="shrink-0 font-semibold text-gray-950 dark:text-white">{{ number_format($count) }}</span>
+                        </li>
+                    @empty
+                        <li class="px-3 py-2 text-sm text-gray-500">No new school rows.</li>
+                    @endforelse
+                </ul>
+            </div>
+
+            <div class="mt-6">
+                <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Classes</h3>
+                @if (($import->class_counts ?? []) === [])
+                    <p class="mt-2 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">This Excel had no Class column, so class was left empty. The school name is saved on each lead.</p>
+                @else
                     <ul class="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
-                        @forelse (collect($import->class_counts ?? [])->sortBy(fn ($count, $name): string => ctype_digit((string) $name) ? str_pad((string) $name, 2, '0', STR_PAD_LEFT) : (string) $name) as $className => $count)
+                        @foreach (collect($import->class_counts ?? [])->sortBy(fn ($count, $name): string => ctype_digit((string) $name) ? str_pad((string) $name, 2, '0', STR_PAD_LEFT) : (string) $name) as $className => $count)
                             <li class="flex items-center justify-between px-3 py-2 text-sm">
                                 <span class="text-gray-800 dark:text-gray-100">Class {{ $className }}</span>
                                 <span class="font-semibold text-gray-950 dark:text-white">{{ number_format($count) }}</span>
                             </li>
-                        @empty
-                            <li class="px-3 py-2 text-sm text-gray-500">No class column on the new rows.</li>
-                        @endforelse
+                        @endforeach
                     </ul>
-                </div>
+                @endif
             </div>
 
             @if (($import->skipped_samples ?? []) !== [])

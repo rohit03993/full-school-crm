@@ -14,6 +14,7 @@ class LeadImport extends Model
         'status',
         'total_rows',
         'processed_rows',
+        'rows_byte_offset',
         'created_count',
         'skipped_existing_lead',
         'skipped_enrolled',
