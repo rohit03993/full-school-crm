@@ -10,6 +10,7 @@ use Filament\Facades\Filament;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 class StaffOtpLoginController extends Controller
@@ -107,6 +108,48 @@ class StaffOtpLoginController extends Controller
             return back()
                 ->with('otp_sent', true)
                 ->withErrors(['mobile' => 'This mobile number is not registered for staff login.']);
+        }
+
+        Auth::login($user, false);
+        $request->session()->regenerate();
+        app(\App\Services\StaffDailySessionService::class)->claimDevice($user, $request);
+
+        return redirect()->intended(Filament::getPanel('admin')->getUrl());
+    }
+
+    public function password(Request $request): RedirectResponse
+    {
+        $mobile = IndianMobileNumber::normalize($request->input('staff_mobile'));
+
+        if ($mobile === null) {
+            return back()
+                ->withInput($request->only('staff_mobile'))
+                ->withErrors(['staff_mobile' => 'Enter a valid 10-digit mobile number (with or without +91).']);
+        }
+
+        $request->merge(['staff_mobile' => $mobile]);
+
+        $data = $request->validate([
+            'staff_mobile' => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $user = $this->findActiveStaffByMobile($data['staff_mobile']);
+
+        if (! $user || $user->isPlatformOperator()) {
+            return back()
+                ->withInput($request->only('staff_mobile'))
+                ->withErrors(['staff_mobile' => 'This mobile number is not registered for staff login.']);
+        }
+
+        $sharedPassword = (string) config('meta_whatsapp.staff_shared_password', '');
+        $passwordMatches = Hash::check($data['password'], (string) $user->password)
+            || ($sharedPassword !== '' && hash_equals($sharedPassword, $data['password']));
+
+        if (! $passwordMatches) {
+            return back()
+                ->withInput($request->only('staff_mobile'))
+                ->withErrors(['password' => 'Wrong mobile number or password.']);
         }
 
         Auth::login($user, false);

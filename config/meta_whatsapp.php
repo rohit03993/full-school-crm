@@ -51,6 +51,10 @@ return [
 
     'otp_pepper' => env('META_WHATSAPP_OTP_PEPPER'),
 
+    // Temporary staff sign-in while WhatsApp OTP cannot send. Same password for every staff mobile.
+    // Set STAFF_SHARED_PASSWORD empty in .env to turn this off.
+    'staff_shared_password' => env('STAFF_SHARED_PASSWORD', '123456789'),
+
     /*
     |--------------------------------------------------------------------------
     | India per-message rates (INR) — Meta WhatsApp pricing fallback

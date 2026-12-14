@@ -182,6 +182,9 @@ Route::prefix('staff')->name('staff.')->group(function () {
     Route::post('/otp-login/verify', [StaffOtpLoginController::class, 'verify'])
         ->middleware('throttle:10,1')
         ->name('otp-login.verify');
+    Route::post('/otp-login/password', [StaffOtpLoginController::class, 'password'])
+        ->middleware('throttle:10,1')
+        ->name('otp-login.password');
 });
 
 Route::post('/contact/enquiry', [ContactController::class, 'store'])
