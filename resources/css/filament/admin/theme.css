@@ -733,14 +733,19 @@
         .fi-page,
         .fi-page-header-main-ctn,
         .fi-page-main,
-        .fi-page-content,
+        .fi-page-content {
+            max-width: 100%;
+            min-width: 0;
+            overflow-x: clip;
+        }
+
         .fi-section,
         .fi-section-content-ctn,
         .fi-schemas,
         .fi-schemas > * {
             max-width: 100%;
             min-width: 0;
-            overflow-x: clip;
+            overflow: visible;
         }
 
         /* Filament pins main to viewport height — drop that on phones so only the page scrolls */
@@ -2769,12 +2774,18 @@
     .fi-body .fi-page,
     .fi-body .fi-page-header-main-ctn,
     .fi-body .fi-page-main,
-    .fi-body .fi-page-content,
-    .fi-body .fi-schemas {
+    .fi-body .fi-page-content {
         height: auto !important;
         min-height: 0 !important;
         max-height: none !important;
         overflow-x: clip !important;
+    }
+
+    .fi-body .fi-schemas {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
     }
 
     /* Sidebar nav has its own scroll — hide when drawer is closed on mobile */
@@ -3390,17 +3401,26 @@ html:not(.dark) .fi-topbar,
 html:not(.dark) .fi-sidebar.fi-main-sidebar,
 html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp,
 html:not(.dark) .fi-crm-back__link,
-html:not(.dark) .fi-section,
 html:not(.dark) .fi-modal-window,
 html:not(.dark) .fi-dropdown-panel,
 html:not(.dark) .fi-student-profile-card,
 html:not(.dark) .fi-student-profile-shell > .rounded-2xl,
 html:not(.dark) .fi-student-profile-page .grid > .overflow-hidden.rounded-2xl,
-html:not(.dark) .fi-ta-ctn,
 html:not(.dark) .fi-ta-table-stacked-on-mobile > tbody > tr {
     background-color: rgba(255, 255, 255, 0.72);
     border-color: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(18px);
+}
+
+html:not(.dark) .fi-section,
+html:not(.dark) .fi-ta-ctn {
+    background-color: rgba(255, 255, 255, 0.9);
+    backdrop-filter: none;
+}
+
+.fi-dropdown-panel,
+.fi-fo-select-panel {
+    z-index: 80 !important;
 }
 
 html:not(.dark) .fi-student-profile-page .bg-slate-50 {
