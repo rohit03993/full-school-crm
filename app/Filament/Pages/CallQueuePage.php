@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\HandlesLogCallModal;
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
+use App\Enums\StaffJobRole;
 use App\Models\Student;
 use App\Support\CrmAccess;
 use App\Support\FeatureGate;
@@ -76,6 +77,13 @@ class CallQueuePage extends Page
      */
     public array $scheduledLeads = [];
 
+    /**
+     * Today's pending and newly assigned leads, in the queue's saved order.
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $todayLeads = [];
+
     public function mount(CallQueueService $queue): void
     {
         $this->refreshQueue($queue);
@@ -83,7 +91,22 @@ class CallQueuePage extends Page
 
     protected function pendingCallMatchesStudent(int $studentId): bool
     {
-        return (int) $this->currentStudentId === $studentId;
+        if ((int) $this->currentStudentId === $studentId) {
+            return true;
+        }
+
+        foreach ($this->todayLeads as $lead) {
+            if ((int) ($lead['id'] ?? 0) !== $studentId) {
+                continue;
+            }
+
+            $this->currentStudentId = $studentId;
+            $this->currentLead = $lead;
+
+            return true;
+        }
+
+        return false;
     }
 
     protected function logCallTargetStudent(): ?Student
@@ -100,7 +123,11 @@ class CallQueuePage extends Page
         $staff = Auth::user();
         $this->stats = $queue->todayStats($staff);
 
-        $students = $queue->dueQueue($staff);
+        $students = $queue->dueQueue($staff, 100);
+        $this->todayLeads = $students
+            ->map(fn (Student $student): array => $queue->leadPayload($student))
+            ->values()
+            ->all();
         $current = $this->currentStudentId
             ? $students->firstWhere('id', $this->currentStudentId)
             : $students->first();
@@ -125,8 +152,8 @@ class CallQueuePage extends Page
         foreach ($students as $student) {
             if ($foundCurrent) {
                 $this->currentStudentId = $student->id;
-                $this->currentLead = $queue->leadPayload($student);
                 $this->showLogCallModal = false;
+                $this->refreshQueue($queue);
 
                 return;
             }
@@ -168,7 +195,51 @@ class CallQueuePage extends Page
             ->success()
             ->send();
 
-        $this->skipLead($queue);
+        $this->currentStudentId = null;
+        $this->refreshQueue($queue);
+    }
+
+    /**
+     * Phone list: newly assigned today first, then overdue, then due today.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function todayList(): array
+    {
+        return collect($this->todayLeads)
+            ->sortBy(fn (array $lead): int => $this->dayRank($lead))
+            ->map(function (array $lead): array {
+                $lead['day_label'] = match ($this->dayRank($lead)) {
+                    0 => 'New',
+                    1 => 'Overdue',
+                    2 => 'Due today',
+                    default => 'Not called',
+                };
+
+                return $lead;
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $lead
+     */
+    private function dayRank(array $lead): int
+    {
+        if (! empty($lead['is_new_today'])) {
+            return 0;
+        }
+
+        if (! empty($lead['is_overdue'])) {
+            return 1;
+        }
+
+        if (! empty($lead['is_due_today'])) {
+            return 2;
+        }
+
+        return 3;
     }
 
     public function content(Schema $schema): Schema
@@ -179,6 +250,8 @@ class CallQueuePage extends Page
                     'stats' => $this->stats,
                     'currentLead' => $this->currentLead,
                     'scheduledLeads' => collect($this->scheduledLeads),
+                    'todayList' => $this->todayList(),
+                    'showDayList' => in_array(StaffJobRole::Counsellor->value, CrmAccess::jobRoleNamesFor(Auth::user()), true),
                     'showLogCallModal' => $this->showLogCallModal,
                     'logCallForm' => $this->logCallForm,
                     'logCallContext' => $this->logCallContext,

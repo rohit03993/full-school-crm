@@ -9,7 +9,6 @@ use App\Enums\StaffJobRole;
 use App\Filament\Pages\AllCasesPage;
 use App\Filament\Pages\AttendancePage;
 use App\Filament\Pages\CallQueuePage;
-use App\Filament\Pages\CallReportPage;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\FollowUpsPage;
 use App\Filament\Pages\HomeworkCheckPage;
@@ -20,6 +19,8 @@ use App\Filament\Pages\SubmitHomeworkPage;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Filament\Resources\HomeworkAssignments\HomeworkAssignmentResource;
 use App\Models\User;
+use App\Services\CallQueueService;
+use Illuminate\Support\Facades\Auth;
 
 final class CrmMobileBottomNav
 {
@@ -92,12 +93,17 @@ final class CrmMobileBottomNav
      */
     private static function callingTabs(string $currentPath, int $dueCount): array
     {
+        $leftToday = 0;
+        $staff = Auth::user();
+
+        if ($staff && CallQueuePage::canAccess()) {
+            $leftToday = app(CallQueueService::class)->dueQueueCount($staff);
+        }
+
         return [
-            self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
+            self::tab('Calls', CallQueuePage::getUrl(), 'heroicon-o-phone', $currentPath, 'call-queue-page', badge: $leftToday > 0 ? $leftToday : null, visible: CallQueuePage::canAccess()),
             self::tab('My Leads', MyLeadsPage::getUrl(), 'heroicon-o-user-group', $currentPath, 'my-leads-page', visible: MyLeadsPage::canAccess()),
-            self::tab('Calls', CallQueuePage::getUrl(), 'heroicon-o-phone', $currentPath, 'call-queue-page', visible: CallQueuePage::canAccess()),
             self::tab('Follow-ups', FollowUpsPage::getUrl(), 'heroicon-o-bell-alert', $currentPath, 'follow-ups-page', badge: $dueCount > 0 ? $dueCount : null, visible: FeatureGate::enabled(LicenseFeature::Enquiries)),
-            self::tab('Report', CallReportPage::getUrl(), 'heroicon-o-chart-bar', $currentPath, 'call-report-page', visible: CallReportPage::canAccess()),
         ];
     }
 

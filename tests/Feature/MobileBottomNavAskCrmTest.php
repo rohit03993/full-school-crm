@@ -74,7 +74,7 @@ class MobileBottomNavAskCrmTest extends TestCase
         $this->actingAs($counsellor);
 
         $callerLabels = array_column(CrmMobileBottomNav::tabs($counsellor, 'admin'), 'label');
-        $this->assertContains('Calls', $callerLabels);
+        $this->assertSame(['Calls', 'My Leads', 'Follow-ups'], $callerLabels);
         $this->assertNotContains('Cases', $callerLabels);
 
         $accountant = User::factory()->create(['is_active' => true]);

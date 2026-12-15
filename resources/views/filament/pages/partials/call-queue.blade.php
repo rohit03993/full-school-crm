@@ -7,6 +7,51 @@
 @endphp
 
 <div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-2xl lg:pb-6">
+    @if ($showDayList ?? false)
+        <div class="space-y-3 lg:hidden">
+            <p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                {{ $stats['queue_count'] ?? 0 }} left today · {{ $stats['calls_today'] ?? 0 }} calls logged
+            </p>
+
+            @if (($todayList ?? []) === [])
+                <div class="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-white/20 dark:bg-gray-900">
+                    <p class="text-lg font-semibold text-gray-950 dark:text-white">All done for today</p>
+                    <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">No assigned leads are due for calling right now.</p>
+                </div>
+            @else
+                <div class="space-y-2">
+                    @foreach ($todayList as $lead)
+                        @php
+                            $chip = match ($lead['day_label'] ?? 'Not called') {
+                                'New' => 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200',
+                                'Overdue' => 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-200',
+                                'Due today' => 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200',
+                                default => 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-200',
+                            };
+                        @endphp
+                        <div class="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                            <div class="min-w-0 flex-1">
+                                <a href="{{ $lead['profile_url'] }}" class="block truncate text-base font-bold text-gray-950 dark:text-white">{{ $lead['name'] }}</a>
+                                <p class="truncate text-sm text-gray-500 dark:text-gray-400">{{ $lead['course'] }}</p>
+                                <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold uppercase {{ $chip }}">{{ $lead['day_label'] }}</span>
+                            </div>
+                            @if (($lead['can_view_mobile'] ?? false) && filled($lead['mobile_raw'] ?? null))
+                                <button
+                                    type="button"
+                                    onclick="window.CrmPendingCall.start({{ $lead['id'] }}, @js($lead['name']), @js($lead['mobile_display']), @js('tel:+91'.substr($lead['mobile_raw'], -10)), {{ (int) ($lead['not_connected_attempts_count'] ?? 0) }})"
+                                    class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-4 text-base font-bold text-white"
+                                >
+                                    Call
+                                </button>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endif
+
+    <div @class(['space-y-4', 'hidden lg:block' => $showDayList ?? false])>
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
         @foreach ([
             ['label' => 'Calls today', 'value' => $stats['calls_today'] ?? 0],
@@ -155,6 +200,7 @@
             </div>
         </div>
     @endif
+    </div>
 
     @include('filament.pages.partials.log-call-modal', [
         'showLogCallModal' => $showLogCallModal,

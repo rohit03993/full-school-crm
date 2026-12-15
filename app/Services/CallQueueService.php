@@ -218,6 +218,7 @@ class CallQueueService
             'assigned_by_name' => $enquiry?->callingAssignedBy?->name,
             'assigned_at_label' => $enquiry?->calling_assigned_at?->format('d M Y, h:i A'),
             'calling_handoff_note' => $enquiry?->calling_handoff_note,
+            'is_new_today' => ($enquiry?->calling_assigned_at?->isToday() ?? false) && (int) $student->total_calls === 0,
             'is_overdue' => $followUp !== null && $followUp->toDateString() < today()->toDateString(),
             'is_due_today' => $followUp?->isToday() ?? false,
             'is_scheduled_future' => $followUp !== null && $followUp->toDateString() > today()->toDateString(),
