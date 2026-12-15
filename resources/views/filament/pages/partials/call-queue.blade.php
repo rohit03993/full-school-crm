@@ -32,16 +32,16 @@
                 default => 'bg-gray-100 text-gray-700',
             };
         @endphp
-        <div class="space-y-3 lg:hidden">
-            <div class="flex items-center justify-between gap-3">
-                <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+        <div class="space-y-3 rounded-3xl bg-slate-100 p-3 lg:hidden dark:bg-white/5">
+            <div class="flex items-center justify-between gap-3 px-1">
+                <p class="text-sm font-bold text-slate-800 dark:text-gray-100">
                     @if ($phoneTotal > 0 && ! ($dayListPassed ?? false))
                         {{ $phonePlace }} of {{ $phoneTotal }}
                     @else
                         Today
                     @endif
                 </p>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                <p class="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-sm dark:bg-gray-900 dark:text-gray-300">
                     {{ $stats['queue_count'] ?? 0 }} left · {{ $stats['calls_today'] ?? 0 }} logged
                 </p>
             </div>
@@ -60,25 +60,25 @@
                     </button>
                 </div>
             @else
-                <div class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                    <div class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-white/10">
-                        <p class="text-xs font-bold uppercase tracking-wide text-gray-500">Now calling</p>
+                <div class="overflow-hidden rounded-3xl bg-white shadow-md ring-1 ring-slate-200 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="flex items-center justify-between gap-3 bg-slate-900 px-4 py-3">
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-200">Now calling</p>
                         <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase {{ $phoneChip }}">{{ $phoneLabel }}</span>
                     </div>
                     <div class="space-y-4 px-4 py-5">
                         <div>
-                            <h2 class="text-2xl font-bold leading-tight text-gray-950 dark:text-white">{{ $phoneLead['name'] }}</h2>
+                            <h2 class="text-2xl font-bold leading-tight text-slate-950 dark:text-white">{{ $phoneLead['name'] }}</h2>
                             @if ($phoneLead['father_name'])
-                                <p class="mt-1 text-sm text-gray-500">Parent: {{ $phoneLead['father_name'] }}</p>
+                                <p class="mt-1 text-sm text-slate-500">Parent: {{ $phoneLead['father_name'] }}</p>
                             @endif
-                            <p class="mt-3 text-2xl font-bold tracking-wide text-primary-600">{{ $phoneLead['mobile_display'] }}</p>
-                            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $phoneLead['course'] }} · {{ $phoneLead['status_label'] }}</p>
+                            <p class="mt-1 text-sm font-medium text-slate-600 dark:text-gray-300">{{ $phoneLead['course'] }} · {{ $phoneLead['status_label'] }}</p>
+                            <p class="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-2xl font-bold tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">{{ $phoneLead['mobile_display'] }}</p>
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
-                            <div class="rounded-2xl bg-gray-50 px-3 py-2 dark:bg-white/5">
-                                <p class="text-[11px] font-semibold uppercase text-gray-500">Failed tries</p>
-                                <p class="text-base font-bold text-gray-950 dark:text-white">{{ $phoneLead['not_connected_attempts_count'] }}/3</p>
+                            <div class="rounded-2xl bg-rose-50 px-3 py-2 ring-1 ring-rose-100 dark:bg-rose-500/10 dark:ring-rose-500/20">
+                                <p class="text-[11px] font-semibold uppercase text-rose-700">Failed tries</p>
+                                <p class="text-base font-bold text-rose-950 dark:text-rose-100">{{ $phoneLead['not_connected_attempts_count'] }}/3</p>
                             </div>
                             @if (! empty($phoneLead['is_due_today']) && filled($phoneLead['next_followup_time'] ?? null))
                                 <div class="rounded-2xl bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
@@ -91,31 +91,44 @@
                                     <p class="text-sm font-bold text-red-950 dark:text-red-100">{{ $phoneLead['next_followup_at'] }}</p>
                                 </div>
                             @else
-                                <div class="rounded-2xl bg-gray-50 px-3 py-2 dark:bg-white/5">
-                                    <p class="text-[11px] font-semibold uppercase text-gray-500">Calls so far</p>
-                                    <p class="text-base font-bold text-gray-950 dark:text-white">{{ $phoneLead['total_calls'] }}</p>
+                                <div class="rounded-2xl bg-sky-50 px-3 py-2 ring-1 ring-sky-100 dark:bg-sky-500/10 dark:ring-sky-500/20">
+                                    <p class="text-[11px] font-semibold uppercase text-sky-700">Calls so far</p>
+                                    <p class="text-base font-bold text-sky-950 dark:text-sky-100">{{ $phoneLead['total_calls'] }}</p>
                                 </div>
                             @endif
                         </div>
 
                         @if ($phoneLead['calling_handoff_note'])
-                            <p class="rounded-2xl bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-200">{{ $phoneLead['calling_handoff_note'] }}</p>
+                            <div class="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-500/30 dark:bg-amber-500/10">
+                                <p class="text-[11px] font-bold uppercase tracking-wide text-amber-700">Note for this call</p>
+                                <p class="mt-1 text-sm font-medium text-amber-950 dark:text-amber-100">{{ $phoneLead['calling_handoff_note'] }}</p>
+                            </div>
                         @endif
 
-                        <div class="grid grid-cols-2 gap-2">
-                            @if (($phoneLead['can_view_mobile'] ?? false) && filled($phoneLead['mobile_raw'] ?? null))
+                        @php
+                            $canDial = ($phoneLead['can_view_mobile'] ?? false) && filled($phoneLead['mobile_raw'] ?? null);
+                            $phoneId = (int) $phoneLead['id'];
+                        @endphp
+                        <div
+                            wire:key="phone-call-actions-{{ $phoneId }}"
+                            x-data="{ started: false }"
+                            x-init="started = {{ $canDial ? 'false' : 'true' }} || sessionStorage.getItem('crmCallStartedFor') === '{{ $phoneId }}'"
+                            @crm-call-started.window="started = String($event.detail) === '{{ $phoneId }}'"
+                            class="grid grid-cols-2 gap-2"
+                        >
+                            @if ($canDial)
                                 <button
                                     type="button"
-                                    onclick="window.CrmPendingCall.start({{ $phoneLead['id'] }}, @js($phoneLead['name']), @js($phoneLead['mobile_display']), @js('tel:+91'.substr($phoneLead['mobile_raw'], -10)), {{ (int) ($phoneLead['not_connected_attempts_count'] ?? 0) }})"
+                                    onclick="sessionStorage.setItem('crmCallStartedFor', '{{ $phoneId }}'); window.dispatchEvent(new CustomEvent('crm-call-started', { detail: '{{ $phoneId }}' })); window.CrmPendingCall.start({{ $phoneLead['id'] }}, @js($phoneLead['name']), @js($phoneLead['mobile_display']), @js('tel:+91'.substr($phoneLead['mobile_raw'], -10)), {{ (int) ($phoneLead['not_connected_attempts_count'] ?? 0) }})"
                                     class="col-span-2 inline-flex min-h-14 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-bold text-white"
                                 >
                                     Call
                                 </button>
                             @endif
-                            <button type="button" wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-gray-300 bg-white text-sm font-bold text-gray-800">
+                            <button type="button" x-show="started" x-cloak wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 text-sm font-bold text-sky-900">
                                 Log result
                             </button>
-                            <button type="button" wire:click="skipToNextDayLead" class="inline-flex min-h-12 items-center justify-center rounded-2xl bg-gray-950 text-sm font-bold text-white">
+                            <button type="button" wire:click="skipToNextDayLead" onclick="sessionStorage.removeItem('crmCallStartedFor')" :class="started ? '' : 'col-span-2'" class="inline-flex min-h-12 items-center justify-center rounded-2xl bg-gray-950 text-sm font-bold text-white">
                                 Skip
                             </button>
                         </div>
@@ -123,9 +136,9 @@
                     </div>
                 </div>
 
-                <div class="rounded-3xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                    <div class="border-b border-gray-100 px-4 py-3 dark:border-white/10">
-                        <p class="text-xs font-bold uppercase tracking-wide text-gray-500">Past calls</p>
+                <div class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Past calls</p>
                     </div>
                     @if (($recentCalls ?? []) === [])
                         <p class="px-4 py-4 text-sm text-gray-500">No past calls yet.</p>
@@ -246,11 +259,21 @@
                     @endif
                 </dl>
 
-                <div class="flex flex-col gap-2 sm:flex-row">
-                    @if (($currentLead['can_view_mobile'] ?? false) && filled($currentLead['mobile_raw'] ?? null))
+                @php
+                    $deskCanDial = ($currentLead['can_view_mobile'] ?? false) && filled($currentLead['mobile_raw'] ?? null);
+                    $deskId = (int) $currentLead['id'];
+                @endphp
+                <div
+                    wire:key="desk-call-actions-{{ $deskId }}"
+                    x-data="{ started: false }"
+                    x-init="started = {{ $deskCanDial ? 'false' : 'true' }} || sessionStorage.getItem('crmCallStartedFor') === '{{ $deskId }}'"
+                    @crm-call-started.window="started = String($event.detail) === '{{ $deskId }}'"
+                    class="flex flex-col gap-2 sm:flex-row"
+                >
+                    @if ($deskCanDial)
                         <button
                             type="button"
-                            onclick="window.CrmPendingCall.start({{ $currentLead['id'] }}, @js($currentLead['name']), @js($currentLead['mobile_display']), @js('tel:+91'.substr($currentLead['mobile_raw'], -10)), {{ (int) ($currentLead['not_connected_attempts_count'] ?? 0) }})"
+                            onclick="sessionStorage.setItem('crmCallStartedFor', '{{ $deskId }}'); window.dispatchEvent(new CustomEvent('crm-call-started', { detail: '{{ $deskId }}' })); window.CrmPendingCall.start({{ $currentLead['id'] }}, @js($currentLead['name']), @js($currentLead['mobile_display']), @js('tel:+91'.substr($currentLead['mobile_raw'], -10)), {{ (int) ($currentLead['not_connected_attempts_count'] ?? 0) }})"
                             class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-base font-bold text-white shadow-sm hover:bg-emerald-500"
                         >
                             Call Now
@@ -258,13 +281,15 @@
                     @endif
                     <button
                         type="button"
+                        x-show="started"
+                        x-cloak
                         wire:click="openLogCallModal"
                         class="inline-flex flex-1 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-base font-semibold text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                     >
                         Log call result
                     </button>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Tap <strong>Call Now</strong> to open your phone dialer. When you return to the CRM, the log form opens automatically.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Tap <strong>Call Now</strong>. Log call result opens only after that. When you return to the CRM, the log form also opens by itself.</p>
 
                 <div class="flex flex-wrap gap-2">
                     <button type="button" wire:click="skipLead" class="text-sm font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">

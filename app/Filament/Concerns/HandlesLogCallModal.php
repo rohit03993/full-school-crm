@@ -2,6 +2,7 @@
 
 namespace App\Filament\Concerns;
 
+use App\Enums\CallQuickTag;
 use App\Enums\LicenseFeature;
 use App\Enums\VisitStatus;
 use App\Models\Student;
@@ -17,6 +18,8 @@ trait HandlesLogCallModal
 {
     public bool $showLogCallModal = false;
 
+    public ?string $logCallTagPick = null;
+
     public ?int $logCallStudentCaseId = null;
 
     /**
@@ -28,8 +31,8 @@ trait HandlesLogCallModal
      * @var array<string, mixed>
      */
     public array $logCallForm = [
-        'call_direction' => 'outgoing',
-        'call_connected' => true,
+        'call_direction' => null,
+        'call_connected' => null,
         'call_status' => null,
         'who_answered' => null,
         'visit_status' => null,
@@ -94,6 +97,44 @@ trait HandlesLogCallModal
         $this->showLogCallModal = false;
     }
 
+    public function updatedLogCallFormCallConnected(): void
+    {
+        $this->logCallForm['call_status'] = null;
+        $this->logCallForm['who_answered'] = null;
+        $this->logCallForm['visit_status'] = null;
+        $this->logCallForm['call_purpose'] = null;
+        $this->logCallForm['tags'] = [];
+        $this->logCallTagPick = null;
+        $this->logCallForm['next_followup_at'] = null;
+    }
+
+    public function updatedLogCallTagPick(?string $value): void
+    {
+        if (blank($value)) {
+            return;
+        }
+
+        if (array_key_exists($value, CallQuickTag::options())) {
+            $tags = array_values($this->logCallForm['tags'] ?? []);
+
+            if (! in_array($value, $tags, true)) {
+                $tags[] = $value;
+            }
+
+            $this->logCallForm['tags'] = $tags;
+        }
+
+        $this->logCallTagPick = null;
+    }
+
+    public function removeLogCallTag(string $value): void
+    {
+        $this->logCallForm['tags'] = array_values(array_filter(
+            $this->logCallForm['tags'] ?? [],
+            fn (mixed $tag): bool => (string) $tag !== $value,
+        ));
+    }
+
     public function updatedLogCallFormVisitStatus(?string $value): void
     {
         if ($this->logCallContext !== 'lead') {
@@ -136,9 +177,10 @@ trait HandlesLogCallModal
     {
         $this->logCallStudentCaseId = null;
         $this->logCallContext = 'lead';
+        $this->logCallTagPick = null;
         $this->logCallForm = [
-            'call_direction' => 'outgoing',
-            'call_connected' => true,
+            'call_direction' => null,
+            'call_connected' => null,
             'call_status' => null,
             'who_answered' => null,
             'visit_status' => null,

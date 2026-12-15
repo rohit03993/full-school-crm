@@ -184,6 +184,7 @@ class CallQueuePage extends Page
             if ($foundCurrent) {
                 $this->currentStudentId = $student->id;
                 $this->showLogCallModal = false;
+                $this->js("sessionStorage.removeItem('crmCallStartedFor')");
                 $this->refreshQueue($queue);
 
                 return;
@@ -226,6 +227,7 @@ class CallQueuePage extends Page
             ->success()
             ->send();
 
+        $this->js("sessionStorage.removeItem('crmCallStartedFor')");
         $this->currentStudentId = null;
         $this->dayListPassed = false;
         $this->refreshQueue($queue);
@@ -241,6 +243,7 @@ class CallQueuePage extends Page
                 $this->currentStudentId = (int) $lead['id'];
                 $this->dayListPassed = false;
                 $this->showLogCallModal = false;
+                $this->js("sessionStorage.removeItem('crmCallStartedFor')");
                 $this->refreshQueue($queue);
 
                 return;
@@ -253,6 +256,7 @@ class CallQueuePage extends Page
 
         $this->showLogCallModal = false;
         $this->dayListPassed = true;
+        $this->js("sessionStorage.removeItem('crmCallStartedFor')");
     }
 
     public function restartDayList(CallQueueService $queue): void

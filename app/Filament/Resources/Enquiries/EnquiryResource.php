@@ -118,12 +118,14 @@ class EnquiryResource extends Resource
                     ->placeholder('—')
                     ->badge()
                     ->color('info')
-                    ->toggleable(),
+                    ->toggleable()
+                    ->visibleFrom('lg'),
                 TextColumn::make('classTag.name')
                     ->label('Class')
                     ->placeholder('—')
                     ->badge()
-                    ->toggleable(),
+                    ->toggleable()
+                    ->visibleFrom('lg'),
                 TextColumn::make('course.name')
                     ->label('Course')
                     ->placeholder('Not decided')
@@ -150,6 +152,7 @@ class EnquiryResource extends Resource
                     ->label('Meeting for')
                     ->badge()
                     ->color('info')
+                    ->visibleFrom('lg')
                     ->formatStateUsing(fn (?string $state): string => MeetingForOptions::label($state))
                     ->description(fn (Enquiry $record): ?string => $record->lead_source?->value === 'walk_in'
                         ? 'Walk-in'

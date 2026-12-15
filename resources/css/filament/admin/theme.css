@@ -178,12 +178,16 @@
             @apply h-5 w-5;
         }
 
+        .fi-crm-back--with-title .fi-crm-back__row {
+            @apply flex-wrap;
+        }
+
         .fi-crm-back--with-title .fi-crm-back__title {
-            @apply block min-w-0 flex-1 truncate text-end text-sm font-semibold leading-tight text-gray-950 dark:text-white;
+            @apply mt-2 block w-full min-w-0 flex-none truncate text-start text-xl font-bold leading-tight text-gray-950 dark:text-white;
         }
 
         .fi-crm-back--with-title .fi-crm-back__hint {
-            @apply mt-0.5 line-clamp-1 text-xs leading-snug text-gray-500 dark:text-gray-400;
+            @apply mt-1 line-clamp-2 text-sm leading-snug text-gray-500 dark:text-gray-400;
         }
 
         /* Compact title lives in the Back row — do not also show Filament's H1. Student profile keeps its own header. */
@@ -882,12 +886,20 @@
 
         .fi-header-actions .fi-ac,
         .fi-header-actions-ctn > .fi-ac {
-            @apply w-full flex-wrap justify-end gap-1.5;
+            @apply w-full flex-wrap justify-start gap-2;
         }
 
         .fi-header-actions .fi-btn,
         .fi-header-actions-ctn .fi-btn {
-            @apply min-h-9 w-auto flex-none touch-manipulation px-2.5 text-xs;
+            @apply min-h-10 w-auto flex-none touch-manipulation px-3.5 text-sm;
+        }
+
+        .fi-pagination {
+            @apply flex items-center justify-start border-0 bg-transparent px-0 py-2;
+        }
+
+        .fi-pagination-records-per-page-select-ctn {
+            @apply col-start-1 justify-self-start;
         }
 
         .fi-topbar {
@@ -2806,14 +2818,72 @@
         max-width: 100% !important;
     }
 
-    .fi-ta-table.fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-cell:not(.fi-ta-selection-cell) {
-        display: grid !important;
-        grid-template-columns: minmax(5rem, 36%) minmax(0, 1fr);
-        column-gap: 0.75rem;
-        align-items: start;
-        max-width: 100%;
-        box-sizing: border-box;
-        padding-inline: 0.75rem !important;
+    @media (max-width: 1023px) {
+        .fi-main {
+            background: transparent;
+        }
+
+        .fi-ta-ctn {
+            background: transparent !important;
+            border-color: transparent !important;
+            box-shadow: none !important;
+            --tw-ring-shadow: 0 0 #0000 !important;
+        }
+
+        .fi-ta-header,
+        .fi-ta-header-ctn {
+            background: transparent !important;
+        }
+
+        .fi-ta-content-ctn {
+            background: transparent;
+            padding: 0.25rem 0 0.75rem;
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile {
+            display: block !important;
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile > thead {
+            display: none !important;
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody {
+            display: block !important;
+            white-space: normal !important;
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr {
+            display: block !important;
+            margin-bottom: 0.75rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            background: rgba(255, 255, 255, 0.78);
+            padding-top: 0.35rem;
+            padding-bottom: 0.5rem;
+            box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-cell:not(.fi-ta-selection-cell) {
+            display: grid !important;
+            width: 100% !important;
+            grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
+            column-gap: 0.75rem;
+            align-items: start;
+            max-width: 100%;
+            box-sizing: border-box;
+            padding-inline: 0.85rem !important;
+        }
+
+        .fi-ta-table.fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-cell[class*="lg:fi-visible"],
+        .fi-ta-header-cell[class*="lg:fi-visible"] {
+            display: none !important;
+        }
+
+        .fi-ta-filters-above-content-ctn .fi-ta-filters-trigger-action-ctn {
+            margin-inline-start: 0 !important;
+            justify-self: start;
+        }
     }
 
     .fi-ta-table-stacked-on-mobile .fi-ta-cell-label {
@@ -2830,8 +2900,8 @@
         grid-column: 2;
         min-width: 0;
         max-width: 100%;
-        overflow-wrap: anywhere;
-        word-break: break-word;
+        overflow-wrap: break-word;
+        word-break: normal;
     }
 
     .fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-cell:has(.fi-ta-actions) {
@@ -2842,7 +2912,44 @@
     .fi-ta-table-stacked-on-mobile .fi-ta-text-item {
         min-width: 0;
         max-width: 100%;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+        word-break: normal;
+    }
+
+    @media (max-width: 1023px) {
+        .crm-students-directory .fi-ta-table-stacked-on-mobile > tbody > tr {
+            display: flex !important;
+            align-items: center;
+            gap: 0.75rem;
+            min-height: 3.6rem;
+            padding: 0.85rem 1rem;
+        }
+
+        .crm-students-directory .fi-ta-table-stacked-on-mobile .fi-ta-cell-label {
+            display: none;
+        }
+
+        .crm-students-directory .fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-selection-cell {
+            position: static !important;
+            display: flex !important;
+            width: auto !important;
+            flex: 0 0 auto;
+            padding: 0 !important;
+        }
+
+        .crm-students-directory .fi-ta-table-stacked-on-mobile tbody > tr > .fi-ta-cell:not(.fi-ta-selection-cell) {
+            display: block !important;
+            flex: 1;
+            width: auto !important;
+            padding: 0 !important;
+        }
+
+        .crm-students-directory .fi-ta-table-stacked-on-mobile .fi-ta-text,
+        .crm-students-directory .fi-ta-table-stacked-on-mobile .fi-ta-text a {
+            font-size: 1.05rem;
+            font-weight: 700;
+            line-height: 1.35;
+        }
     }
 
     .fi-ta-table-stacked-on-mobile .fi-badge {
@@ -2956,6 +3063,15 @@ body.fi-body:has(.fi-student-profile-page) .fi-page-content {
 
 .fi-page:has(.fi-student-profile-shell) > .fi-crm-back,
 .fi-page:has(.fi-student-profile-page) > .fi-crm-back {
+    display: none !important;
+}
+
+/*
+ * Closed popups are empty grid rows. The grid gap still stacks them,
+ * which leaves a tall blank band above Back. Hide a row only while it
+ * has no open popup. This is the student page for every job role.
+ */
+.fi-student-profile-page > .fi-grid-col:not(:has(.fi-student-profile-shell)):not(:has(.fi-student-profile-tabs)):not(:has(.fixed)):not(:has([role='dialog'])) {
     display: none !important;
 }
 
@@ -3242,4 +3358,51 @@ body.fi-body:has(.fi-student-profile-page) .fi-page-content {
     html.fi:has(.crm-wa-global-inbox) .crm-pwa-install-banner {
         display: none !important;
     }
+}
+
+/*
+ * Light glass. The page is a pale colour. Cards are frosted white.
+ * Words on those cards stay dark. Coloured buttons are not frosted,
+ * so a light word stays on a dark button and a dark word stays on a light button.
+ * Dark mode is left alone.
+ */
+html:not(.dark) body.fi-body {
+    background-color: #e7eef6;
+    background-image:
+        radial-gradient(680px 420px at 100% 0%, rgba(253, 224, 71, 0.7), transparent 70%),
+        radial-gradient(640px 460px at 0% 100%, rgba(125, 211, 252, 0.75), transparent 72%);
+    background-attachment: fixed;
+    color: #0f172a;
+}
+
+html:not(.dark) .fi-main,
+html:not(.dark) .fi-main-ctn {
+    background: transparent;
+}
+
+html:not(.dark) .fi-topbar,
+html:not(.dark) .fi-sidebar.fi-main-sidebar,
+html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp,
+html:not(.dark) .fi-crm-back__link,
+html:not(.dark) .fi-section,
+html:not(.dark) .fi-modal-window,
+html:not(.dark) .fi-dropdown-panel,
+html:not(.dark) .fi-student-profile-card,
+html:not(.dark) .fi-student-profile-shell > .rounded-2xl,
+html:not(.dark) .fi-student-profile-page .grid > .overflow-hidden.rounded-2xl,
+html:not(.dark) .fi-ta-ctn,
+html:not(.dark) .fi-ta-table-stacked-on-mobile > tbody > tr {
+    background-color: rgba(255, 255, 255, 0.72);
+    border-color: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(18px);
+}
+
+html:not(.dark) .fi-student-profile-page .bg-slate-50 {
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+}
+
+html:not(.dark) .bg-amber-500.text-white,
+html:not(.dark) .bg-amber-400.text-white {
+    color: #111827;
 }
