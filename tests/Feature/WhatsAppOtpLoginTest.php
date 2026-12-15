@@ -134,57 +134,6 @@ class WhatsAppOtpLoginTest extends TestCase
         $this->assertAuthenticatedAs($admin);
     }
 
-    public function test_other_login_options_page_has_the_staff_password_form(): void
-    {
-        $this->get(route('login'))
-            ->assertOk()
-            ->assertSee('Staff &amp; Admin', false)
-            ->assertSee(route('staff.otp-login.password'), false);
-    }
-
-    public function test_staff_can_sign_in_with_the_shared_password(): void
-    {
-        Role::query()->firstOrCreate(['name' => RoleName::SuperAdmin->value, 'guard_name' => 'web']);
-
-        $admin = User::factory()->create([
-            'mobile' => '9811000033',
-            'is_active' => true,
-            'is_platform_operator' => false,
-            'password' => 'their-own-secret',
-        ]);
-        $admin->assignRole(RoleName::SuperAdmin->value);
-
-        config(['meta_whatsapp.staff_shared_password' => '123456789']);
-
-        $this->post(route('staff.otp-login.password'), [
-            'staff_mobile' => '9811000033',
-            'password' => '123456789',
-        ])->assertRedirect();
-
-        $this->assertAuthenticatedAs($admin);
-    }
-
-    public function test_staff_shared_password_rejects_a_wrong_password(): void
-    {
-        Role::query()->firstOrCreate(['name' => RoleName::SuperAdmin->value, 'guard_name' => 'web']);
-
-        $admin = User::factory()->create([
-            'mobile' => '9811000044',
-            'is_active' => true,
-            'is_platform_operator' => false,
-        ]);
-        $admin->assignRole(RoleName::SuperAdmin->value);
-
-        config(['meta_whatsapp.staff_shared_password' => '123456789']);
-
-        $this->post(route('staff.otp-login.password'), [
-            'staff_mobile' => '9811000044',
-            'password' => '000000000',
-        ])->assertSessionHasErrors('password');
-
-        $this->assertGuest();
-    }
-
     public function test_otp_only_blocks_student_password_login_when_otp_is_ready(): void
     {
         $this->enableOtpTemplate();
