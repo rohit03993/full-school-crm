@@ -8,44 +8,145 @@
 
 <div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-2xl lg:pb-6">
     @if ($showDayList ?? false)
+        @php
+            $phoneLead = $currentLead;
+            $phoneTotal = count($todayList ?? []);
+            $phonePlace = 1;
+            foreach (($todayList ?? []) as $phoneIndex => $phoneRow) {
+                if ((int) ($phoneRow['id'] ?? 0) === (int) ($phoneLead['id'] ?? 0)) {
+                    $phonePlace = $phoneIndex + 1;
+                    break;
+                }
+            }
+            $phoneLabel = $phoneLead['day_label'] ?? (
+                ! empty($phoneLead['is_new_today']) ? 'New' : (
+                    ! empty($phoneLead['is_overdue']) ? 'Overdue' : (
+                        ! empty($phoneLead['is_due_today']) ? 'Due today' : 'Not called'
+                    )
+                )
+            );
+            $phoneChip = match ($phoneLabel) {
+                'New' => 'bg-sky-100 text-sky-800',
+                'Overdue' => 'bg-red-100 text-red-800',
+                'Due today' => 'bg-amber-100 text-amber-900',
+                default => 'bg-gray-100 text-gray-700',
+            };
+        @endphp
         <div class="space-y-3 lg:hidden">
-            <p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
-                {{ $stats['queue_count'] ?? 0 }} left today · {{ $stats['calls_today'] ?? 0 }} calls logged
-            </p>
+            <div class="flex items-center justify-between gap-3">
+                <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                    @if ($phoneTotal > 0 && ! ($dayListPassed ?? false))
+                        {{ $phonePlace }} of {{ $phoneTotal }}
+                    @else
+                        Today
+                    @endif
+                </p>
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                    {{ $stats['queue_count'] ?? 0 }} left · {{ $stats['calls_today'] ?? 0 }} logged
+                </p>
+            </div>
 
-            @if (($todayList ?? []) === [])
-                <div class="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-white/20 dark:bg-gray-900">
+            @if ($phoneTotal === 0)
+                <div class="rounded-3xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center dark:border-white/20 dark:bg-gray-900">
                     <p class="text-lg font-semibold text-gray-950 dark:text-white">All done for today</p>
                     <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">No assigned leads are due for calling right now.</p>
                 </div>
+            @elseif ($dayListPassed ?? false)
+                <div class="rounded-3xl bg-white px-6 py-14 text-center shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <p class="text-lg font-semibold text-gray-950 dark:text-white">You have seen everyone</p>
+                    <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Skipped people are still in today's list.</p>
+                    <button type="button" wire:click="restartDayList" class="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-950 px-5 text-base font-bold text-white">
+                        Back to the first person
+                    </button>
+                </div>
             @else
-                <div class="space-y-2">
-                    @foreach ($todayList as $lead)
-                        @php
-                            $chip = match ($lead['day_label'] ?? 'Not called') {
-                                'New' => 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200',
-                                'Overdue' => 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-200',
-                                'Due today' => 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200',
-                                default => 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-200',
-                            };
-                        @endphp
-                        <div class="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                            <div class="min-w-0 flex-1">
-                                <a href="{{ $lead['profile_url'] }}" class="block truncate text-base font-bold text-gray-950 dark:text-white">{{ $lead['name'] }}</a>
-                                <p class="truncate text-sm text-gray-500 dark:text-gray-400">{{ $lead['course'] }}</p>
-                                <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold uppercase {{ $chip }}">{{ $lead['day_label'] }}</span>
+                <div class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-white/10">
+                        <p class="text-xs font-bold uppercase tracking-wide text-gray-500">Now calling</p>
+                        <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase {{ $phoneChip }}">{{ $phoneLabel }}</span>
+                    </div>
+                    <div class="space-y-4 px-4 py-5">
+                        <div>
+                            <h2 class="text-2xl font-bold leading-tight text-gray-950 dark:text-white">{{ $phoneLead['name'] }}</h2>
+                            @if ($phoneLead['father_name'])
+                                <p class="mt-1 text-sm text-gray-500">Parent: {{ $phoneLead['father_name'] }}</p>
+                            @endif
+                            <p class="mt-3 text-2xl font-bold tracking-wide text-primary-600">{{ $phoneLead['mobile_display'] }}</p>
+                            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $phoneLead['course'] }} · {{ $phoneLead['status_label'] }}</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="rounded-2xl bg-gray-50 px-3 py-2 dark:bg-white/5">
+                                <p class="text-[11px] font-semibold uppercase text-gray-500">Failed tries</p>
+                                <p class="text-base font-bold text-gray-950 dark:text-white">{{ $phoneLead['not_connected_attempts_count'] }}/3</p>
                             </div>
-                            @if (($lead['can_view_mobile'] ?? false) && filled($lead['mobile_raw'] ?? null))
+                            @if (! empty($phoneLead['is_due_today']) && filled($phoneLead['next_followup_time'] ?? null))
+                                <div class="rounded-2xl bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
+                                    <p class="text-[11px] font-semibold uppercase text-amber-700">Call at</p>
+                                    <p class="text-base font-bold text-amber-950 dark:text-amber-100">{{ $phoneLead['next_followup_time'] }}</p>
+                                </div>
+                            @elseif (! empty($phoneLead['is_overdue']) && filled($phoneLead['next_followup_at'] ?? null))
+                                <div class="rounded-2xl bg-red-50 px-3 py-2 dark:bg-red-500/10">
+                                    <p class="text-[11px] font-semibold uppercase text-red-700">Was due</p>
+                                    <p class="text-sm font-bold text-red-950 dark:text-red-100">{{ $phoneLead['next_followup_at'] }}</p>
+                                </div>
+                            @else
+                                <div class="rounded-2xl bg-gray-50 px-3 py-2 dark:bg-white/5">
+                                    <p class="text-[11px] font-semibold uppercase text-gray-500">Calls so far</p>
+                                    <p class="text-base font-bold text-gray-950 dark:text-white">{{ $phoneLead['total_calls'] }}</p>
+                                </div>
+                            @endif
+                        </div>
+
+                        @if ($phoneLead['calling_handoff_note'])
+                            <p class="rounded-2xl bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-200">{{ $phoneLead['calling_handoff_note'] }}</p>
+                        @endif
+
+                        <div class="grid grid-cols-2 gap-2">
+                            @if (($phoneLead['can_view_mobile'] ?? false) && filled($phoneLead['mobile_raw'] ?? null))
                                 <button
                                     type="button"
-                                    onclick="window.CrmPendingCall.start({{ $lead['id'] }}, @js($lead['name']), @js($lead['mobile_display']), @js('tel:+91'.substr($lead['mobile_raw'], -10)), {{ (int) ($lead['not_connected_attempts_count'] ?? 0) }})"
-                                    class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-4 text-base font-bold text-white"
+                                    onclick="window.CrmPendingCall.start({{ $phoneLead['id'] }}, @js($phoneLead['name']), @js($phoneLead['mobile_display']), @js('tel:+91'.substr($phoneLead['mobile_raw'], -10)), {{ (int) ($phoneLead['not_connected_attempts_count'] ?? 0) }})"
+                                    class="col-span-2 inline-flex min-h-14 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-bold text-white"
                                 >
                                     Call
                                 </button>
                             @endif
+                            <button type="button" wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-gray-300 bg-white text-sm font-bold text-gray-800">
+                                Log result
+                            </button>
+                            <button type="button" wire:click="skipToNextDayLead" class="inline-flex min-h-12 items-center justify-center rounded-2xl bg-gray-950 text-sm font-bold text-white">
+                                Skip
+                            </button>
                         </div>
-                    @endforeach
+                        <a href="{{ $phoneLead['profile_url'] }}" class="block text-center text-sm font-semibold text-primary-600">Open full profile</a>
+                    </div>
+                </div>
+
+                <div class="rounded-3xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="border-b border-gray-100 px-4 py-3 dark:border-white/10">
+                        <p class="text-xs font-bold uppercase tracking-wide text-gray-500">Past calls</p>
+                    </div>
+                    @if (($recentCalls ?? []) === [])
+                        <p class="px-4 py-4 text-sm text-gray-500">No past calls yet.</p>
+                    @else
+                        <div class="divide-y divide-gray-100 dark:divide-white/10">
+                            @foreach ($recentCalls as $past)
+                                <div class="px-4 py-3">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <p class="text-sm font-semibold {{ ($past['connected'] ?? false) ? 'text-emerald-700' : 'text-gray-900 dark:text-white' }}">{{ $past['status'] }}</p>
+                                        <p class="shrink-0 text-xs text-gray-500">{{ $past['when'] }}</p>
+                                    </div>
+                                    @if ($past['by'])
+                                        <p class="mt-0.5 text-xs text-gray-500">By {{ $past['by'] }}</p>
+                                    @endif
+                                    @if ($past['notes'])
+                                        <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">{{ $past['notes'] }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             @endif
         </div>

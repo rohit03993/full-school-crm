@@ -7,6 +7,7 @@ use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Enums\StaffJobRole;
 use App\Models\Student;
+use App\Models\StudentCall;
 use App\Support\CrmAccess;
 use App\Support\FeatureGate;
 use App\Services\CallLogService;
@@ -84,6 +85,13 @@ class CallQueuePage extends Page
      */
     public array $todayLeads = [];
 
+    /**
+     * @var array<int, array<string, mixed>>
+     */
+    public array $recentCalls = [];
+
+    public bool $dayListPassed = false;
+
     public function mount(CallQueueService $queue): void
     {
         $this->refreshQueue($queue);
@@ -136,8 +144,31 @@ class CallQueuePage extends Page
             $current = $students->first();
         }
 
+        $keptId = $this->currentStudentId;
         $this->currentStudentId = $current?->id;
         $this->currentLead = $current ? $queue->leadPayload($current) : null;
+
+        if ($this->counsellorOnPhoneQueue()) {
+            $ordered = $this->todayList();
+            $match = null;
+
+            if ($keptId) {
+                foreach ($ordered as $lead) {
+                    if ((int) ($lead['id'] ?? 0) === (int) $keptId) {
+                        $match = $lead;
+                        break;
+                    }
+                }
+            }
+
+            $pick = $match ?? ($ordered[0] ?? null);
+            $this->currentStudentId = $pick['id'] ?? null;
+            $this->currentLead = $pick;
+            $this->recentCalls = $this->recentCallsForCurrent();
+        } else {
+            $this->recentCalls = [];
+        }
+
         $this->scheduledLeads = $queue->scheduledQueue($staff, 15)
             ->map(fn (Student $student): array => $queue->leadPayload($student))
             ->values()
@@ -196,7 +227,72 @@ class CallQueuePage extends Page
             ->send();
 
         $this->currentStudentId = null;
+        $this->dayListPassed = false;
         $this->refreshQueue($queue);
+    }
+
+    public function skipToNextDayLead(CallQueueService $queue): void
+    {
+        $ordered = $this->todayList();
+        $found = false;
+
+        foreach ($ordered as $lead) {
+            if ($found) {
+                $this->currentStudentId = (int) $lead['id'];
+                $this->dayListPassed = false;
+                $this->showLogCallModal = false;
+                $this->refreshQueue($queue);
+
+                return;
+            }
+
+            if ((int) ($lead['id'] ?? 0) === (int) $this->currentStudentId) {
+                $found = true;
+            }
+        }
+
+        $this->showLogCallModal = false;
+        $this->dayListPassed = true;
+    }
+
+    public function restartDayList(CallQueueService $queue): void
+    {
+        $this->dayListPassed = false;
+        $this->currentStudentId = null;
+        $this->showLogCallModal = false;
+        $this->refreshQueue($queue);
+    }
+
+    private function counsellorOnPhoneQueue(): bool
+    {
+        $user = Auth::user();
+
+        return $user !== null && in_array(StaffJobRole::Counsellor->value, CrmAccess::jobRoleNamesFor($user), true);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function recentCallsForCurrent(): array
+    {
+        if (! $this->currentStudentId) {
+            return [];
+        }
+
+        return StudentCall::query()
+            ->where('student_id', $this->currentStudentId)
+            ->with('staff:id,name')
+            ->orderByDesc('called_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (StudentCall $call): array => [
+                'when' => $call->called_at?->timezone(config('app.timezone'))->format('d M, h:i A'),
+                'status' => $call->call_status?->label() ?? 'Call',
+                'connected' => (bool) $call->call_status?->isConnected(),
+                'notes' => filled($call->call_notes) ? $call->call_notes : null,
+                'by' => $call->staff?->name,
+            ])
+            ->all();
     }
 
     /**
@@ -251,7 +347,9 @@ class CallQueuePage extends Page
                     'currentLead' => $this->currentLead,
                     'scheduledLeads' => collect($this->scheduledLeads),
                     'todayList' => $this->todayList(),
-                    'showDayList' => in_array(StaffJobRole::Counsellor->value, CrmAccess::jobRoleNamesFor(Auth::user()), true),
+                    'recentCalls' => $this->recentCalls,
+                    'dayListPassed' => $this->dayListPassed,
+                    'showDayList' => $this->counsellorOnPhoneQueue(),
                     'showLogCallModal' => $this->showLogCallModal,
                     'logCallForm' => $this->logCallForm,
                     'logCallContext' => $this->logCallContext,
