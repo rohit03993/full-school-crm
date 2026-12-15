@@ -2,8 +2,8 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="fi-section max-w-full overflow-x-clip rounded-xl shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10">
-    <div class="border-b border-gray-100 px-4 py-4 sm:px-6 dark:border-white/10">
+<div class="fi-section fi-follow-up-block max-w-full overflow-x-clip rounded-xl shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10">
+    <div class="fi-follow-up-block__head border-b border-gray-100 px-4 py-4 sm:px-6 dark:border-white/10">
         <h3 class="text-base font-semibold text-gray-950 dark:text-white">{{ $title }}</h3>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $description }}</p>
         @if (($total ?? 0) > ($shown ?? 0))
@@ -44,7 +44,7 @@
                                 : $enquiry?->course?->name;
                         @endphp
                         <tr class="hover:bg-gray-50/80 dark:hover:bg-white/5">
-                            <td class="whitespace-nowrap px-4 py-3" data-label="Callback">
+                            <td class="crm-responsive-table__wide whitespace-nowrap px-4 py-3" data-label="Callback">
                                 <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $followUpAt?->format('d M Y, h:i A') }}</p>
                                 <p @class([
                                     'mt-0.5 text-xs font-medium',

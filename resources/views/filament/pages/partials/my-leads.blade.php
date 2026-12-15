@@ -2,45 +2,33 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-3xl lg:pb-6">
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        @foreach ([
-            ['label' => 'Total', 'value' => $stats['total'] ?? 0],
-            ['label' => 'Uncalled', 'value' => $stats['uncalled'] ?? 0],
-            ['label' => 'Called', 'value' => $stats['called'] ?? 0],
-            ['label' => 'Due calls', 'value' => $stats['due_call_followups'] ?? 0],
-        ] as $stat)
-            <div class="rounded-xl bg-white px-3 py-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $stat['label'] }}</p>
-                <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ $stat['value'] }}</p>
-            </div>
-        @endforeach
-    </div>
+<div class="mx-auto max-w-lg space-y-3 pb-24 lg:max-w-3xl lg:space-y-4 lg:pb-6">
+    <x-crm.stat-tiles :stats="[
+        ['label' => 'Total', 'value' => $stats['total'] ?? 0, 'tone' => 'primary'],
+        ['label' => 'Uncalled', 'value' => $stats['uncalled'] ?? 0, 'tone' => 'success'],
+        ['label' => 'Called', 'value' => $stats['called'] ?? 0, 'tone' => 'info'],
+        ['label' => 'Due calls', 'value' => $stats['due_call_followups'] ?? 0, 'tone' => 'warning'],
+    ]" />
 
-    <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-        <div class="fi-crm-form space-y-3">
-            <input
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search name, mobile, enquiry no."
-                class="fi-crm-input block w-full"
-            />
+    <div class="fi-my-lead-panel rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-950/[0.06] sm:p-4 dark:bg-gray-900 dark:ring-white/10">
+        <input
+            type="search"
+            wire:model.live.debounce.300ms="search"
+            placeholder="Search name, mobile, enquiry no."
+            aria-label="Search my leads"
+            class="fi-crm-input block min-h-11 w-full"
+        />
 
-            <div class="flex flex-wrap gap-2">
-                @foreach (['all' => 'All', 'uncalled' => 'Uncalled', 'called' => 'Called'] as $value => $label)
-                    <button
-                        type="button"
-                        wire:click="$set('calledFilter', '{{ $value }}')"
-                        @class([
-                            'rounded-full px-3 py-1.5 text-xs font-semibold transition touch-manipulation',
-                            'bg-primary-600 text-white shadow-sm' => $calledFilter === $value,
-                            'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300 dark:hover:bg-white/15' => $calledFilter !== $value,
-                        ])
-                    >
-                        {{ $label }}
-                    </button>
-                @endforeach
-            </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+            @foreach (['all' => 'All', 'uncalled' => 'Uncalled', 'called' => 'Called'] as $value => $label)
+                <button
+                    type="button"
+                    wire:click="$set('calledFilter', '{{ $value }}')"
+                    @class(['crm-chip', 'crm-chip--active' => $calledFilter === $value])
+                >
+                    {{ $label }}
+                </button>
+            @endforeach
         </div>
     </div>
 
@@ -63,11 +51,9 @@
                 @endphp
                 <a
                     href="{{ $student ? StudentProfilePage::getUrl(['record' => $student->id]) : '#' }}"
-                    class="group flex w-full touch-manipulation items-center gap-3 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm transition hover:border-primary-400/60 hover:bg-primary-500/[0.03] hover:shadow-md active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-primary-500/50 sm:gap-4 sm:p-4"
+                    class="fi-my-lead-card group flex w-full touch-manipulation items-center gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-gray-950/[0.06] transition hover:ring-primary-400/50 active:scale-[0.99] dark:bg-gray-900 dark:ring-white/10 sm:gap-4 sm:p-4"
                 >
-                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-500/15 to-primary-600/5 ring-1 ring-primary-500/10">
-                        <x-filament::icon icon="heroicon-o-user" class="h-5 w-5 text-primary-600 dark:text-primary-400" />
-                    </div>
+                    <x-crm.avatar :name="$student?->name" class="!h-12 !w-12 !text-base" />
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -75,9 +61,7 @@
                                 {{ $student?->name ?? 'Unknown' }}
                             </p>
                             @if ($student && (int) $student->total_calls === 0)
-                                <span class="inline-flex shrink-0 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-400">
-                                    Uncalled
-                                </span>
+                                <x-crm.badge tone="success">Uncalled</x-crm.badge>
                             @endif
                         </div>
 

@@ -68,12 +68,16 @@ class MyLeadsService
     {
         if (filled($search)) {
             $term = trim($search);
-            $query->where(function (Builder $inner) use ($term): void {
+            $digits = preg_replace('/\D/', '', $term) ?? '';
+            $query->where(function (Builder $inner) use ($term, $digits): void {
                 $inner->where('enquiry_number', 'like', '%'.strtoupper($term).'%')
-                    ->orWhereHas('student', function (Builder $studentQuery) use ($term): void {
+                    ->orWhereHas('student', function (Builder $studentQuery) use ($term, $digits): void {
                         $studentQuery->where('name', 'like', '%'.$term.'%')
-                            ->orWhere('mobile', 'like', '%'.preg_replace('/\D/', '', $term).'%')
                             ->orWhere('father_name', 'like', '%'.$term.'%');
+
+                        if ($digits !== '') {
+                            $studentQuery->orWhere('mobile', 'like', '%'.$digits.'%');
+                        }
                     });
             });
         }

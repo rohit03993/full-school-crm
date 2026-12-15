@@ -2588,7 +2588,8 @@
 
         .crm-responsive-table > table > tbody > tr > td > * {
             @apply min-w-0 max-w-full;
-            overflow-wrap: anywhere;
+            overflow-wrap: normal;
+            word-break: normal;
         }
 
         /* Long text and form controls get the full card width instead of half */
@@ -2793,11 +2794,17 @@
         overflow: hidden !important;
     }
 
-    /* Open menu must cover the bottom tabs. Both are z-30, and the tabs
-       are painted later, so they used to hide the last menu links. */
+    /* Open menu must cover the bottom tabs and the green Call bar.
+       The tabs are z-30. The Call bar is z-35. The menu is z-50,
+       so the last menu links stay visible and tappable. */
     .fi-sidebar.fi-sidebar-open,
     .fi-sidebar-close-overlay {
-        z-index: 40 !important;
+        z-index: 50 !important;
+    }
+
+    .fi-body:has(.fi-mobile-bottom-nav) .fi-student-profile-mobile-call__bar {
+        bottom: calc(4.25rem + env(safe-area-inset-bottom)) !important;
+        z-index: 35 !important;
     }
 
     .fi-sidebar.fi-sidebar-open .fi-sidebar-nav {
@@ -3431,4 +3438,28 @@ html:not(.dark) .fi-student-profile-page .bg-slate-50 {
 html:not(.dark) .bg-amber-500.text-white,
 html:not(.dark) .bg-amber-400.text-white {
     color: #111827;
+}
+
+html:not(.dark) .fi-my-lead-card,
+html:not(.dark) .fi-my-lead-panel,
+html:not(.dark) .crm-stat {
+    background-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(18px);
+}
+
+@media (max-width: 1023px) {
+    .fi-follow-up-block {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        border-radius: 0;
+    }
+
+    .fi-follow-up-block__head {
+        border-bottom-width: 0;
+        background: transparent;
+        padding-left: 0.25rem;
+        padding-right: 0.25rem;
+        padding-bottom: 0.5rem;
+    }
 }
