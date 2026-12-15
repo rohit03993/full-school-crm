@@ -29,8 +29,12 @@ function isIos() {
     return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
-function isMobile() {
-    return window.matchMedia('(max-width: 1023px)').matches;
+function isPhone() {
+    const narrow = window.matchMedia('(max-width: 1023px)').matches;
+    const touchScreen = window.matchMedia('(pointer: coarse)').matches;
+    const phoneAgent = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    return narrow && (touchScreen || phoneAgent);
 }
 
 function isDismissed() {
@@ -40,8 +44,13 @@ function isDismissed() {
 }
 
 function dismissInstallPrompt() {
-    localStorage.setItem(dismissKey(), String(Date.now() + DISMISS_MS));
     hideBanner();
+
+    try {
+        localStorage.setItem(dismissKey(), String(Date.now() + DISMISS_MS));
+    } catch {
+        // The box is already hidden. Remembering the choice can fail in a locked browser.
+    }
 }
 
 function shouldOfferInstallByContext() {
@@ -60,7 +69,7 @@ function canUseNativeInstall() {
 }
 
 function canUseIosGuide() {
-    return isIos() && isMobile();
+    return isIos() && isPhone();
 }
 
 function shouldShowInstallUi() {
@@ -85,18 +94,16 @@ function hideInstallTriggers() {
 }
 
 function hideBanner() {
-    const banner = document.getElementById('crm-pwa-install-banner');
-
-    if (banner) {
+    document.querySelectorAll('.crm-pwa-install-banner').forEach((banner) => {
         banner.hidden = true;
         banner.classList.add('crm-pwa-install-banner--hidden');
-    }
+    });
 }
 
 function showBanner() {
     const banner = document.getElementById('crm-pwa-install-banner');
 
-    if (! banner || ! isMobile() || ! shouldShowInstallUi()) {
+    if (! banner || ! isPhone() || ! shouldShowInstallUi()) {
         return;
     }
 
@@ -175,16 +182,33 @@ async function triggerInstall() {
     }
 }
 
+let controlsBound = false;
+
 function bindInstallControls() {
-    document.querySelectorAll('[data-crm-pwa-install]').forEach((element) => {
-        element.addEventListener('click', (event) => {
+    if (controlsBound) {
+        return;
+    }
+
+    controlsBound = true;
+
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-crm-pwa-install]')) {
             event.preventDefault();
             triggerInstall();
-        });
-    });
 
-    document.querySelector('[data-crm-pwa-dismiss]')?.addEventListener('click', () => {
-        dismissInstallPrompt();
+            return;
+        }
+
+        if (event.target.closest('[data-crm-pwa-dismiss]')) {
+            event.preventDefault();
+            dismissInstallPrompt();
+
+            return;
+        }
+
+        if (event.target.closest('[data-crm-pwa-ios-close]')) {
+            hideIosGuide();
+        }
     });
 
     document.querySelectorAll('[data-crm-pwa-ios-close]').forEach((button) => {
@@ -199,7 +223,7 @@ function bindInstallControls() {
 }
 
 function scheduleBanner() {
-    if (! isMobile() || ! shouldShowInstallUi()) {
+    if (! isPhone() || ! shouldShowInstallUi()) {
         return;
     }
 
@@ -245,6 +269,12 @@ function initPwaInstall() {
         showInstallTriggers();
         scheduleBanner();
     }
+
+    document.addEventListener('livewire:navigated', () => {
+        if (! isPhone() || isDismissed()) {
+            hideBanner();
+        }
+    });
 
     window.addEventListener('appinstalled', () => {
         deferredPrompt = null;
