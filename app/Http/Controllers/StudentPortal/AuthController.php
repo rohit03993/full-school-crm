@@ -28,7 +28,7 @@ class AuthController extends Controller
             'otpOnly' => ! $otp->passwordLoginAllowed(),
             'otpSent' => (bool) session('otp_sent'),
             'otpMobile' => session('otp_mobile', old('mobile')),
-            'loginTab' => session('login_tab', request('tab', $otp->passwordLoginAllowed() ? 'password' : 'otp')),
+            'loginTab' => session('login_tab', request('tab', $otp->isAvailable() ? 'otp' : 'password')),
         ]);
     }
 
