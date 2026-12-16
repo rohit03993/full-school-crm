@@ -102,7 +102,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): string => view('filament.partials.pwa-head')->render()
-                    .view('filament.partials.course-plan-colors')->render(),
+                    .view('filament.partials.course-plan-colors')->render()
+                    .view('filament.partials.livewire-error-reason')->render(),
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,

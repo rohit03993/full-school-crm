@@ -10,6 +10,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -62,20 +63,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
-            if ($exception instanceof AuthenticationException) {
+            if ($exception instanceof AuthenticationException || $exception instanceof ValidationException) {
                 return null;
             }
 
-            if ($exception instanceof HttpExceptionInterface) {
-                return null;
-            }
+            $status = $exception instanceof HttpExceptionInterface
+                ? $exception->getStatusCode()
+                : 500;
 
-            $message = CrmLivewireErrors::messageFor($exception);
-
-            if ($request->header('X-Livewire-Navigate')) {
-                return response($message, 500);
-            }
-
-            return null;
+            return response(CrmLivewireErrors::messageFor($exception), $status)
+                ->header('Content-Type', 'text/plain; charset=UTF-8');
         });
     })->create();

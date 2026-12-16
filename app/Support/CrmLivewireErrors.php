@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Filament\Notifications\Notification;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -38,10 +39,14 @@ class CrmLivewireErrors
 
     public static function messageFor(Throwable $exception): string
     {
+        if ($exception instanceof TokenMismatchException) {
+            return 'This page has expired. Refresh the page, then try again.';
+        }
+
         $message = trim($exception->getMessage());
 
         if ($message === '') {
-            return 'An unexpected error occurred. Check storage/logs/laravel.log for details.';
+            return 'The server did not say why. Check storage/logs/laravel.log on the school server.';
         }
 
         if (app()->hasDebugModeEnabled()) {
