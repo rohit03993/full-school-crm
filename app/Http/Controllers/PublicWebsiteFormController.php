@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\WebsiteForm;
 use App\Services\WebsiteFormIntakeService;
 use App\Support\InstituteSettings;
+use App\Support\WebsiteFormAnswers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -42,48 +42,11 @@ class PublicWebsiteFormController extends Controller
                 ->with('saved', true);
         }
 
-        $rules = [
-            'student_name' => ['required', 'string', 'max:120'],
-            'mobile' => ['required', 'string', 'max:20'],
-        ];
-        $attributes = [
-            'student_name' => "student's name",
-            'mobile' => 'mobile number',
-        ];
-
-        if (filled($form->parent_field)) {
-            $rules['parent_name'] = ['required', 'string', 'max:120'];
-            $attributes['parent_name'] = "parent's name";
-        }
-
-        foreach ($form->questions() as $question) {
-            $rule = ['required', 'string', 'max:120'];
-            $options = $form->choiceOptions($question);
-
-            if ($options !== []) {
-                $rule[] = Rule::in($options);
-            }
-
-            $rules['answers.'.$question['key']] = $rule;
-            $attributes['answers.'.$question['key']] = $question['label'];
-        }
-
-        $validated = $request->validate($rules, [
+        $validated = $request->validate(WebsiteFormAnswers::rules($form), [
             'mobile.required' => 'Enter a 10-digit mobile number.',
-        ], $attributes);
+        ], WebsiteFormAnswers::attributes($form));
 
-        $payload = [
-            $form->name_field => $validated['student_name'],
-            $form->mobile_field => $validated['mobile'],
-        ];
-
-        if (filled($form->parent_field)) {
-            $payload[$form->parent_field] = $validated['parent_name'];
-        }
-
-        foreach ($form->questions() as $question) {
-            $payload[$question['key']] = $validated['answers'][$question['key']] ?? '';
-        }
+        $payload = WebsiteFormAnswers::payload($form, $validated);
 
         try {
             $intake->accept($form, $payload);
@@ -91,7 +54,7 @@ class PublicWebsiteFormController extends Controller
             $errors = $exception->errors();
             $mobileKey = $form->mobile_field;
 
-            if (isset($errors[$mobileKey])) {
+            if ($mobileKey !== 'mobile' && isset($errors[$mobileKey])) {
                 $errors['mobile'] = $errors[$mobileKey];
                 unset($errors[$mobileKey]);
             }

@@ -2,71 +2,66 @@
 
 namespace App\Http\Controllers\PublicSite;
 
-use App\Enums\LeadTagKind;
 use App\Enums\LicenseFeature;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StorePublicEnquiryRequest;
-use App\Models\LeadTag;
-use App\Services\EnquiryService;
-use App\Support\EnquiryFormClassOptions;
+use App\Services\WebsiteFormIntakeService;
+use App\Support\ContactWebsiteForm;
 use App\Support\FeatureGate;
-use App\Support\UttarPradeshCities;
+use App\Support\WebsiteFormAnswers;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ContactController extends Controller
 {
     public function __invoke(): View
     {
+        $form = ContactWebsiteForm::form();
+
         return view('public.contact', [
-            'classOptions' => EnquiryFormClassOptions::choices(),
-            'cities' => UttarPradeshCities::names(),
-            'defaultCity' => UttarPradeshCities::DEFAULT,
-            'enquiriesEnabled' => FeatureGate::enabled(LicenseFeature::Enquiries),
+            'form' => $form,
+            'enquiriesEnabled' => FeatureGate::enabled(LicenseFeature::Enquiries) && $form->isActive(),
         ]);
     }
 
-    public function store(StorePublicEnquiryRequest $request, EnquiryService $enquiryService): RedirectResponse
+    public function store(Request $request, WebsiteFormIntakeService $intake): RedirectResponse
     {
-        if (! FeatureGate::enabled(LicenseFeature::Enquiries)) {
+        $form = ContactWebsiteForm::form();
+
+        if (! FeatureGate::enabled(LicenseFeature::Enquiries) || ! $form->isActive()) {
             abort(404);
         }
 
-        $validated = $request->validated();
-        $choice = (string) $validated['course_choice'];
-        $className = EnquiryFormClassOptions::classNameFor($choice);
+        $validated = $request->validate(WebsiteFormAnswers::rules($form), [
+            'mobile.required' => 'Enter a 10-digit WhatsApp number.',
+        ], WebsiteFormAnswers::attributes($form));
 
-        $enquiry = $enquiryService->create([
-            'name' => $validated['name'],
-            'father_name' => $validated['father_name'],
-            'mobile' => $validated['mobile'],
-            'email' => $validated['email'] ?? null,
-            'date_of_birth' => $validated['date_of_birth'] ?? null,
-            'gender' => $validated['gender'],
-            'course_id' => EnquiryFormClassOptions::courseIdFor($choice),
-            'city' => $validated['city'],
-            'state' => 'Uttar Pradesh',
-            'message' => $validated['message'] ?? null,
-        ]);
+        try {
+            $saved = $intake->accept($form, WebsiteFormAnswers::payload($form, $validated));
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            $nameKey = $form->name_field;
+            $mobileKey = $form->mobile_field;
 
-        if ($className !== null) {
-            $tag = LeadTag::query()->firstOrCreate(
-                [
-                    'kind' => LeadTagKind::ClassName->value,
-                    'name_key' => mb_strtolower($className),
-                ],
-                [
-                    'name' => $className,
-                ],
-            );
-            $enquiry->update(['lead_class_tag_id' => $tag->id]);
+            if ($nameKey !== 'student_name' && isset($errors[$nameKey])) {
+                $errors['student_name'] = $errors[$nameKey];
+                unset($errors[$nameKey]);
+            }
+
+            if ($mobileKey !== 'mobile' && isset($errors[$mobileKey])) {
+                $errors['mobile'] = $errors[$mobileKey];
+                unset($errors[$mobileKey]);
+            }
+
+            throw ValidationException::withMessages($errors);
         }
 
         return redirect()
             ->route('contact')
             ->with('enquiry_success', [
-                'number' => $enquiry->enquiry_number,
-                'name' => $enquiry->student->name,
+                'number' => $saved['enquiry']->enquiry_number,
+                'name' => $saved['enquiry']->student->name,
             ]);
     }
 }

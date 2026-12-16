@@ -19,6 +19,7 @@ class WebsiteForm extends Model
         'parent_field',
         'extra_fields',
         'asks_one_by_one',
+        'is_contact_page',
         'whatsapp_enabled',
         'whatsapp_live_campaign_id',
         'template_fields',
@@ -33,6 +34,7 @@ class WebsiteForm extends Model
             'template_fields' => 'array',
             'extra_fields' => 'array',
             'asks_one_by_one' => 'boolean',
+            'is_contact_page' => 'boolean',
         ];
     }
 
@@ -119,6 +121,10 @@ class WebsiteForm extends Model
 
     public function publicUrl(): string
     {
+        if ($this->is_contact_page === true) {
+            return route('contact');
+        }
+
         return url('/f/'.$this->slug);
     }
 

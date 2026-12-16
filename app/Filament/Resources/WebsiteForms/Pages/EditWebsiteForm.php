@@ -40,6 +40,11 @@ class EditWebsiteForm extends EditRecord
     {
         $data = WebsiteFormResource::prepareFormData($data);
 
+        if ($this->record instanceof WebsiteForm && $this->record->is_contact_page === true) {
+            $data['asks_one_by_one'] = true;
+            $data['is_contact_page'] = true;
+        }
+
         if ($data['whatsapp_enabled'] && blank($data['whatsapp_live_campaign_id'] ?? null)) {
             throw ValidationException::withMessages([
                 'whatsapp_live_campaign_id' => 'Choose a live campaign before turning WhatsApp on.',

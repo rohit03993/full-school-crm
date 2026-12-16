@@ -70,7 +70,7 @@ class WebsiteFormResource extends Resource
     {
         return $schema->components([
             Section::make('Form')
-                ->description('Approve the form, then copy its link. Put that link on any website, message, or poster.')
+                ->description('Approve the form, then copy its link. Put that link on any website, message, or poster. The Contact page row is the enquiry form on the school website. Edit that row to change its questions and WhatsApp message.')
                 ->schema([
                     TextInput::make('name')
                         ->required()
@@ -107,6 +107,7 @@ class WebsiteFormResource extends Resource
                     Toggle::make('asks_one_by_one')
                         ->label('Ask one question at a time')
                         ->default(false)
+                        ->visible(fn (?WebsiteForm $record): bool => $record?->is_contact_page !== true)
                         ->helperText('Off keeps every question on one page. On shows one question, then the next. The lead and the WhatsApp message work the same either way.'),
                     Textarea::make('extra_fields_text')
                         ->label('More questions')

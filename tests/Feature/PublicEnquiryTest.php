@@ -3,13 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\CourseStatus;
-use App\Enums\Gender;
 use App\Enums\LeadTagKind;
 use App\Models\Course;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
 use App\Models\Setting;
 use App\Models\Student;
+use App\Models\WebsiteForm;
+use App\Support\ContactWebsiteForm;
 use App\Support\EnquiryFormClassOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -22,9 +23,9 @@ class PublicEnquiryTest extends TestCase
     {
         $this->get(route('contact'))
             ->assertOk()
-            ->assertSee('What is the student\'s name?', false)
+            ->assertSee("What is the student's name?")
             ->assertSee('1 of 6')
-            ->assertSee('WhatsApp number?', false);
+            ->assertSee('WhatsApp number?');
     }
 
     public function test_public_enquiry_creates_student_enquiry_and_visit(): void
@@ -40,18 +41,14 @@ class PublicEnquiryTest extends TestCase
         ]);
 
         $this->createBatchForCourse($course);
+        $this->useClass($course->name);
 
-        $response = $this->post(route('contact.enquiry'), [
-            'name' => 'Rahul Sharma',
-            'father_name' => 'Mr Sharma',
+        $response = $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Rahul Sharma',
+            'parent_name' => 'Mr Sharma',
             'mobile' => '9876543210',
-            'email' => 'rahul@example.com',
-            'date_of_birth' => '2000-05-15',
-            'gender' => Gender::Male->value,
-            'course_id' => $course->id,
-            'city' => 'Agra',
-            'message' => 'Interested in admission',
-        ]);
+            'course' => $course->name,
+        ]));
 
         $response->assertRedirect(route('contact'));
         $response->assertSessionHas('enquiry_success');
@@ -81,15 +78,15 @@ class PublicEnquiryTest extends TestCase
         ]);
 
         $this->createBatchForCourse($course);
+        $this->useClass($course->name);
 
-        $payload = [
-            'name' => 'Priya Singh',
-            'father_name' => 'Mr Singh',
+        $payload = $this->enquiryPayload([
+            'student_name' => 'Priya Singh',
+            'parent_name' => 'Mr Singh',
             'mobile' => '9123456789',
-            'date_of_birth' => '1999-01-10',
-            'gender' => Gender::Female->value,
-            'course_id' => $course->id,
-        ];
+            'gender' => 'Female',
+            'course' => $course->name,
+        ]);
 
         $this->post(route('contact.enquiry'), $payload)->assertRedirect(route('contact'));
 
@@ -113,14 +110,12 @@ class PublicEnquiryTest extends TestCase
             'show_on_website' => false,
         ]);
 
-        $this->post(route('contact.enquiry'), [
-            'name' => 'Hidden Course Lead',
-            'father_name' => 'Parent',
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Hidden Course Lead',
+            'parent_name' => 'Parent',
             'mobile' => '9876543211',
-            'date_of_birth' => '2000-05-15',
-            'gender' => Gender::Male->value,
-            'course_id' => $course->id,
-        ])->assertSessionHasErrors('course_choice');
+            'course' => $course->name,
+        ]))->assertSessionHasErrors('answers.course_or_class');
 
         $this->assertDatabaseCount('students', 0);
         $this->assertDatabaseCount('enquiries', 0);
@@ -140,6 +135,7 @@ class PublicEnquiryTest extends TestCase
         ]);
 
         $this->createBatchForCourse($course);
+        $this->useClass($course->name);
 
         $existing = Student::query()->create([
             'name' => 'Existing Student',
@@ -149,14 +145,12 @@ class PublicEnquiryTest extends TestCase
             'status' => \App\Enums\StudentStatus::Enquiry,
         ]);
 
-        $this->post(route('contact.enquiry'), [
-            'name' => 'Existing Student',
-            'father_name' => 'Parent',
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Existing Student',
+            'parent_name' => 'Parent',
             'mobile' => '9222222222',
-            'date_of_birth' => '2000-05-15',
-            'gender' => Gender::Male->value,
-            'course_id' => $course->id,
-        ])->assertRedirect(route('contact'));
+            'course' => $course->name,
+        ]))->assertRedirect(route('contact'));
 
         $this->assertDatabaseCount('students', 1);
         $this->assertSame($existing->id, Enquiry::query()->first()->student_id);
@@ -167,14 +161,13 @@ class PublicEnquiryTest extends TestCase
         Setting::setValue(EnquiryFormClassOptions::SETTING_KEY, ['Class 8', 'Class 9'], 'contact');
         Setting::flushValueCache();
 
-        $this->post(route('contact.enquiry'), [
-            'name' => 'Aman Verma',
-            'father_name' => 'Suresh Verma',
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Aman Verma',
+            'parent_name' => 'Suresh Verma',
             'mobile' => '9811111111',
-            'gender' => Gender::Male->value,
-            'course_choice' => 'Class 8',
+            'course' => 'Class 8',
             'city' => 'Lucknow',
-        ])->assertRedirect(route('contact'));
+        ]))->assertRedirect(route('contact'));
 
         $student = Student::query()->where('mobile', '9811111111')->first();
         $enquiry = Enquiry::query()->first();
@@ -196,15 +189,39 @@ class PublicEnquiryTest extends TestCase
         Setting::setValue(EnquiryFormClassOptions::SETTING_KEY, ['Class 8'], 'contact');
         Setting::flushValueCache();
 
-        $this->post(route('contact.enquiry'), [
-            'name' => 'Aman Verma',
-            'father_name' => 'Suresh Verma',
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Aman Verma',
+            'parent_name' => 'Suresh Verma',
             'mobile' => '9811111111',
-            'gender' => Gender::Male->value,
-            'course_choice' => 'Class 8',
+            'course' => 'Class 8',
             'city' => 'Delhi',
-        ])->assertSessionHasErrors('city');
+        ]))->assertSessionHasErrors('answers.city');
 
         $this->assertDatabaseCount('students', 0);
+    }
+
+    /**
+     * @param  array{student_name?: string, parent_name?: string, mobile?: string, gender?: string, course?: string, city?: string}  $overrides
+     * @return array<string, mixed>
+     */
+    protected function enquiryPayload(array $overrides = []): array
+    {
+        return [
+            'student_name' => $overrides['student_name'] ?? 'Rahul Sharma',
+            'parent_name' => $overrides['parent_name'] ?? 'Mr Sharma',
+            'mobile' => $overrides['mobile'] ?? '9876543210',
+            'answers' => [
+                'gender' => $overrides['gender'] ?? 'Male',
+                'course_or_class' => $overrides['course'] ?? 'Class 8',
+                'city' => $overrides['city'] ?? 'Agra',
+            ],
+        ];
+    }
+
+    protected function useClass(string $name): void
+    {
+        ContactWebsiteForm::form()->update([
+            'extra_fields' => WebsiteForm::questionsFromText("Gender | Male, Female, Other\nCourse or class | {$name}\nCity"),
+        ]);
     }
 }

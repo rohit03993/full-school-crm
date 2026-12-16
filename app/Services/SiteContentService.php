@@ -6,7 +6,6 @@ use App\Models\Setting;
 use App\Models\SiteGalleryItem;
 use App\Support\InstituteSettings;
 use App\Support\SiteContent;
-use App\Support\EnquiryFormClassOptions;
 use App\Support\SiteLogo;
 
 class SiteContentService
@@ -178,7 +177,6 @@ class SiteContentService
             'address' => $g('site.address', config('institute.address')),
             'city' => $g('site.city', config('institute.city')),
             'hours' => $g('site.hours', config('institute.hours')),
-            'enquiry_class_options' => EnquiryFormClassOptions::formRows(),
             'established' => $g('site.established', config('institute.established')),
             'hero_title' => $g('site.hero_title', config('institute.hero.title')),
             'hero_subtitle' => $g('site.hero_subtitle', config('institute.hero.subtitle')),
@@ -269,11 +267,6 @@ class SiteContentService
         Setting::setValue('site.address', $data['address'] ?? '', 'contact');
         Setting::setValue('site.city', $data['city'] ?? '', 'contact');
         Setting::setValue('site.hours', $data['hours'] ?? '', 'contact');
-        Setting::setValue(
-            EnquiryFormClassOptions::SETTING_KEY,
-            EnquiryFormClassOptions::clean($data['enquiry_class_options'] ?? []),
-            'contact',
-        );
         Setting::setValue('site.hero_title', $data['hero_title'] ?? '', 'hero');
         Setting::setValue('site.hero_subtitle', $data['hero_subtitle'] ?? '', 'hero');
         Setting::setValue('site.about', $data['about'] ?? '', 'about');

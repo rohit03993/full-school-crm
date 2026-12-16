@@ -149,23 +149,6 @@ class ManageSiteContent extends Page
                             Textarea::make('address')->rows(2)->columnSpanFull(),
                             TextInput::make('city'),
                             TextInput::make('hours')->label('Office Hours'),
-                            Section::make('Online enquiry form')
-                                ->description('These course and class names appear on the Contact page. Add a row, change a name, or remove a row, then save. Leave the list empty to use classes that are already shown on the website.')
-                                ->schema([
-                                    Repeater::make('enquiry_class_options')
-                                        ->label('Course / Class')
-                                        ->schema([
-                                            TextInput::make('name')
-                                                ->label('Course or class')
-                                                ->required()
-                                                ->maxLength(100),
-                                        ])
-                                        ->addActionLabel('Add course or class')
-                                        ->reorderable()
-                                        ->defaultItems(0)
-                                        ->columnSpanFull(),
-                                ])
-                                ->columnSpanFull(),
                         ])
                         ->columns(2),
                     Tab::make('Hero')
