@@ -25,9 +25,8 @@ class EditWebsiteForm extends EditRecord
         $record = $this->getRecord();
         $fields = $record instanceof WebsiteForm ? ($record->template_fields ?? []) : [];
         $data['template_fields_text'] = implode("\n", $fields);
-        $data['extra_fields_text'] = $record instanceof WebsiteForm
-            ? WebsiteForm::questionsToText($record->questions())
-            : '';
+        $data['ask_parent'] = $record instanceof WebsiteForm && filled($record->parent_field);
+        $data['questions'] = $record instanceof WebsiteForm ? $record->questions() : [];
 
         return $data;
     }

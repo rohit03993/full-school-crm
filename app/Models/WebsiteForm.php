@@ -268,6 +268,83 @@ class WebsiteForm extends Model
     }
 
     /**
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $reserved
+     * @return list<array{key: string, label: string, options: list<string>}>
+     */
+    public static function questionsFromRows(array $rows, array $reserved = []): array
+    {
+        $used = [];
+
+        foreach ($reserved as $key) {
+            $key = trim($key);
+
+            if ($key !== '') {
+                $used[$key] = true;
+            }
+        }
+
+        $questions = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || count($questions) >= 12) {
+                continue;
+            }
+
+            $label = trim((string) ($row['label'] ?? ''));
+
+            if ($label === '') {
+                continue;
+            }
+
+            $label = mb_substr($label, 0, 80);
+            $key = trim((string) ($row['key'] ?? ''));
+
+            if ($key === '' || isset($used[$key])) {
+                $base = str($label)->slug('_')->toString();
+                $base = $base !== '' ? $base : 'question';
+                $key = $base;
+                $suffix = 2;
+
+                while (isset($used[$key])) {
+                    $key = $base.'_'.$suffix;
+                    $suffix++;
+                }
+            }
+
+            $used[$key] = true;
+            $options = [];
+            $rawOptions = $row['options'] ?? [];
+
+            if (! is_array($rawOptions)) {
+                $rawOptions = [$rawOptions];
+            }
+
+            foreach ($rawOptions as $option) {
+                $option = trim((string) $option);
+
+                if ($option === '' || in_array($option, $options, true)) {
+                    continue;
+                }
+
+                $options[] = mb_substr($option, 0, 80);
+
+                if (count($options) >= 30) {
+                    break;
+                }
+            }
+
+            $questions[] = [
+                'key' => $key,
+                'label' => $label,
+                'options' => $options,
+            ];
+        }
+
+        return $questions;
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $questions
      */
     public static function questionsToText(array $questions): string

@@ -135,6 +135,21 @@ class PublicWebsiteFormTest extends TestCase
         ]);
     }
 
+    public function test_question_rows_keep_the_old_key_and_a_blank_city_list(): void
+    {
+        $questions = WebsiteForm::questionsFromRows([
+            ['key' => 'course_or_class', 'label' => 'Course or class', 'options' => ['Class 10th JEE', 'Class 11', 'Target']],
+            ['label' => 'City', 'options' => []],
+            ['label' => 'City', 'options' => ['Agra']],
+        ], ['name', 'mobile', 'parent_name']);
+
+        $this->assertSame('course_or_class', $questions[0]['key']);
+        $this->assertSame(['Class 10th JEE', 'Class 11', 'Target'], $questions[0]['options']);
+        $this->assertSame('city', $questions[1]['key']);
+        $this->assertSame([], $questions[1]['options']);
+        $this->assertSame('city_2', $questions[2]['key']);
+    }
+
     public function test_a_closed_form_does_not_save_a_lead(): void
     {
         $form = $this->form(WebsiteFormStatus::Draft);

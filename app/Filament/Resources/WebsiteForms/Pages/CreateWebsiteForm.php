@@ -26,7 +26,12 @@ class CreateWebsiteForm extends CreateRecord
             'name_field' => 'name',
             'mobile_field' => 'mobile',
             'parent_field' => 'parent_name',
-            'extra_fields_text' => "Gender | Male, Female, Other\nCourse or class | Class 8, Class 9, Class 10\nCity",
+            'ask_parent' => true,
+            'questions' => [
+                ['label' => 'Gender', 'options' => ['Male', 'Female', 'Other']],
+                ['label' => 'Course or class', 'options' => ['Class 8', 'Class 9', 'Class 10']],
+                ['label' => 'City', 'options' => []],
+            ],
         ]);
     }
 

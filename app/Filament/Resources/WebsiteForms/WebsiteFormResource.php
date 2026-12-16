@@ -14,8 +14,11 @@ use App\Filament\Support\CrmTable;
 use App\Models\WebsiteForm;
 use App\Models\WhatsAppLiveCampaign;
 use App\Support\CrmNavigation;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -76,43 +79,52 @@ class WebsiteFormResource extends Resource
                         ->required()
                         ->maxLength(120)
                         ->live(onBlur: true)
-                        ->helperText('Shown as the title of the public form.'),
+                        ->helperText(fn (?WebsiteForm $record): string => $record?->is_contact_page === true
+                            ? 'This name is only for the Website forms list. Parents still see the Contact page.'
+                            : 'Shown as the title of the public form.'),
                     TextInput::make('slug')
                         ->helperText('Used in the link. Leave blank to build it from the name. For the Horizon scholarship page, use scholarship.')
                         ->maxLength(120)
                         ->alphaDash()
-                        ->unique(ignoreRecord: true),
+                        ->unique(ignoreRecord: true)
+                        ->hidden(fn (?WebsiteForm $record): bool => $record?->is_contact_page === true),
                     TextInput::make('website_url')
                         ->label('Website address')
                         ->url()
                         ->maxLength(255)
-                        ->helperText('Optional. The page where you will share the link, such as https://hcsagra.com/scholarship. Parents can return there after registering.'),
-                    TextInput::make('name_field')
-                        ->label('Student name field')
-                        ->default('name')
-                        ->required()
-                        ->maxLength(60)
-                        ->helperText('Saved as the student on the lead. The public form always asks for this.'),
-                    TextInput::make('mobile_field')
-                        ->label('Mobile field')
-                        ->default('mobile')
-                        ->required()
-                        ->maxLength(60)
-                        ->helperText('Saved as the mobile on the lead. The public form always asks for this.'),
-                    TextInput::make('parent_field')
-                        ->label('Parent name field')
-                        ->default('parent_name')
-                        ->maxLength(60)
-                        ->helperText('Leave blank to hide the parent question. When filled, the public form asks for the parent and saves that name on the lead.'),
+                        ->hidden(fn (?WebsiteForm $record): bool => $record?->is_contact_page === true)
+                        ->helperText('Optional. Parents can go back to this page after they register.'),
+                    Hidden::make('name_field')->default('name'),
+                    Hidden::make('mobile_field')->default('mobile'),
+                    Hidden::make('parent_field'),
+                    Toggle::make('ask_parent')
+                        ->label('Ask for the guardian\'s name')
+                        ->default(true)
+                        ->helperText('The form always asks for the student\'s name and the WhatsApp number.'),
                     Toggle::make('asks_one_by_one')
                         ->label('Ask one question at a time')
                         ->default(false)
                         ->visible(fn (?WebsiteForm $record): bool => $record?->is_contact_page !== true)
-                        ->helperText('Off keeps every question on one page. On shows one question, then the next. The lead and the WhatsApp message work the same either way.'),
-                    Textarea::make('extra_fields_text')
-                        ->label('More questions')
-                        ->rows(5)
-                        ->helperText('One question per line. For a choice list, add the choices after a bar. Example: Gender | Male, Female, Other. On a one-by-one form, a line that only says City shows every Uttar Pradesh city, with Agra already selected.'),
+                        ->helperText('Off keeps every question on one page. On shows one question, then the next.'),
+                    Repeater::make('questions')
+                        ->label('Other questions')
+                        ->schema([
+                            Hidden::make('key'),
+                            TextInput::make('label')
+                                ->label('Question')
+                                ->required()
+                                ->maxLength(80),
+                            TagsInput::make('options')
+                                ->label('Choices')
+                                ->placeholder('Type a choice, then press Enter')
+                                ->helperText('Leave empty when the parent should type the answer. Name the question City and leave choices empty to show every Uttar Pradesh city, with Agra selected.'),
+                        ])
+                        ->addActionLabel('Add question')
+                        ->reorderable()
+                        ->maxItems(12)
+                        ->defaultItems(0)
+                        ->itemLabel(fn (array $state): ?string => filled($state['label'] ?? null) ? (string) $state['label'] : 'New question')
+                        ->columnSpanFull(),
                 ]),
             Section::make('WhatsApp reply')
                 ->description('Off until you turn it on. The first message must be an approved template on a live campaign. The lead is still saved if WhatsApp fails.')
@@ -157,6 +169,7 @@ class WebsiteFormResource extends Resource
                         }),
                     Placeholder::make('endpoint')
                         ->label('API address')
+                        ->visible(fn (?WebsiteForm $record): bool => $record?->is_contact_page !== true)
                         ->content(function (?WebsiteForm $record): HtmlString {
                             if ($record === null) {
                                 return new HtmlString('');
@@ -237,15 +250,30 @@ class WebsiteFormResource extends Resource
 
         $data['website_url'] = filled($data['website_url'] ?? null) ? trim((string) $data['website_url']) : null;
         $data['asks_one_by_one'] = (bool) ($data['asks_one_by_one'] ?? false);
-        $data['parent_field'] = filled($data['parent_field'] ?? null) ? trim((string) $data['parent_field']) : null;
-        $data['extra_fields'] = WebsiteForm::questionsFromText((string) ($data['extra_fields_text'] ?? ''), array_filter([
-            (string) ($data['name_field'] ?? ''),
-            (string) ($data['mobile_field'] ?? ''),
+        $data['name_field'] = filled($data['name_field'] ?? null) ? trim((string) $data['name_field']) : 'name';
+        $data['mobile_field'] = filled($data['mobile_field'] ?? null) ? trim((string) $data['mobile_field']) : 'mobile';
+
+        if (array_key_exists('ask_parent', $data)) {
+            $data['parent_field'] = $data['ask_parent']
+                ? (filled($data['parent_field'] ?? null) ? trim((string) $data['parent_field']) : 'parent_name')
+                : null;
+            unset($data['ask_parent']);
+        } else {
+            $data['parent_field'] = filled($data['parent_field'] ?? null) ? trim((string) $data['parent_field']) : null;
+        }
+
+        $reserved = array_filter([
+            $data['name_field'],
+            $data['mobile_field'],
             (string) ($data['parent_field'] ?? ''),
             'apiKey',
             'fields',
-        ]));
-        unset($data['extra_fields_text']);
+        ]);
+        $data['extra_fields'] = WebsiteForm::questionsFromRows(
+            is_array($data['questions'] ?? null) ? $data['questions'] : [],
+            $reserved,
+        );
+        unset($data['questions']);
 
         if (empty($data['whatsapp_enabled'])) {
             $data['whatsapp_enabled'] = false;
