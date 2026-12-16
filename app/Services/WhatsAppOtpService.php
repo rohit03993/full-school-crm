@@ -187,8 +187,20 @@ class WhatsAppOtpService
         }
 
         Cache::forget($key);
+        Cache::put($this->verifiedKey($purpose, $digits), '1', now()->addMinutes(30));
 
         return true;
+    }
+
+    public function isVerified(string $mobile, string $purpose): bool
+    {
+        $digits = IndianMobileNumber::normalize($mobile);
+
+        if ($digits === null || ! $this->allowsPurpose($purpose)) {
+            return false;
+        }
+
+        return Cache::get($this->verifiedKey($purpose, $digits)) === '1';
     }
 
     public static function formPurpose(string $slug): string
@@ -218,5 +230,10 @@ class WhatsAppOtpService
     protected function rateKey(string $purpose, string $digits): string
     {
         return 'whatsapp_otp_rate:v1:'.$purpose.':'.$digits;
+    }
+
+    protected function verifiedKey(string $purpose, string $digits): string
+    {
+        return 'whatsapp_otp_verified:v1:'.$purpose.':'.$digits;
     }
 }

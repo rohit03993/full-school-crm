@@ -1,6 +1,15 @@
 @php
     $inputClass = 'w-full rounded-2xl border border-navy-200 bg-white px-4 py-4 text-lg text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
     $steps = [[
+        'id' => 'mobile',
+        'preview' => 'WhatsApp',
+        'ask' => $form->prompt('mobile'),
+        'kind' => 'mobile',
+        'name' => 'mobile',
+        'value' => (string) old('mobile', ''),
+        'error' => $errors->first('mobile'),
+        'options' => [],
+    ], [
         'id' => 'student',
         'preview' => 'Student',
         'ask' => $form->prompt('student'),
@@ -23,17 +32,6 @@
             'options' => [],
         ];
     }
-
-    $steps[] = [
-        'id' => 'mobile',
-        'preview' => 'WhatsApp',
-        'ask' => $form->prompt('mobile'),
-        'kind' => 'mobile',
-        'name' => 'mobile',
-        'value' => (string) old('mobile', ''),
-        'error' => $errors->first('mobile'),
-        'options' => [],
-    ];
 
     foreach ($form->questions() as $question) {
         $options = $form->choiceOptions($question);
@@ -102,12 +100,13 @@
     .enquiry-chip { max-width: 100%; padding: 0.35rem 0.7rem; border: 1px solid #d9e2ef; border-radius: 999px; background: #fff; color: #142033; font-size: 0.95rem; line-height: 1.25; }
     .enquiry-chip span { display: block; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.03em; text-transform: uppercase; color: #5c6b82; }
     .enquiry-chip strong { font-weight: 750; word-break: break-word; }
+    [data-otp-box][hidden] { display: none; }
     @media (max-width: 640px) {
         [data-picker-list] { max-height: 9.5rem; }
         #enquiry-preview-list { max-height: 6.5rem; }
     }
 </style>
-<form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" data-start="{{ $start }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
+<form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" data-start="{{ $start }}" data-otp="{{ ($otpRequired ?? false) ? '1' : '0' }}" data-otp-send="{{ route('api.website-forms.otp', $form->slug) }}" data-otp-check="{{ route('api.website-forms.otp.check', $form->slug) }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
     @csrf
     <p id="enquiry-count" class="text-sm font-semibold text-navy-500">{{ $start + 1 }} of {{ count($steps) }}</p>
     <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-navy-100" aria-hidden="true">
@@ -167,6 +166,17 @@
                     required
                     class="{{ $inputClass }} mt-5"
                 >
+                @if ($step['kind'] === 'mobile')
+                    <label class="mt-4 flex items-start gap-3 text-sm leading-6 text-navy-700">
+                        <input type="checkbox" name="terms" value="1" data-terms class="mt-1 h-5 w-5 shrink-0 rounded border-navy-300 text-brand-500" @checked(old('terms')) required>
+                        <span>I agree to the terms and conditions, and to WhatsApp messages from {{ $institute['name'] }}.</span>
+                    </label>
+                    <div data-otp-box class="mt-4" hidden>
+                        <p data-otp-status class="text-sm text-navy-600">Enter the 4-digit code from WhatsApp.</p>
+                        <input type="text" data-otp-code inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="4-digit code" class="{{ $inputClass }} mt-3">
+                        <button type="button" data-otp-resend class="mt-3 min-h-[44px] text-sm font-semibold text-brand-700">Resend code</button>
+                    </div>
+                @endif
             @endif
             <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
             @if ($step['error'] !== '')
@@ -252,6 +262,9 @@
                 if (value === '') {
                     return;
                 }
+                if (input.getAttribute('data-kind') === 'mobile' && verifiedFor === value) {
+                    value = value + ' · verified';
+                }
                 rows.push({
                     label: step.getAttribute('data-preview') || 'Detail',
                     value: value
@@ -286,6 +299,16 @@
             if (input.getAttribute('data-kind') === 'mobile') {
                 if (!/^[6-9]\d{9}$/.test(value)) {
                     liveError(step, 'Please enter a 10-digit WhatsApp number.');
+                    return false;
+                }
+                var termsBox = step.querySelector('[data-terms]');
+                if (termsBox && !termsBox.checked) {
+                    liveError(step, 'Please agree to the terms and conditions.');
+                    return false;
+                }
+                if (otpOn && verifiedFor !== value) {
+                    liveError(step, 'Enter the 4-digit code we sent on WhatsApp.');
+                    sendCode(value, false);
                     return false;
                 }
             } else if (value === '') {
@@ -396,14 +419,149 @@
                 }
             });
         });
-        form.querySelectorAll('[data-kind="mobile"]').forEach(function (input) {
-            input.addEventListener('input', function () {
-                input.value = input.value.replace(/\D/g, '').slice(0, 10);
-                if (/^[6-9]\d{9}$/.test(input.value) && steps[index] === input.closest('[data-step]')) {
+        var otpOn = form.getAttribute('data-otp') === '1';
+        var verifiedFor = '';
+        var sentFor = '';
+        var sending = false;
+        var mobileInput = form.querySelector('[data-kind="mobile"]');
+        var otpBox = form.querySelector('[data-otp-box]');
+        var otpStatus = form.querySelector('[data-otp-status]');
+        var otpCode = form.querySelector('[data-otp-code]');
+        var terms = form.querySelector('[data-terms]');
+
+        function mobileStep() {
+            return mobileInput ? mobileInput.closest('[data-step]') : null;
+        }
+
+        function showOtpBox(message) {
+            if (!otpBox) {
+                return;
+            }
+            otpBox.hidden = false;
+            if (otpStatus && message) {
+                otpStatus.textContent = message;
+            }
+        }
+
+        function sendCode(number, force) {
+            var step = mobileStep();
+            if (!otpOn || !step || sending) {
+                return;
+            }
+            if (!force && sentFor === number) {
+                showOtpBox('Enter the 4-digit code from WhatsApp.');
+                return;
+            }
+            if (terms && !terms.checked) {
+                liveError(step, 'Please agree to the terms. Then we send the code.');
+                return;
+            }
+            sending = true;
+            liveError(step, '');
+            fetch(form.getAttribute('data-otp-send'), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ phone: number })
+            }).then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            }).then(function (result) {
+                sending = false;
+                if (!result.ok || !result.data.success) {
+                    liveError(step, (result.data && result.data.message) || 'Could not send the code.');
+                    return;
+                }
+                sentFor = number;
+                if (verifiedFor !== number) {
+                    verifiedFor = '';
+                }
+                showOtpBox('We sent a 4-digit code on WhatsApp.');
+                if (otpCode) {
+                    otpCode.value = '';
+                    otpCode.focus();
+                }
+            }).catch(function () {
+                sending = false;
+                liveError(step, 'Could not send the code. Please try again.');
+            });
+        }
+
+        function checkCode() {
+            var step = mobileStep();
+            if (!otpOn || !otpCode || !mobileInput || !step) {
+                return;
+            }
+            var code = otpCode.value.replace(/\D/g, '').slice(0, 4);
+            otpCode.value = code;
+            if (code.length !== 4) {
+                return;
+            }
+            var number = mobileInput.value;
+            fetch(form.getAttribute('data-otp-check'), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ phone: number, otp: code })
+            }).then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            }).then(function (result) {
+                if (!result.ok || !result.data.success) {
+                    verifiedFor = '';
+                    liveError(step, (result.data && result.data.message) || 'That code is not correct.');
+                    return;
+                }
+                verifiedFor = number;
+                liveError(step, '');
+                showOtpBox('WhatsApp number verified.');
+                preview();
+                if (steps[index] === step) {
                     forward();
                 }
+            }).catch(function () {
+                liveError(step, 'Could not check the code. Please try again.');
             });
-        });
+        }
+
+        if (mobileInput) {
+            mobileInput.addEventListener('input', function () {
+                mobileInput.value = mobileInput.value.replace(/\D/g, '').slice(0, 10);
+                if (verifiedFor && verifiedFor !== mobileInput.value) {
+                    verifiedFor = '';
+                    if (otpStatus) {
+                        otpStatus.textContent = 'Enter the 4-digit code from WhatsApp.';
+                    }
+                }
+                if (otpOn && /^[6-9]\d{9}$/.test(mobileInput.value)) {
+                    sendCode(mobileInput.value, false);
+                }
+            });
+        }
+        if (terms) {
+            terms.addEventListener('change', function () {
+                if (terms.checked && mobileInput && /^[6-9]\d{9}$/.test(mobileInput.value)) {
+                    sendCode(mobileInput.value, false);
+                }
+            });
+        }
+        if (otpCode) {
+            otpCode.addEventListener('input', checkCode);
+        }
+        var resend = form.querySelector('[data-otp-resend]');
+        if (resend && mobileInput) {
+            resend.addEventListener('click', function () {
+                if (/^[6-9]\d{9}$/.test(mobileInput.value)) {
+                    sendCode(mobileInput.value, true);
+                }
+            });
+        }
 
         show(index);
     })();

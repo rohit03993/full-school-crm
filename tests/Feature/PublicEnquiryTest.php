@@ -10,9 +10,12 @@ use App\Models\LeadTag;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\WebsiteForm;
+use App\Services\MetaWhatsAppService;
 use App\Support\ContactWebsiteForm;
 use App\Support\EnquiryFormClassOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Mockery;
 use Tests\TestCase;
 
 class PublicEnquiryTest extends TestCase
@@ -23,9 +26,12 @@ class PublicEnquiryTest extends TestCase
     {
         $this->get(route('contact'))
             ->assertOk()
-            ->assertSee("What is the student's name?")
+            ->assertSeeInOrder([
+                'WhatsApp number?',
+                "What is the student's name?",
+            ])
             ->assertSee('1 of 6')
-            ->assertSee('WhatsApp number?')
+            ->assertSee('I agree to the terms and conditions')
             ->assertDontSee('Enquire Now')
             ->assertDontSee('Visit or call')
             ->assertDontSee('Home');
@@ -203,6 +209,47 @@ class PublicEnquiryTest extends TestCase
         $this->assertDatabaseCount('students', 0);
     }
 
+    public function test_the_whatsapp_number_must_be_verified_before_the_enquiry_is_saved(): void
+    {
+        Setting::setValue('meta_whatsapp.enabled', '1', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.otp_template_name', 'login_otp', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.otp_template_language', 'en', 'meta_whatsapp');
+        Setting::flushValueCache();
+
+        $meta = Mockery::mock(MetaWhatsAppService::class);
+        $meta->shouldReceive('isConfigured')->andReturn(true);
+        $meta->shouldReceive('sendAuthenticationOtp')
+            ->once()
+            ->andReturnUsing(function (string $phone, string $otp) {
+                Cache::put('test_contact_otp', $otp, 60);
+
+                return ['status' => 'success', 'message_id' => 'wamid.contact'];
+            });
+        $this->app->instance(MetaWhatsAppService::class, $meta);
+
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'mobile' => '9876543210',
+        ]))->assertSessionHasErrors('mobile');
+
+        $this->assertDatabaseCount('students', 0);
+
+        $this->postJson(route('api.website-forms.otp', ContactWebsiteForm::SLUG), [
+            'phone' => '9876543210',
+        ])->assertOk();
+
+        $this->postJson(route('api.website-forms.otp.check', ContactWebsiteForm::SLUG), [
+            'phone' => '9876543210',
+            'otp' => (string) Cache::get('test_contact_otp'),
+        ])->assertOk();
+
+        $this->post(route('contact.enquiry'), $this->enquiryPayload([
+            'student_name' => 'Rahul Sharma',
+            'mobile' => '9876543210',
+        ]))->assertRedirect(route('contact'));
+
+        $this->assertSame('9876543210', Student::query()->value('mobile'));
+    }
+
     /**
      * @param  array{student_name?: string, parent_name?: string, mobile?: string, gender?: string, course?: string, city?: string}  $overrides
      * @return array<string, mixed>
@@ -213,6 +260,7 @@ class PublicEnquiryTest extends TestCase
             'student_name' => $overrides['student_name'] ?? 'Rahul Sharma',
             'parent_name' => $overrides['parent_name'] ?? 'Mr Sharma',
             'mobile' => $overrides['mobile'] ?? '9876543210',
+            'terms' => '1',
             'answers' => [
                 'gender' => $overrides['gender'] ?? 'Male',
                 'course_or_class' => $overrides['course'] ?? 'Class 8',
