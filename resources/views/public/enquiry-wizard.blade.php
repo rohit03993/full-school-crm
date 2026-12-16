@@ -2,6 +2,7 @@
     $inputClass = 'w-full rounded-2xl border border-navy-200 bg-white px-4 py-4 text-lg text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
     $steps = [[
         'id' => 'student',
+        'preview' => 'Student',
         'ask' => $form->prompt('student'),
         'kind' => 'text',
         'name' => 'student_name',
@@ -13,6 +14,7 @@
     if (filled($form->parent_field)) {
         $steps[] = [
             'id' => 'parent',
+            'preview' => 'Guardian',
             'ask' => $form->prompt('parent'),
             'kind' => 'text',
             'name' => 'parent_name',
@@ -24,6 +26,7 @@
 
     $steps[] = [
         'id' => 'mobile',
+        'preview' => 'WhatsApp',
         'ask' => $form->prompt('mobile'),
         'kind' => 'mobile',
         'name' => 'mobile',
@@ -65,6 +68,7 @@
         $questionKind = $form->questionKind($question);
         $steps[] = [
             'id' => 'q-'.$question['key'],
+            'preview' => $question['label'],
             'ask' => $ask,
             'kind' => $kind,
             'question_kind' => $questionKind,
@@ -91,6 +95,17 @@
     [data-picker-list] button { display: block; width: 100%; border: 0; border-bottom: 1px solid #eef2f7; border-radius: 0; background: #fff; color: #142033; padding: 0.8rem 1rem; text-align: left; font: inherit; font-weight: 650; cursor: pointer; }
     [data-picker-list] button.bg-brand-50 { background: #fff4d6; }
     [data-picker-list] button.hidden, [data-picker-empty].hidden { display: none; }
+    .enquiry-preview { margin-top: 0.9rem; padding: 0.7rem 0.75rem 0.75rem; border-radius: 1rem; background: #f4f7fb; }
+    .enquiry-preview[hidden] { display: none; }
+    .enquiry-preview-title { margin: 0 0 0.45rem; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; color: #5c6b82; }
+    #enquiry-preview-list { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 7.25rem; overflow-y: auto; }
+    .enquiry-chip { max-width: 100%; padding: 0.35rem 0.7rem; border: 1px solid #d9e2ef; border-radius: 999px; background: #fff; color: #142033; font-size: 0.95rem; line-height: 1.25; }
+    .enquiry-chip span { display: block; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.03em; text-transform: uppercase; color: #5c6b82; }
+    .enquiry-chip strong { font-weight: 750; word-break: break-word; }
+    @media (max-width: 640px) {
+        [data-picker-list] { max-height: 9.5rem; }
+        #enquiry-preview-list { max-height: 6.5rem; }
+    }
 </style>
 <form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" data-start="{{ $start }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
     @csrf
@@ -98,9 +113,13 @@
     <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-navy-100" aria-hidden="true">
         <div id="enquiry-bar" class="h-full rounded-full bg-brand-500" style="width: {{ (int) round((($start + 1) / max(count($steps), 1)) * 100) }}%"></div>
     </div>
+    <div id="enquiry-preview" class="enquiry-preview" hidden>
+        <p class="enquiry-preview-title">Filled so far</p>
+        <div id="enquiry-preview-list"></div>
+    </div>
 
     @foreach ($steps as $index => $step)
-        <div class="enquiry-step mt-8 {{ $index === $start ? '' : 'hidden' }}" data-step="{{ $step['id'] }}">
+        <div class="enquiry-step mt-8 {{ $index === $start ? '' : 'hidden' }}" data-step="{{ $step['id'] }}" data-preview="{{ $step['preview'] }}">
             <p class="font-display text-2xl font-bold text-navy-900">{{ $step['ask'] }}</p>
             @if (($step['hint'] ?? '') !== '')
                 <p class="mt-2 text-sm text-navy-500">{{ $step['hint'] }}</p>
@@ -208,6 +227,45 @@
             if (picked) {
                 picked.scrollIntoView({ block: 'nearest' });
             }
+            preview();
+        }
+
+        function escapeHtml(text) {
+            return text.replace(/[&<>"']/g, function (char) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[char];
+            });
+        }
+
+        function preview() {
+            var box = document.getElementById('enquiry-preview');
+            var list = document.getElementById('enquiry-preview-list');
+            var rows = [];
+            steps.forEach(function (step, stepIndex) {
+                if (stepIndex > index) {
+                    return;
+                }
+                var input = step.querySelector('[data-answer]');
+                if (!input) {
+                    return;
+                }
+                var value = input.value.trim();
+                if (value === '') {
+                    return;
+                }
+                rows.push({
+                    label: step.getAttribute('data-preview') || 'Detail',
+                    value: value
+                });
+            });
+            if (rows.length === 0) {
+                box.hidden = true;
+                list.innerHTML = '';
+                return;
+            }
+            box.hidden = false;
+            list.innerHTML = rows.map(function (row) {
+                return '<p class="enquiry-chip"><span>' + escapeHtml(row.label) + '</span><strong>' + escapeHtml(row.value) + '</strong></p>';
+            }).join('');
         }
 
         function liveError(step, message) {
@@ -305,6 +363,7 @@
                     search.value = '';
                     filter('');
                     button.scrollIntoView({ block: 'nearest' });
+                    preview();
                 });
             });
             search.addEventListener('input', function () {
@@ -322,8 +381,13 @@
                     choice.classList.toggle('bg-brand-50', selected);
                     choice.classList.toggle('border-navy-200', !selected);
                 });
+                preview();
                 forward();
             });
+        });
+        form.querySelectorAll('[data-answer]').forEach(function (input) {
+            input.addEventListener('input', preview);
+            input.addEventListener('change', preview);
         });
         form.querySelectorAll('select[data-answer]').forEach(function (select) {
             select.addEventListener('change', function () {
