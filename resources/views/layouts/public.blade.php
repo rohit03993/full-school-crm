@@ -23,15 +23,20 @@
 
     @include('partials.vite-assets', ['assets' => ['resources/css/app.css', 'resources/js/app.js']])
 </head>
-<body class="flex min-h-screen flex-col overflow-x-hidden bg-white pb-[calc(52px+env(safe-area-inset-bottom))] lg:pb-0">
+<body @class([
+    'flex min-h-screen flex-col overflow-x-hidden bg-white',
+    'pb-[calc(52px+env(safe-area-inset-bottom))] lg:pb-0' => ! ($logoOnly ?? false),
+])>
     @include('components.public.header')
 
     <main class="flex-1">
         @yield('content')
     </main>
 
-    @include('components.public.footer')
-    @include('components.public.mobile-action-bar')
-    <x-pwa.install-prompt />
+    @unless ($logoOnly ?? false)
+        @include('components.public.footer')
+        @include('components.public.mobile-action-bar')
+        <x-pwa.install-prompt />
+    @endunless
 </body>
 </html>

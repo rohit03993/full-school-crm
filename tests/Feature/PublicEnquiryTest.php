@@ -25,7 +25,10 @@ class PublicEnquiryTest extends TestCase
             ->assertOk()
             ->assertSee("What is the student's name?")
             ->assertSee('1 of 6')
-            ->assertSee('WhatsApp number?');
+            ->assertSee('WhatsApp number?')
+            ->assertDontSee('Enquire Now')
+            ->assertDontSee('Visit or call')
+            ->assertDontSee('Home');
     }
 
     public function test_public_enquiry_creates_student_enquiry_and_visit(): void

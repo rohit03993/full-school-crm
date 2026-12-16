@@ -1,11 +1,5 @@
 @extends('layouts.public')
 
-@php
-    $whatsappUrl = filled($institute['whatsapp'])
-        ? 'https://wa.me/'.$institute['whatsapp'].'?text='.urlencode('Hello, I would like to enquire about courses at '.$institute['name'].'.')
-        : null;
-@endphp
-
 @section('content')
     <section class="bg-navy-950 py-8 text-white sm:py-10">
         <div class="mx-auto max-w-xl px-4 text-center sm:px-6">
@@ -33,20 +27,6 @@
                     <p class="mt-2">Online enquiries are not available at the moment. Please call or visit the campus.</p>
                 </div>
             @endif
-
-            <div class="mt-8 rounded-3xl border border-navy-100 bg-navy-50 p-5 text-sm text-navy-700">
-                <p class="font-semibold text-navy-900">Visit or call</p>
-                <p class="mt-2">
-                    <a href="tel:{{ preg_replace('/\s+/', '', $institute['phone']) }}" class="font-semibold text-navy-900">{{ $institute['phone'] }}</a>
-                    <span class="px-1 text-navy-300">·</span>
-                    <a href="mailto:{{ $institute['email'] }}" class="break-all font-semibold text-navy-900">{{ $institute['email'] }}</a>
-                </p>
-                <p class="mt-2">{{ $institute['address'] }}@if (filled($institute['city'])) , {{ $institute['city'] }}@endif</p>
-                <p class="mt-1">{{ $institute['hours'] }}</p>
-                @if ($whatsappUrl)
-                    <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer" class="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-[#25D366] px-4 font-semibold text-white">WhatsApp Us</a>
-                @endif
-            </div>
         </div>
     </section>
 @endsection

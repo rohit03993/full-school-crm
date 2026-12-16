@@ -17,6 +17,7 @@
 @endphp
 
 <header class="sticky top-0 z-50">
+    @unless ($logoOnly ?? false)
     {{-- Desktop top bar --}}
     <div class="hidden border-b border-navy-800/50 bg-navy-950 text-sm text-navy-300 lg:block">
         <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-2.5 lg:px-8">
@@ -33,21 +34,32 @@
             <p class="shrink-0">{{ $institute['hours'] }}</p>
         </div>
     </div>
+    @endunless
 
     {{-- Main nav --}}
     <div class="border-b border-navy-100/80 bg-white/95 shadow-sm shadow-navy-900/5 backdrop-blur-md">
-        <div class="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8 lg:py-4">
+        <div @class([
+            'relative mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8 lg:py-4',
+            'justify-center' => $logoOnly ?? false,
+            'justify-between' => ! ($logoOnly ?? false),
+        ])>
+            @unless ($logoOnly ?? false)
             <a href="{{ route('home') }}" class="group flex min-w-0 flex-1 items-center gap-3 lg:flex-none">
+            @else
+            <div class="flex min-w-0 items-center">
+            @endunless
                 @if (! empty($institute['logo_url']) && $logoIsSquare && $logoShowsName)
                     <img
                         src="{{ $institute['logo_url'] }}"
                         alt="{{ $institute['name'] }}"
                         class="h-11 w-11 shrink-0 object-contain sm:h-14 sm:w-14"
                     >
+                    @unless ($logoOnly ?? false)
                     <div class="min-w-0 leading-tight">
                         <div class="truncate font-display text-base font-bold text-navy-900 sm:text-xl">{{ $institute['name'] }}</div>
                         <div class="hidden truncate text-xs font-medium text-navy-500 sm:block">{{ $institute['tagline'] }}</div>
                     </div>
+                    @endunless
                 @elseif (! empty($institute['logo_url']))
                     {{-- Frame follows the file's own proportions, so a round crest
                          gets a square slot instead of floating in a wide strip. --}}
@@ -65,11 +77,14 @@
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-xs font-bold text-white shadow-lg shadow-brand-500/30 sm:h-12 sm:w-12 sm:text-sm">
                         {{ $initials }}
                     </div>
+                    @unless ($logoOnly ?? false)
                     <div class="min-w-0 leading-tight">
                         <div class="truncate font-display text-base font-bold text-navy-900 sm:text-xl">{{ $institute['name'] }}</div>
                         <div class="hidden truncate text-xs font-medium text-navy-500 sm:block">{{ $institute['tagline'] }}</div>
                     </div>
+                    @endunless
                 @endif
+            @unless ($logoOnly ?? false)
             </a>
 
             <nav class="hidden items-center gap-1 lg:flex">
@@ -148,6 +163,9 @@
                     </nav>
                 </div>
             </details>
+            @else
+            </div>
+            @endunless
         </div>
     </div>
 </header>

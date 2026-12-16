@@ -21,6 +21,7 @@ class ContactController extends Controller
 
         return view('public.contact', [
             'form' => $form,
+            'logoOnly' => true,
             'enquiriesEnabled' => FeatureGate::enabled(LicenseFeature::Enquiries) && $form->isActive(),
         ]);
     }
