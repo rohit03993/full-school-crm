@@ -56,6 +56,7 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->darkMode(false)
             ->spa()
             ->sidebarCollapsibleOnDesktop()
             ->collapsibleNavigationGroups()

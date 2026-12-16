@@ -33,6 +33,7 @@ class PlatformPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Slate,
             ])
+            ->darkMode(false)
             ->spa()
             ->maxContentWidth(Width::Full)
             ->pages([
