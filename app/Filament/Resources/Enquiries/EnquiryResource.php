@@ -28,6 +28,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -92,6 +93,7 @@ class EnquiryResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
+            ->searchPlaceholder('Name, father, mobile, or enquiry no.')
             ->columns([
                 TextColumn::make('enquiry_number')
                     ->label('Enquiry No.')
@@ -103,7 +105,23 @@ class EnquiryResource extends Resource
                     ->color('primary'),
                 TextColumn::make('student.name')
                     ->label('Student')
-                    ->searchable()
+                    ->searchable(query: function (Builder $query, string $search): void {
+                        $term = '%'.addcslashes(trim($search), '%_\\').'%';
+                        $digits = preg_replace('/\D+/', '', $search) ?? '';
+
+                        $query->where(function (Builder $inner) use ($term, $digits): void {
+                            $inner->where('enquiry_number', 'like', $term)
+                                ->orWhereHas('student', function (Builder $student) use ($term, $digits): void {
+                                    $student->where('name', 'like', $term)
+                                        ->orWhere('father_name', 'like', $term);
+
+                                    if (strlen($digits) >= 4) {
+                                        $student->orWhere('mobile', 'like', '%'.$digits.'%')
+                                            ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
+                                    }
+                                });
+                        });
+                    })
                     ->sortable()
                     ->url(fn (Enquiry $record): ?string => $record->student_id
                         ? StudentProfilePage::getUrl(['record' => $record->student_id])
@@ -197,6 +215,16 @@ class EnquiryResource extends Resource
                     ->options(collect(VisitStatus::cases())
                         ->mapWithKeys(fn (VisitStatus $status): array => [$status->value => $status->label()])
                         ->all()),
+                TernaryFilter::make('has_school')
+                    ->label('School name')
+                    ->placeholder('All')
+                    ->trueLabel('Has a school')
+                    ->falseLabel('No school')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereNotNull('lead_school_tag_id'),
+                        false: fn (Builder $query): Builder => $query->whereNull('lead_school_tag_id'),
+                        blank: fn (Builder $query): Builder => $query,
+                    ),
                 SelectFilter::make('lead_school_tag_id')
                     ->label('School')
                     ->options(fn (): array => LeadTag::query()
@@ -205,6 +233,52 @@ class EnquiryResource extends Resource
                         ->pluck('name', 'id')
                         ->all())
                     ->searchable(),
+                Filter::make('student_name')
+                    ->label('Student name')
+                    ->schema([
+                        TextInput::make('name')->label('Student name'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['name'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->where('name', 'like', '%'.addcslashes(trim((string) $data['name']), '%_\\').'%'),
+                        ),
+                    )),
+                Filter::make('father_name')
+                    ->label('Father name')
+                    ->schema([
+                        TextInput::make('father_name')->label('Father name'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['father_name'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->where('father_name', 'like', '%'.addcslashes(trim((string) $data['father_name']), '%_\\').'%'),
+                        ),
+                    )),
+                Filter::make('student_mobile')
+                    ->label('Mobile')
+                    ->schema([
+                        TextInput::make('mobile')->label('Mobile'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        $digits = preg_replace('/\D+/', '', (string) ($data['mobile'] ?? '')) ?? '';
+
+                        if (strlen($digits) < 4) {
+                            return $query;
+                        }
+
+                        return $query->whereHas('student', function (Builder $student) use ($digits): void {
+                            $student->where('mobile', 'like', '%'.$digits.'%')
+                                ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
+                        });
+                    }),
+                SelectFilter::make('course_id')
+                    ->label('Course')
+                    ->relationship('course', 'name')
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('lead_class_tag_id')
                     ->label('Class')
                     ->options(function (): array {

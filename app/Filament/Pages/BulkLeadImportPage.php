@@ -110,8 +110,10 @@ class BulkLeadImportPage extends Page
         LeadBulkColumnMapper $mapper,
     ): void {
         $this->validate([
-            'uploadFile' => 'required|file|mimes:csv,txt,xlsx,xls|max:20480',
+            'uploadFile' => 'required|file|mimes:csv,txt,xlsx,xls|max:51200',
         ]);
+
+        @set_time_limit(180);
 
         $parsed = $reader->storeAndParse($this->uploadFile, false, LeadBulkImportService::MAX_ROWS);
         $reader->deleteStoredFile($parsed['path']);
@@ -164,6 +166,8 @@ class BulkLeadImportPage extends Page
 
             return;
         }
+
+        @set_time_limit(180);
 
         $import = $imports->begin(
             Auth::user(),

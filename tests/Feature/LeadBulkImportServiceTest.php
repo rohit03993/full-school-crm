@@ -16,6 +16,7 @@ use App\Services\LeadAssignmentService;
 use App\Services\LeadBulkColumnMapper;
 use App\Services\InstituteVisitsService;
 use App\Services\LeadBulkImportService;
+use App\Services\StudentImportFileReader;
 use App\Support\LeadBulkImportFields;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -129,6 +130,41 @@ class LeadBulkImportServiceTest extends TestCase
         $this->assertSame($enrolledName, $enrolled->student->fresh()->name);
         $this->assertSame(StudentStatus::Enrolled, $enrolled->student->fresh()->status);
         $this->assertSame(1, Enquiry::query()->where('student_id', $enrolled->student_id)->count());
+        $this->assertSame('9811111111', $import->skipped_samples[0]['mobile'] ?? null);
+        $this->assertSame('duplicate', $import->skipped_samples[0]['kind'] ?? null);
+    }
+
+    public function test_a_lead_without_a_school_name_is_saved(): void
+    {
+        $staff = $this->staff();
+
+        $import = $this->import($staff, [
+            $this->row('No School Child', '9844444444', '', '8'),
+        ]);
+
+        $enquiry = Enquiry::query()->where('lead_source', LeadSource::SchoolList)->first();
+
+        $this->assertSame(1, $import->created_count);
+        $this->assertSame(0, $import->skipped_invalid);
+        $this->assertNotNull($enquiry);
+        $this->assertNull($enquiry->lead_school_tag_id);
+        $this->assertSame('8', $enquiry->classTag?->name);
+    }
+
+    public function test_a_repeated_mobile_in_the_file_is_skipped_and_listed(): void
+    {
+        $staff = $this->staff();
+
+        $import = $this->import($staff, [
+            $this->row('Anant Gupta', '9997997708', 'Delhi Public School', '11'),
+            $this->row('Anant Copy', '9997997708', '', '11'),
+        ]);
+
+        $this->assertSame(1, $import->created_count);
+        $this->assertSame(1, $import->skipped_existing_lead);
+        $this->assertSame('9997997708', $import->skipped_samples[0]['mobile'] ?? null);
+        $this->assertSame('Duplicate number in this file', $import->skipped_samples[0]['reason'] ?? null);
+        $this->assertSame(1, Enquiry::query()->count());
     }
 
     /**
@@ -144,6 +180,34 @@ class LeadBulkImportServiceTest extends TestCase
         } while (! $result['done']);
 
         return $import->fresh();
+    }
+
+    public function test_a_school_list_past_ten_thousand_rows_is_read(): void
+    {
+        $this->assertSame(50000, LeadBulkImportService::MAX_ROWS);
+
+        $path = storage_path('framework/lead-row-ceiling-test.csv');
+        $handle = fopen($path, 'wb');
+        $this->assertNotFalse($handle);
+
+        try {
+            fputcsv($handle, ['Name', 'Mobile']);
+
+            for ($number = 1; $number <= 10002; $number++) {
+                fputcsv($handle, ['Student '.$number, '9000000000']);
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        try {
+            $parsed = app(StudentImportFileReader::class)->parse($path, false, LeadBulkImportService::MAX_ROWS);
+
+            $this->assertCount(10002, $parsed['rows']);
+            $this->assertSame('Student 10002', $parsed['rows'][10001][0]);
+        } finally {
+            @unlink($path);
+        }
     }
 
     /**

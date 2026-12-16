@@ -42,7 +42,6 @@ final class LeadBulkImportFields
         return [
             self::NAME,
             self::MOBILE,
-            self::SCHOOL,
         ];
     }
 }

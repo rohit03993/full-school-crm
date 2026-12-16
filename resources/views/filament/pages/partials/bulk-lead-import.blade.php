@@ -104,7 +104,7 @@
 
             @if ($hitRowLimit)
                 <p class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
-                    This file reached {{ number_format(\App\Services\LeadBulkImportService::MAX_ROWS) }} rows. Split the rest into a second file. The same school name will join the same filter.
+                    This file is larger than {{ number_format(\App\Services\LeadBulkImportService::MAX_ROWS) }} student rows. The first {{ number_format(\App\Services\LeadBulkImportService::MAX_ROWS) }} are ready here. Put the rest in a second file. The same school name still joins the same filter.
                 </p>
             @endif
 
@@ -112,8 +112,8 @@
                 <span @class([
                     'rounded-full px-3 py-1 text-xs font-semibold',
                     'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $schoolMapped,
-                    'bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-300' => ! $schoolMapped,
-                ])>{{ $schoolMapped ? 'School column found' : 'School column not found — pick it below' }}</span>
+                    'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' => ! $schoolMapped,
+                ])>{{ $schoolMapped ? 'School column found' : 'No school column — leads are saved without a school' }}</span>
                 <span @class([
                     'rounded-full px-3 py-1 text-xs font-semibold',
                     'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $classMapped,
@@ -258,7 +258,7 @@
             <div class="mt-6">
                 <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Classes</h3>
                 @if (($import->class_counts ?? []) === [])
-                    <p class="mt-2 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">This Excel had no Class column, so class was left empty. The school name is saved on each lead.</p>
+                    <p class="mt-2 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">This Excel had no Class column, so class was left empty.</p>
                 @else
                     <ul class="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-white/5 dark:border-white/10">
                         @foreach (collect($import->class_counts ?? [])->sortBy(fn ($count, $name): string => ctype_digit((string) $name) ? str_pad((string) $name, 2, '0', STR_PAD_LEFT) : (string) $name) as $className => $count)
@@ -271,10 +271,46 @@
                 @endif
             </div>
 
-            @if (($import->skipped_samples ?? []) !== [])
+            @php
+                $skippedSamples = $import->skipped_samples ?? [];
+                $duplicateSamples = array_values(array_filter(
+                    $skippedSamples,
+                    fn (array $sample): bool => ($sample['kind'] ?? '') === 'duplicate',
+                ));
+                $invalidSamples = array_values(array_filter(
+                    $skippedSamples,
+                    fn (array $sample): bool => ($sample['kind'] ?? 'invalid') !== 'duplicate',
+                ));
+                $duplicateTotal = (int) $import->skipped_existing_lead + (int) $import->skipped_enrolled;
+            @endphp
+
+            @if ($duplicateSamples !== [])
+                <h3 class="mt-6 text-sm font-semibold text-gray-950 dark:text-white">Duplicate numbers</h3>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {{ number_format($duplicateTotal) }} skipped.
+                    @if ($duplicateTotal > count($duplicateSamples))
+                        Showing the first {{ number_format(count($duplicateSamples)) }}.
+                    @endif
+                    The first row for a number is kept. A later row with that same number is not saved again.
+                </p>
+                <ul class="mt-2 max-h-80 space-y-1 overflow-y-auto text-sm text-gray-600 dark:text-gray-300">
+                    @foreach ($duplicateSamples as $sample)
+                        <li>
+                            {{ $sample['mobile'] ?? 'Unknown number' }}
+                            — {{ $sample['reason'] ?? 'Duplicate number' }}
+                            @if (filled($sample['name'] ?? null))
+                                ({{ $sample['name'] }})
+                            @endif
+                            · row {{ $sample['row'] ?? '?' }}
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+
+            @if ($invalidSamples !== [])
                 <h3 class="mt-6 text-sm font-semibold text-gray-950 dark:text-white">Rows that were not saved</h3>
                 <ul class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300">
-                    @foreach ($import->skipped_samples as $sample)
+                    @foreach ($invalidSamples as $sample)
                         <li>Row {{ $sample['row'] ?? '?' }}{{ filled($sample['name'] ?? null) ? ' ('.$sample['name'].')' : '' }}: {{ $sample['reason'] ?? 'Skipped' }}</li>
                     @endforeach
                 </ul>

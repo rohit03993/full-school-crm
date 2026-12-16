@@ -21,7 +21,7 @@ use RuntimeException;
 
 class LeadBulkImportService
 {
-    public const MAX_ROWS = 10000;
+    public const MAX_ROWS = 50000;
 
     public const CHUNK_SIZE = 400;
 
@@ -109,18 +109,13 @@ class LeadBulkImportService
                 }
             } elseif ($result['status'] === 'existing') {
                 $existing++;
+                $samples = $this->rememberSample($samples, $item, $result, 'duplicate', 100);
             } elseif ($result['status'] === 'enrolled') {
                 $enrolled++;
+                $samples = $this->rememberSample($samples, $item, $result, 'duplicate', 100);
             } else {
                 $invalid++;
-
-                if (count($samples) < 40) {
-                    $samples[] = [
-                        'row' => $item['row'],
-                        'reason' => $result['reason'],
-                        'name' => $result['name'],
-                    ];
-                }
+                $samples = $this->rememberSample($samples, $item, $result, 'invalid', 40);
             }
         }
 
@@ -219,10 +214,6 @@ class LeadBulkImportService
             return [...$blank, 'reason' => 'Student name is empty'];
         }
 
-        if ($schoolRaw === '') {
-            return [...$blank, 'reason' => 'School name is empty'];
-        }
-
         $mobile = IndianMobileNumber::normalizeFromSpreadsheet($data[LeadBulkImportFields::MOBILE] ?? null);
 
         if ($mobile === null) {
@@ -254,33 +245,56 @@ class LeadBulkImportService
         $father = trim((string) ($data[LeadBulkImportFields::FATHER_NAME] ?? ''));
         $father = $father !== '' ? $father : null;
 
-        if ($this->mobileBelongsToProtectedStudent($mobile) || ($alternate !== null && $this->mobileBelongsToProtectedStudent($alternate))) {
+        $holder = $this->studentWithNumber($mobile);
+        $duplicateNumber = $mobile;
+
+        if (! $holder instanceof Student && $alternate !== null) {
+            $holder = $this->studentWithNumber($alternate);
+            $duplicateNumber = $alternate;
+        }
+
+        if ($holder instanceof Student && ($this->mobileBelongsToProtectedStudent($mobile) || ($alternate !== null && $this->mobileBelongsToProtectedStudent($alternate)))) {
             return [
                 'status' => 'enrolled',
-                'reason' => null,
+                'reason' => 'Duplicate number. This mobile already belongs to a student',
                 'name' => $name,
+                'mobile' => $duplicateNumber,
                 'school' => null,
                 'class' => null,
             ];
         }
 
-        $same = $this->mobiles->findSamePerson($mobile, $name, $father);
+        if ($holder instanceof Student && $holder->enquiries()->exists()) {
+            $inThisFile = $leadImportId !== null
+                && $holder->enquiries()->where('lead_import_id', $leadImportId)->exists();
 
-        if ($same instanceof Student && $same->enquiries()->exists()) {
             return [
                 'status' => 'existing',
-                'reason' => null,
+                'reason' => $inThisFile
+                    ? 'Duplicate number in this file'
+                    : 'Duplicate number. This mobile is already a lead',
                 'name' => $name,
+                'mobile' => $duplicateNumber,
                 'school' => null,
                 'class' => null,
             ];
         }
 
-        $school = $this->tag(LeadTagKind::School, $this->schoolDisplay($schoolRaw));
+        $same = $holder instanceof Student
+            ? $holder
+            : $this->mobiles->findSamePerson($mobile, $name, $father);
+
+        $school = $schoolRaw !== ''
+            ? $this->tag(LeadTagKind::School, $this->schoolDisplay($schoolRaw))
+            : null;
         $classDisplay = $this->classDisplay((string) ($data[LeadBulkImportFields::CLASS_NAME] ?? ''));
         $classTag = $classDisplay !== '' ? $this->tag(LeadTagKind::ClassName, $classDisplay) : null;
 
-        $summary = 'School list import. School: '.$school->name.'.';
+        $summary = 'School list import.';
+
+        if ($school !== null) {
+            $summary .= ' School: '.$school->name.'.';
+        }
 
         if ($classTag !== null) {
             $summary .= ' Class: '.$classTag->name.'.';
@@ -312,7 +326,7 @@ class LeadBulkImportService
         }
 
         $enquiry->update([
-            'lead_school_tag_id' => $school->id,
+            'lead_school_tag_id' => $school?->id,
             'lead_class_tag_id' => $classTag?->id,
             'lead_import_id' => $leadImportId,
         ]);
@@ -321,9 +335,51 @@ class LeadBulkImportService
             'status' => 'created',
             'reason' => null,
             'name' => $name,
-            'school' => $school->name,
+            'mobile' => $mobile,
+            'school' => $school?->name,
             'class' => $classTag?->name,
         ];
+    }
+
+    protected function studentWithNumber(string $mobile): ?Student
+    {
+        return Student::query()
+            ->where(function ($query) use ($mobile): void {
+                $query->where('mobile', $mobile)
+                    ->orWhere('alternate_mobile', $mobile);
+            })
+            ->first();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $samples
+     * @param  array{row: int, data: array<string, string|null>}  $item
+     * @param  array{status: string, reason: string|null, name: string|null, mobile?: string|null}  $result
+     * @return list<array<string, mixed>>
+     */
+    protected function rememberSample(array $samples, array $item, array $result, string $kind, int $limit): array
+    {
+        $shown = 0;
+
+        foreach ($samples as $sample) {
+            if (($sample['kind'] ?? 'invalid') === $kind) {
+                $shown++;
+            }
+        }
+
+        if ($shown >= $limit) {
+            return $samples;
+        }
+
+        $samples[] = [
+            'kind' => $kind,
+            'row' => $item['row'],
+            'reason' => $result['reason'],
+            'name' => $result['name'],
+            'mobile' => $result['mobile'] ?? null,
+        ];
+
+        return $samples;
     }
 
     protected function mobileBelongsToProtectedStudent(string $mobile): bool
