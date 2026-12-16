@@ -4,15 +4,28 @@ namespace Tests\Feature;
 
 use App\Enums\CourseStatus;
 use App\Enums\Gender;
+use App\Enums\LeadTagKind;
 use App\Models\Course;
 use App\Models\Enquiry;
+use App\Models\LeadTag;
+use App\Models\Setting;
 use App\Models\Student;
+use App\Support\EnquiryFormClassOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class PublicEnquiryTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_the_contact_page_asks_one_question_first(): void
+    {
+        $this->get(route('contact'))
+            ->assertOk()
+            ->assertSee('What is the student\'s name?', false)
+            ->assertSee('1 of 6')
+            ->assertSee('WhatsApp number?', false);
+    }
 
     public function test_public_enquiry_creates_student_enquiry_and_visit(): void
     {
@@ -36,7 +49,7 @@ class PublicEnquiryTest extends TestCase
             'date_of_birth' => '2000-05-15',
             'gender' => Gender::Male->value,
             'course_id' => $course->id,
-            'city' => 'Delhi',
+            'city' => 'Agra',
             'message' => 'Interested in admission',
         ]);
 
@@ -107,7 +120,7 @@ class PublicEnquiryTest extends TestCase
             'date_of_birth' => '2000-05-15',
             'gender' => Gender::Male->value,
             'course_id' => $course->id,
-        ])->assertSessionHasErrors('course_id');
+        ])->assertSessionHasErrors('course_choice');
 
         $this->assertDatabaseCount('students', 0);
         $this->assertDatabaseCount('enquiries', 0);
@@ -147,5 +160,51 @@ class PublicEnquiryTest extends TestCase
 
         $this->assertDatabaseCount('students', 1);
         $this->assertSame($existing->id, Enquiry::query()->first()->student_id);
+    }
+
+    public function test_a_school_can_offer_its_own_course_or_class_on_the_contact_form(): void
+    {
+        Setting::setValue(EnquiryFormClassOptions::SETTING_KEY, ['Class 8', 'Class 9'], 'contact');
+        Setting::flushValueCache();
+
+        $this->post(route('contact.enquiry'), [
+            'name' => 'Aman Verma',
+            'father_name' => 'Suresh Verma',
+            'mobile' => '9811111111',
+            'gender' => Gender::Male->value,
+            'course_choice' => 'Class 8',
+            'city' => 'Lucknow',
+        ])->assertRedirect(route('contact'));
+
+        $student = Student::query()->where('mobile', '9811111111')->first();
+        $enquiry = Enquiry::query()->first();
+
+        $this->assertNotNull($student);
+        $this->assertSame('Aman Verma', $student->name);
+        $this->assertSame('Suresh Verma', $student->father_name);
+        $this->assertSame('Lucknow', $student->city);
+        $this->assertSame('Uttar Pradesh', $student->state);
+        $this->assertNull($student->date_of_birth);
+        $this->assertSame(
+            'Class 8',
+            LeadTag::query()->where('kind', LeadTagKind::ClassName)->whereKey($enquiry->lead_class_tag_id)->value('name'),
+        );
+    }
+
+    public function test_a_city_outside_uttar_pradesh_is_rejected(): void
+    {
+        Setting::setValue(EnquiryFormClassOptions::SETTING_KEY, ['Class 8'], 'contact');
+        Setting::flushValueCache();
+
+        $this->post(route('contact.enquiry'), [
+            'name' => 'Aman Verma',
+            'father_name' => 'Suresh Verma',
+            'mobile' => '9811111111',
+            'gender' => Gender::Male->value,
+            'course_choice' => 'Class 8',
+            'city' => 'Delhi',
+        ])->assertSessionHasErrors('city');
+
+        $this->assertDatabaseCount('students', 0);
     }
 }

@@ -4,218 +4,263 @@
     $whatsappUrl = filled($institute['whatsapp'])
         ? 'https://wa.me/'.$institute['whatsapp'].'?text='.urlencode('Hello, I would like to enquire about courses at '.$institute['name'].'.')
         : null;
+    $wizardSteps = ['name', 'father_name', 'mobile', 'gender', 'course_choice', 'city'];
+    $wizardStart = 'name';
+    foreach ($wizardSteps as $wizardStep) {
+        if ($errors->has($wizardStep)) {
+            $wizardStart = $wizardStep;
+            break;
+        }
+    }
+    $inputClass = 'w-full rounded-2xl border border-navy-200 bg-white px-4 py-4 text-lg text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
 @endphp
 
 @section('content')
-    <section class="border-b border-navy-100 bg-navy-950 py-12 text-white sm:py-20">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <p class="text-sm font-semibold uppercase tracking-wider text-brand-400">Get in Touch</p>
-            <h1 class="mt-3 font-display text-3xl font-bold sm:text-5xl">Contact Us</h1>
-            <p class="mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
-                Submit an enquiry online or visit our campus. Our admissions team will contact you shortly.
-            </p>
+    <section class="bg-navy-950 py-8 text-white sm:py-10">
+        <div class="mx-auto max-w-xl px-4 text-center sm:px-6">
+            <p class="text-sm font-semibold uppercase tracking-wider text-brand-400">Enquiry</p>
+            <h1 class="mt-2 font-display text-3xl font-bold sm:text-4xl">Tell us about the student</h1>
         </div>
     </section>
 
-    <section class="py-12 sm:py-20">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div class="grid gap-10 lg:grid-cols-5 lg:gap-16">
-                <div class="lg:col-span-2">
-                    <h2 class="font-display text-2xl font-bold text-navy-900">Visit or call</h2>
-                    <p class="mt-4 text-navy-600">
-                        Walk-ins are welcome during office hours. You can also submit the enquiry form — we will call you back.
+    <section class="py-8 sm:py-12">
+        <div class="mx-auto max-w-xl px-4 sm:px-6">
+            @if (session('enquiry_success'))
+                <div class="rounded-3xl border border-green-200 bg-green-50 p-6 text-green-900 sm:p-8">
+                    <p class="font-display text-2xl font-bold">Thank you, {{ session('enquiry_success.name') }}.</p>
+                    <p class="mt-3 text-base">
+                        Your enquiry number is
+                        <span class="font-mono font-semibold">{{ session('enquiry_success.number') }}</span>.
                     </p>
-
-                    <dl class="mt-10 space-y-8">
-                        <div>
-                            <dt class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-navy-400">
-                                <svg class="h-5 w-5 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
-                                </svg>
-                                Phone
-                            </dt>
-                            <dd class="mt-2">
-                                <a href="tel:{{ preg_replace('/\s+/', '', $institute['phone']) }}" class="text-lg font-semibold text-navy-900 hover:text-brand-700">
-                                    {{ $institute['phone'] }}
-                                </a>
-                            </dd>
-                        </div>
-
-                        <div>
-                            <dt class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-navy-400">
-                                <svg class="h-5 w-5 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
-                                </svg>
-                                Email
-                            </dt>
-                            <dd class="mt-2">
-                                <a href="mailto:{{ $institute['email'] }}" class="break-all text-lg font-semibold text-navy-900 hover:text-brand-700">
-                                    {{ $institute['email'] }}
-                                </a>
-                            </dd>
-                        </div>
-
-                        <div>
-                            <dt class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-navy-400">
-                                <svg class="h-5 w-5 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                                </svg>
-                                Address
-                            </dt>
-                            <dd class="mt-2 text-lg text-navy-800">
-                                {{ $institute['address'] }}
-                                @if (filled($institute['city']))
-                                    <br>{{ $institute['city'] }}
-                                @endif
-                            </dd>
-                        </div>
-
-                        <div>
-                            <dt class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-navy-400">
-                                <svg class="h-5 w-5 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                Office Hours
-                            </dt>
-                            <dd class="mt-2 text-lg text-navy-800">{{ $institute['hours'] }}</dd>
-                        </div>
-                    </dl>
-
-                    @if ($whatsappUrl)
-                        <a
-                            href="{{ $whatsappUrl }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="mt-10 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 py-3.5 font-semibold text-white sm:w-auto"
-                        >
-                            WhatsApp Us
-                        </a>
-                    @endif
+                    <p class="mt-2 text-sm text-green-800">Our team will contact you on WhatsApp shortly.</p>
                 </div>
-
-                <div class="lg:col-span-3">
-                    <div class="rounded-3xl border border-navy-100 bg-white p-6 shadow-sm sm:p-8 lg:p-10">
-                        @if ($enquiriesEnabled ?? true)
-                        <h2 class="font-display text-xl font-bold text-navy-900 sm:text-2xl">Online Enquiry Form</h2>
-                        <p class="mt-2 text-sm text-navy-600 sm:text-base">
-                            Fill in your details and course interest. Your enquiry will be registered in our system instantly.
-                        </p>
-                        @else
-                        <h2 class="font-display text-xl font-bold text-navy-900 sm:text-2xl">Visit Us</h2>
-                        <p class="mt-2 text-sm text-navy-600 sm:text-base">
-                            Online enquiries are not available at the moment. Please visit our campus or call us using the details on this page.
-                        </p>
-                        @endif
-
-                        @if (session('enquiry_success'))
-                            <div class="mt-6 rounded-2xl border border-green-200 bg-green-50 p-5 text-green-900">
-                                <p class="font-semibold">Thank you, {{ session('enquiry_success.name') }}!</p>
-                                <p class="mt-2 text-sm">
-                                    Your enquiry has been submitted successfully.
-                                    <span class="font-mono font-semibold">{{ session('enquiry_success.number') }}</span>
-                                </p>
-                                <p class="mt-2 text-sm text-green-800">Our team will contact you on your mobile number shortly.</p>
-                            </div>
-                        @endif
-
-                        @if ($enquiriesEnabled ?? true)
-                        <form action="{{ route('contact.enquiry') }}" method="POST" class="mt-8 space-y-5">
-                            @csrf
-
-                            <div class="grid gap-5 sm:grid-cols-2">
-                                <div>
-                                    <label for="name" class="mb-1.5 block text-sm font-semibold text-navy-800">Full Name *</label>
-                                    <input type="text" name="name" id="name" value="{{ old('name') }}" required
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="father_name" class="mb-1.5 block text-sm font-semibold text-navy-800">Father's Name *</label>
-                                    <input type="text" name="father_name" id="father_name" value="{{ old('father_name') }}" required
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('father_name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="mobile" class="mb-1.5 block text-sm font-semibold text-navy-800">Mobile Number *</label>
-                                    <input type="tel" name="mobile" id="mobile" value="{{ old('mobile') }}" required maxlength="10" inputmode="numeric" pattern="[6-9][0-9]{9}"
-                                        placeholder="10-digit mobile"
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('mobile')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="email" class="mb-1.5 block text-sm font-semibold text-navy-800">Email</label>
-                                    <input type="email" name="email" id="email" value="{{ old('email') }}"
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="date_of_birth" class="mb-1.5 block text-sm font-semibold text-navy-800">Date of Birth *</label>
-                                    <input type="date" name="date_of_birth" id="date_of_birth" value="{{ old('date_of_birth') }}" required
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('date_of_birth')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="gender" class="mb-1.5 block text-sm font-semibold text-navy-800">Gender *</label>
-                                    <select name="gender" id="gender" required
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                        <option value="">Select gender</option>
-                                        @foreach (\App\Enums\Gender::cases() as $gender)
-                                            <option value="{{ $gender->value }}" @selected(old('gender') === $gender->value)>{{ $gender->label() }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('gender')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div class="sm:col-span-2">
-                                    <label for="course_id" class="mb-1.5 block text-sm font-semibold text-navy-800">Course Interest *</label>
-                                    <select name="course_id" id="course_id" required
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                        <option value="">Select a course</option>
-                                        @foreach ($courses as $course)
-                                            <option value="{{ $course->id }}" @selected(old('course_id') == $course->id)>
-                                                {{ $course->name }} — {{ $course->duration_label }}
-                                                @if ((float) $course->fee > 0)
-                                                    ({{ $course->formatted_fee }})
-                                                @endif
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                    @error('course_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div>
-                                    <label for="city" class="mb-1.5 block text-sm font-semibold text-navy-800">City</label>
-                                    <input type="text" name="city" id="city" value="{{ old('city') }}"
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-                                    @error('city')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-
-                                <div class="sm:col-span-2">
-                                    <label for="message" class="mb-1.5 block text-sm font-semibold text-navy-800">Message / Questions</label>
-                                    <textarea name="message" id="message" rows="3" placeholder="Any questions about admission, fees, or batches..."
-                                        class="w-full rounded-xl border border-navy-200 px-4 py-3 text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">{{ old('message') }}</textarea>
-                                    @error('message')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                </div>
-                            </div>
-
-                            <button type="submit"
-                                class="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-brand-500 px-6 py-3.5 text-base font-bold text-navy-950 touch-manipulation transition hover:bg-brand-400">
-                                Submit Enquiry
-                            </button>
-
-                            <p class="text-center text-xs text-navy-500">
-                                By submitting, you agree to be contacted by {{ $institute['name'] }} regarding your enquiry.
-                            </p>
-                        </form>
-                        @endif
+            @elseif ($enquiriesEnabled ?? true)
+                <form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" data-start="{{ $wizardStart }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
+                    @csrf
+                    <p id="enquiry-count" class="text-sm font-semibold text-navy-500">1 of 6</p>
+                    <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-navy-100" aria-hidden="true">
+                        <div id="enquiry-bar" class="h-full rounded-full bg-brand-500" style="width: 16%"></div>
                     </div>
+
+                    <div class="enquiry-step mt-8" data-step="name">
+                        <label for="name" class="block font-display text-2xl font-bold text-navy-900">What is the student's name?</label>
+                        <input type="text" name="name" id="name" value="{{ old('name') }}" autocomplete="name" required class="{{ $inputClass }} mt-5">
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('name')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-step mt-8 hidden" data-step="father_name">
+                        <label for="father_name" class="block font-display text-2xl font-bold text-navy-900">Guardian's name?</label>
+                        <input type="text" name="father_name" id="father_name" value="{{ old('father_name') }}" autocomplete="name" required class="{{ $inputClass }} mt-5">
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('father_name')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-step mt-8 hidden" data-step="mobile">
+                        <label for="mobile" class="block font-display text-2xl font-bold text-navy-900">WhatsApp number?</label>
+                        <input type="tel" name="mobile" id="mobile" value="{{ old('mobile') }}" required maxlength="10" inputmode="numeric" autocomplete="tel" placeholder="10-digit number" class="{{ $inputClass }} mt-5">
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('mobile')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-step mt-8 hidden" data-step="gender">
+                        <p class="font-display text-2xl font-bold text-navy-900">Gender?</p>
+                        <input type="hidden" name="gender" id="gender" value="{{ old('gender') }}">
+                        <div class="mt-5 grid grid-cols-3 gap-3">
+                            @foreach (\App\Enums\Gender::cases() as $gender)
+                                <button type="button" data-gender="{{ $gender->value }}" class="enquiry-choice min-h-[64px] rounded-2xl border border-navy-200 px-3 py-4 text-base font-semibold text-navy-900">
+                                    {{ $gender->label() }}
+                                </button>
+                            @endforeach
+                        </div>
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('gender')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-step mt-8 hidden" data-step="course_choice">
+                        <label for="course_choice" class="block font-display text-2xl font-bold text-navy-900">Which course or class?</label>
+                        <select name="course_choice" id="course_choice" required class="{{ $inputClass }} mt-5">
+                            <option value="">Select course or class</option>
+                            @foreach ($classOptions as $value => $label)
+                                <option value="{{ $value }}" @selected((string) old('course_choice') === (string) $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('course_choice')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-step mt-8 hidden" data-step="city">
+                        <label for="city" class="block font-display text-2xl font-bold text-navy-900">Which city?</label>
+                        <p class="mt-2 text-sm text-navy-500">Agra is already selected. Change it if the student lives in another city of Uttar Pradesh.</p>
+                        <select name="city" id="city" required class="{{ $inputClass }} mt-5">
+                            @foreach ($cities as $city)
+                                <option value="{{ $city }}" @selected(old('city', $defaultCity) === $city)>{{ $city }}</option>
+                            @endforeach
+                        </select>
+                        <p class="enquiry-live-error mt-2 hidden text-sm text-red-600"></p>
+                        @error('city')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div class="enquiry-wizard-nav mt-8 flex gap-3">
+                        <button type="button" id="enquiry-back" class="hidden min-h-[52px] rounded-2xl border border-navy-200 px-5 text-base font-semibold text-navy-800">
+                            Back
+                        </button>
+                        <button type="button" id="enquiry-next" class="min-h-[52px] flex-1 rounded-2xl bg-brand-500 px-6 text-base font-bold text-navy-950">
+                            Next
+                        </button>
+                        <button type="submit" id="enquiry-submit" class="hidden min-h-[52px] flex-1 rounded-2xl bg-brand-500 px-6 text-base font-bold text-navy-950">
+                            Submit enquiry
+                        </button>
+                    </div>
+                    <p class="mt-4 text-center text-xs text-navy-500">
+                        By submitting, you agree to be contacted by {{ $institute['name'] }} on WhatsApp.
+                    </p>
+                </form>
+                <noscript>
+                    <style>
+                        .enquiry-step { display: block !important; }
+                    </style>
+                </noscript>
+                <script>
+                    (function () {
+                        const form = document.getElementById('enquiry-wizard');
+                        if (!form) {
+                            return;
+                        }
+
+                        const steps = Array.from(form.querySelectorAll('[data-step]'));
+                        const count = document.getElementById('enquiry-count');
+                        const bar = document.getElementById('enquiry-bar');
+                        const back = document.getElementById('enquiry-back');
+                        const next = document.getElementById('enquiry-next');
+                        const submit = document.getElementById('enquiry-submit');
+                        const gender = document.getElementById('gender');
+                        let index = Math.max(0, steps.findIndex((step) => step.dataset.step === form.dataset.start));
+
+                        function show(nextIndex) {
+                            index = nextIndex;
+                            steps.forEach((step, stepIndex) => {
+                                step.classList.toggle('hidden', stepIndex !== index);
+                            });
+                            count.textContent = (index + 1) + ' of ' + steps.length;
+                            bar.style.width = Math.round(((index + 1) / steps.length) * 100) + '%';
+                            back.classList.toggle('hidden', index === 0);
+                            next.classList.toggle('hidden', index === steps.length - 1);
+                            submit.classList.toggle('hidden', index !== steps.length - 1);
+                            const field = steps[index].querySelector('input, select, button');
+                            if (field && field.type !== 'hidden') {
+                                field.focus();
+                            }
+                        }
+
+                        function liveError(step, message) {
+                            const box = step.querySelector('.enquiry-live-error');
+                            if (!box) {
+                                return;
+                            }
+                            box.textContent = message || '';
+                            box.classList.toggle('hidden', !message);
+                        }
+
+                        function valid(step) {
+                            const key = step.dataset.step;
+                            if (key === 'name' && document.getElementById('name').value.trim() === '') {
+                                liveError(step, 'Please enter the student\'s name.');
+                                return false;
+                            }
+                            if (key === 'father_name' && document.getElementById('father_name').value.trim() === '') {
+                                liveError(step, 'Please enter the guardian\'s name.');
+                                return false;
+                            }
+                            if (key === 'mobile' && !/^[6-9]\d{9}$/.test(document.getElementById('mobile').value.trim())) {
+                                liveError(step, 'Please enter a 10-digit WhatsApp number.');
+                                return false;
+                            }
+                            if (key === 'gender' && gender.value === '') {
+                                liveError(step, 'Please choose a gender.');
+                                return false;
+                            }
+                            if (key === 'course_choice' && document.getElementById('course_choice').value === '') {
+                                liveError(step, 'Please choose a course or class.');
+                                return false;
+                            }
+                            liveError(step, '');
+                            return true;
+                        }
+
+                        function forward() {
+                            if (!valid(steps[index])) {
+                                return;
+                            }
+                            if (index < steps.length - 1) {
+                                show(index + 1);
+                            }
+                        }
+
+                        next.addEventListener('click', forward);
+                        back.addEventListener('click', function () {
+                            if (index > 0) {
+                                show(index - 1);
+                            }
+                        });
+                        form.addEventListener('keydown', function (event) {
+                            if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA' && index < steps.length - 1) {
+                                event.preventDefault();
+                                forward();
+                            }
+                        });
+                        form.querySelectorAll('[data-gender]').forEach(function (button) {
+                            button.addEventListener('click', function () {
+                                gender.value = button.dataset.gender;
+                                form.querySelectorAll('[data-gender]').forEach(function (choice) {
+                                    const selected = choice === button;
+                                    choice.classList.toggle('border-brand-500', selected);
+                                    choice.classList.toggle('bg-brand-50', selected);
+                                });
+                                forward();
+                            });
+                        });
+                        document.getElementById('course_choice').addEventListener('change', function () {
+                            if (this.value !== '' && steps[index].dataset.step === 'course_choice') {
+                                forward();
+                            }
+                        });
+                        document.getElementById('mobile').addEventListener('input', function () {
+                            this.value = this.value.replace(/\D/g, '').slice(0, 10);
+                            if (/^[6-9]\d{9}$/.test(this.value) && steps[index].dataset.step === 'mobile') {
+                                forward();
+                            }
+                        });
+
+                        if (gender.value !== '') {
+                            const chosen = form.querySelector('[data-gender="' + gender.value + '"]');
+                            if (chosen) {
+                                chosen.classList.add('border-brand-500', 'bg-brand-50');
+                            }
+                        }
+
+                        show(index);
+                    })();
+                </script>
+            @else
+                <div class="rounded-3xl border border-navy-100 bg-white p-6 text-navy-800">
+                    <h2 class="font-display text-2xl font-bold">Visit us</h2>
+                    <p class="mt-2">Online enquiries are not available at the moment. Please call or visit the campus.</p>
                 </div>
+            @endif
+
+            <div class="mt-8 rounded-3xl border border-navy-100 bg-navy-50 p-5 text-sm text-navy-700">
+                <p class="font-semibold text-navy-900">Visit or call</p>
+                <p class="mt-2">
+                    <a href="tel:{{ preg_replace('/\s+/', '', $institute['phone']) }}" class="font-semibold text-navy-900">{{ $institute['phone'] }}</a>
+                    <span class="px-1 text-navy-300">·</span>
+                    <a href="mailto:{{ $institute['email'] }}" class="break-all font-semibold text-navy-900">{{ $institute['email'] }}</a>
+                </p>
+                <p class="mt-2">{{ $institute['address'] }}@if (filled($institute['city'])) , {{ $institute['city'] }}@endif</p>
+                <p class="mt-1">{{ $institute['hours'] }}</p>
+                @if ($whatsappUrl)
+                    <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer" class="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-[#25D366] px-4 font-semibold text-white">WhatsApp Us</a>
+                @endif
             </div>
         </div>
     </section>
