@@ -194,6 +194,11 @@
                                 <span class="crm-wa-global-inbox__item-top">
                                     <span class="crm-wa-global-inbox__item-name">
                                         <span class="crm-wa-global-inbox__item-name-text">{{ $conversation['student_name'] }}</span>
+                                    </span>
+                                    <span class="crm-wa-global-inbox__item-time">{{ $conversation['last_at_label'] }}</span>
+                                </span>
+                                @if ($contactTags !== [] || (($leadsOnly ?? false) && filled($conversation['lead_status_label'] ?? null)) || ! ($conversation['is_linked'] ?? true))
+                                    <span class="crm-wa-global-inbox__item-tags">
                                         @foreach ($contactTags as $tag)
                                             <span @class([
                                                 'crm-wa-contact-tag',
@@ -209,8 +214,7 @@
                                             <span class="crm-wa-global-inbox__item-new">New</span>
                                         @endunless
                                     </span>
-                                    <span class="crm-wa-global-inbox__item-time">{{ $conversation['last_at_label'] }}</span>
-                                </span>
+                                @endif
                                 <span class="crm-wa-global-inbox__item-bottom">
                                     <span class="crm-wa-global-inbox__item-preview">
                                         @if (($conversation['last_direction'] ?? '') === 'outbound')
@@ -233,12 +237,7 @@
                                 @endphp
                                 @if ($seenShown !== [])
                                     <span class="crm-wa-global-inbox__item-phone crm-wa-global-inbox__seen">
-                                        @foreach ($seenShown as $seen)
-                                            {{ $seen['label'] }}@if (! $loop->last)<br>@endif
-                                        @endforeach
-                                        @if ($seenExtra > 0)
-                                            <br>and {{ $seenExtra }} more
-                                        @endif
+                                        {{ collect($seenShown)->pluck('label')->implode(' · ') }}@if ($seenExtra > 0) · and {{ $seenExtra }} more @endif
                                     </span>
                                 @endif
                             </span>

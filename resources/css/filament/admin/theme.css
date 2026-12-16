@@ -1851,6 +1851,12 @@
         @apply flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pr-1;
     }
 
+    .crm-wa-global-inbox__chat .crm-wa-chat::before {
+        content: "";
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
     .crm-wa-bubble {
         @apply max-w-[85%] rounded-xl px-3 py-2 shadow-sm sm:max-w-[75%] lg:max-w-[70%];
     }
@@ -2056,7 +2062,7 @@
     }
 
     .crm-wa-inbox--compact .crm-wa-inbox__thread {
-        @apply min-h-0 flex-1 rounded-none border-0 bg-[#e5ddd5]/40 p-3 dark:bg-gray-950/50;
+        @apply min-h-0 flex-1 rounded-none border-0 bg-[#efeae2] p-4 dark:bg-gray-950/50;
     }
 
     .crm-wa-inbox--compact .crm-wa-inbox__thread-head {
@@ -2129,7 +2135,7 @@
     }
 
     .crm-wa-global-inbox__shell {
-        @apply grid h-full min-h-0 gap-0 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-gray-950 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)];
+        @apply grid h-full min-h-0 gap-0 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-gray-950 lg:grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)];
         grid-template-rows: minmax(0, 1fr);
     }
 
@@ -2279,7 +2285,7 @@
     }
 
     .crm-wa-global-inbox__list-head {
-        @apply flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200/70 px-4 py-3 dark:border-white/10;
+        @apply flex shrink-0 flex-col items-stretch gap-2 border-b border-gray-200/70 px-4 py-3 dark:border-white/10;
     }
 
     .crm-wa-global-inbox__list-copy {
@@ -2307,7 +2313,12 @@
     }
 
     .crm-wa-global-inbox__filters {
-        @apply flex shrink-0 flex-wrap gap-1.5 dark:border-white/10;
+        @apply flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto dark:border-white/10;
+        scrollbar-width: none;
+    }
+
+    .crm-wa-global-inbox__filters::-webkit-scrollbar {
+        display: none;
     }
 
     .crm-wa-global-inbox__filter {
@@ -2358,11 +2369,15 @@
     }
 
     .crm-wa-global-inbox__item-name {
-        @apply inline-flex min-w-0 max-w-full items-center gap-1 text-sm font-semibold text-gray-950 dark:text-white;
+        @apply flex min-w-0 flex-1 items-center text-sm font-semibold text-gray-950 dark:text-white;
     }
 
     .crm-wa-global-inbox__item-name-text {
-        @apply min-w-0 truncate;
+        @apply min-w-0 flex-1 truncate;
+    }
+
+    .crm-wa-global-inbox__item-tags {
+        @apply mt-1 flex flex-wrap items-center gap-1;
     }
 
     .crm-wa-global-inbox__item-new {
@@ -2402,7 +2417,7 @@
     }
 
     .crm-wa-global-inbox__seen {
-        @apply text-amber-800 dark:text-amber-200;
+        @apply line-clamp-1 text-amber-800 dark:text-amber-200;
     }
 
     .crm-wa-global-inbox__badge {
@@ -2446,7 +2461,11 @@
     }
 
     .crm-wa-global-inbox__chat-name {
-        @apply inline-flex flex-wrap items-center gap-1 text-sm font-semibold text-gray-950 dark:text-white;
+        @apply flex min-w-0 items-center gap-1 text-sm font-semibold text-gray-950 dark:text-white;
+    }
+
+    .crm-wa-global-inbox__chat-name-text {
+        @apply min-w-0 truncate;
     }
 
     .crm-wa-global-inbox__chat-phone {

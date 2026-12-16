@@ -36,7 +36,7 @@
 
                 <div class="crm-wa-global-inbox__chat-head-main">
                     <p class="crm-wa-global-inbox__chat-name">
-                        {{ $headerName }}
+                        <span class="crm-wa-global-inbox__chat-name-text" title="{{ $headerName }}">{{ $headerName }}</span>
                         @foreach ($headerTags as $tag)
                             <span @class([
                                 'crm-wa-contact-tag',
@@ -55,10 +55,10 @@
                         @if ($metaRoutingActive ?? false)
                             · {{ ($metaSessionOpen ?? false) ? '24h open' : 'Templates only' }}
                         @endif
+                        @if (filled($adHeadline ?? null))
+                            · Came from an ad: {{ $adHeadline }}
+                        @endif
                     </p>
-                    @if (filled($adHeadline ?? null))
-                        <p class="crm-wa-global-inbox__chat-phone">Came from an ad: {{ $adHeadline }}</p>
-                    @endif
                     @if (count($chatContact->students ?? []) > 1)
                         <p class="crm-wa-global-inbox__chat-phone">
                             Siblings:
@@ -67,11 +67,13 @@
                             @endforeach
                         </p>
                     @endif
-                    @foreach (array_slice($seenBy ?? [], 0, 3) as $seen)
-                        <p class="crm-wa-global-inbox__chat-phone crm-wa-global-inbox__seen">{{ $seen['label'] }}</p>
-                    @endforeach
-                    @if (count($seenBy ?? []) > 3)
-                        <p class="crm-wa-global-inbox__chat-phone crm-wa-global-inbox__seen">and {{ count($seenBy) - 3 }} more</p>
+                    @if (($seenBy ?? []) !== [])
+                        <p class="crm-wa-global-inbox__chat-phone crm-wa-global-inbox__seen">
+                            {{ collect(array_slice($seenBy, 0, 3))->pluck('label')->implode(' · ') }}
+                            @if (count($seenBy) > 3)
+                                · and {{ count($seenBy) - 3 }} more
+                            @endif
+                        </p>
                     @endif
                 </div>
 
