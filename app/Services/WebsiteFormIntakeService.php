@@ -2,10 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\CourseStatus;
+use App\Enums\Gender;
 use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
+use App\Models\Course;
 use App\Models\Enquiry;
+use App\Models\LeadTag;
 use App\Models\WebsiteForm;
 use App\Models\WebsiteFormSubmission;
+use App\Support\DefaultCourse;
+use App\Support\UttarPradeshCities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -40,16 +47,19 @@ class WebsiteFormIntakeService
 
         $parentField = trim((string) $form->parent_field);
         $parent = $parentField !== '' ? trim((string) ($answers[$parentField] ?? '')) : '';
+        $details = $this->stepDetails($form, $answers);
 
-        $saved = DB::transaction(function () use ($form, $answers, $name, $mobile, $parent): array {
+        $saved = DB::transaction(function () use ($form, $answers, $name, $mobile, $parent, $details): array {
             $enquiry = $this->enquiries->create([
                 'name' => $name,
                 'mobile' => $mobile,
                 'father_name' => $parent !== '' ? $parent : null,
                 'message' => $this->note($form, $answers, $mobile),
+                ...$details['lead'],
             ], null, LeadSource::Website);
 
             $enquiry->forceFill(['website_form_id' => $form->id])->save();
+            $this->saveClassTag($enquiry, $details['class_name']);
 
             $submission = $form->submissions()->create([
                 'enquiry_id' => $enquiry->id,
@@ -109,6 +119,99 @@ class WebsiteFormIntakeService
         }
 
         return preg_match('/^[6-9]\d{9}$/', $digits) === 1 ? $digits : null;
+    }
+
+    /**
+     * A one-by-one form also stores gender, city, and class on the lead.
+     * The one-page form does not use this.
+     *
+     * @param  array<string, mixed>  $answers
+     * @return array{lead: array<string, mixed>, class_name: ?string}
+     */
+    protected function stepDetails(WebsiteForm $form, array $answers): array
+    {
+        $empty = ['lead' => [], 'class_name' => null];
+
+        if (! $form->asksOneByOne()) {
+            return $empty;
+        }
+
+        $lead = [];
+        $className = null;
+
+        foreach ($form->questions() as $question) {
+            $value = trim((string) ($answers[$question['key']] ?? ''));
+
+            if ($value === '') {
+                continue;
+            }
+
+            $kind = $form->questionKind($question);
+
+            if ($kind === 'gender') {
+                $gender = $this->gender($value);
+
+                if ($gender !== null) {
+                    $lead['gender'] = $gender->value;
+                }
+            }
+
+            if ($kind === 'city') {
+                $lead['city'] = $value;
+
+                if (in_array($value, UttarPradeshCities::names(), true)) {
+                    $lead['state'] = 'Uttar Pradesh';
+                }
+            }
+
+            if ($kind === 'class') {
+                $className = $value;
+                $course = Course::query()
+                    ->where('name', $value)
+                    ->where('status', CourseStatus::Active)
+                    ->orderBy('id')
+                    ->first();
+                $lead['course_id'] = $course?->id ?? DefaultCourse::undecided()->id;
+            }
+        }
+
+        return ['lead' => $lead, 'class_name' => $className];
+    }
+
+    protected function gender(string $value): ?Gender
+    {
+        $gender = Gender::tryFrom(strtolower($value));
+
+        if ($gender !== null) {
+            return $gender;
+        }
+
+        foreach (Gender::cases() as $case) {
+            if (strcasecmp($case->label(), $value) === 0) {
+                return $case;
+            }
+        }
+
+        return null;
+    }
+
+    protected function saveClassTag(Enquiry $enquiry, ?string $className): void
+    {
+        if ($className === null || $className === '') {
+            return;
+        }
+
+        $tag = LeadTag::query()->firstOrCreate(
+            [
+                'kind' => LeadTagKind::ClassName->value,
+                'name_key' => mb_strtolower($className),
+            ],
+            [
+                'name' => $className,
+            ],
+        );
+
+        $enquiry->update(['lead_class_tag_id' => $tag->id]);
     }
 
     /**

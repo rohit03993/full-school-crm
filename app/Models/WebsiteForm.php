@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\WebsiteFormStatus;
+use App\Support\UttarPradeshCities;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,7 @@ class WebsiteForm extends Model
         'mobile_field',
         'parent_field',
         'extra_fields',
+        'asks_one_by_one',
         'whatsapp_enabled',
         'whatsapp_live_campaign_id',
         'template_fields',
@@ -30,6 +32,7 @@ class WebsiteForm extends Model
             'whatsapp_enabled' => 'boolean',
             'template_fields' => 'array',
             'extra_fields' => 'array',
+            'asks_one_by_one' => 'boolean',
         ];
     }
 
@@ -66,6 +69,47 @@ class WebsiteForm extends Model
     public function isActive(): bool
     {
         return $this->status === WebsiteFormStatus::Active;
+    }
+
+    public function asksOneByOne(): bool
+    {
+        return $this->asks_one_by_one === true;
+    }
+
+    /**
+     * @param  array{key: string, label: string, options: list<string>}  $question
+     */
+    public function questionKind(array $question): string
+    {
+        $key = strtolower(trim($question['key']));
+        $label = strtolower(trim($question['label']));
+
+        if ($key === 'gender' || $label === 'gender') {
+            return 'gender';
+        }
+
+        if ($key === 'city' || $label === 'city') {
+            return 'city';
+        }
+
+        if (str_contains($key, 'class') || str_contains($key, 'course') || str_contains($label, 'class') || str_contains($label, 'course')) {
+            return 'class';
+        }
+
+        return 'answer';
+    }
+
+    /**
+     * @param  array{key: string, label: string, options: list<string>}  $question
+     * @return list<string>
+     */
+    public function choiceOptions(array $question): array
+    {
+        if ($this->asksOneByOne() && $this->questionKind($question) === 'city' && $question['options'] === []) {
+            return UttarPradeshCities::names();
+        }
+
+        return $question['options'];
     }
 
     public function endpointUrl(): string

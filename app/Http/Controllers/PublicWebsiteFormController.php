@@ -7,6 +7,7 @@ use App\Services\WebsiteFormIntakeService;
 use App\Support\InstituteSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -57,9 +58,10 @@ class PublicWebsiteFormController extends Controller
 
         foreach ($form->questions() as $question) {
             $rule = ['required', 'string', 'max:120'];
+            $options = $form->choiceOptions($question);
 
-            if ($question['options'] !== []) {
-                $rule[] = 'in:'.implode(',', $question['options']);
+            if ($options !== []) {
+                $rule[] = Rule::in($options);
             }
 
             $rules['answers.'.$question['key']] = $rule;

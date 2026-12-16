@@ -17,6 +17,18 @@
         .error { margin: 0.3rem 0 0; color: #9f1239; font-size: 0.82rem; font-weight: 650; }
         .hp { position: absolute; left: -9999px; height: 0; overflow: hidden; }
         .ok { padding: 0.85rem 0.9rem; border-radius: 8px; background: #ecf8f1; color: #14532d; }
+        .count { margin: 0 0 0.45rem; color: #5c6b82; font-size: 0.82rem; font-weight: 700; }
+        .bar { height: 6px; margin-bottom: 1.1rem; border-radius: 99px; background: #e8eef7; overflow: hidden; }
+        .bar span { display: block; height: 100%; background: #0b3478; }
+        .step { display: none; }
+        .step.is-on { display: block; }
+        .ask { margin: 0 0 0.8rem; font-size: 1.35rem; line-height: 1.25; }
+        .choices { display: grid; grid-template-columns: 1fr; gap: 0.55rem; }
+        .choice { width: 100%; border: 1px solid #c9d4e3; border-radius: 8px; background: #fff; color: #142033; padding: 0.85rem 0.75rem; font: inherit; font-weight: 700; cursor: pointer; }
+        .choice.is-on { border-color: #0b3478; background: #e8eef7; }
+        .row { display: flex; gap: 0.55rem; margin-top: 1rem; }
+        .row button, .row .back { width: auto; flex: 1; margin-top: 0; }
+        .hide { display: none; }
     </style>
 </head>
 <body>
@@ -30,6 +42,9 @@
         @endif
     @else
         <p>Fill this form once. The school saves the details and contacts you on the mobile number.</p>
+        @if ($form->asksOneByOne())
+            @include('website-forms.steps')
+        @else
         <form method="post" action="{{ route('website-forms.store', $form->slug) }}">
             @csrf
             <div class="hp" aria-hidden="true">
@@ -66,6 +81,7 @@
             @endforeach
             <button type="submit">Submit</button>
         </form>
+        @endif
     @endif
 </main>
 </body>

@@ -104,10 +104,14 @@ class WebsiteFormResource extends Resource
                         ->default('parent_name')
                         ->maxLength(60)
                         ->helperText('Leave blank to hide the parent question. When filled, the public form asks for the parent and saves that name on the lead.'),
+                    Toggle::make('asks_one_by_one')
+                        ->label('Ask one question at a time')
+                        ->default(false)
+                        ->helperText('Off keeps every question on one page. On shows one question, then the next. The lead and the WhatsApp message work the same either way.'),
                     Textarea::make('extra_fields_text')
                         ->label('More questions')
                         ->rows(5)
-                        ->helperText('One question per line. For a choice list, add the choices after a bar. Example: Current class | Class 1, Class 2, Class 3'),
+                        ->helperText('One question per line. For a choice list, add the choices after a bar. Example: Gender | Male, Female, Other. On a one-by-one form, a line that only says City shows every Uttar Pradesh city, with Agra already selected.'),
                 ]),
             Section::make('WhatsApp reply')
                 ->description('Off until you turn it on. The first message must be an approved template on a live campaign. The lead is still saved if WhatsApp fails.')
@@ -231,6 +235,7 @@ class WebsiteFormResource extends Resource
         unset($data['template_fields_text']);
 
         $data['website_url'] = filled($data['website_url'] ?? null) ? trim((string) $data['website_url']) : null;
+        $data['asks_one_by_one'] = (bool) ($data['asks_one_by_one'] ?? false);
         $data['parent_field'] = filled($data['parent_field'] ?? null) ? trim((string) $data['parent_field']) : null;
         $data['extra_fields'] = WebsiteForm::questionsFromText((string) ($data['extra_fields_text'] ?? ''), array_filter([
             (string) ($data['name_field'] ?? ''),

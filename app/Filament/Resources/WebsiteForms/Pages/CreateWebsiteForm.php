@@ -13,6 +13,23 @@ class CreateWebsiteForm extends CreateRecord
 
     protected static ?string $title = 'New website form';
 
+    public function mount(): void
+    {
+        parent::mount();
+
+        if (! request()->boolean('steps')) {
+            return;
+        }
+
+        $this->form->fill([
+            'asks_one_by_one' => true,
+            'name_field' => 'name',
+            'mobile_field' => 'mobile',
+            'parent_field' => 'parent_name',
+            'extra_fields_text' => "Gender | Male, Female, Other\nCourse or class | Class 8, Class 9, Class 10\nCity",
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
