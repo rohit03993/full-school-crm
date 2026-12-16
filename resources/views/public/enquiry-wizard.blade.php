@@ -93,20 +93,24 @@
     [data-picker-list] button { display: block; width: 100%; border: 0; border-bottom: 1px solid #eef2f7; border-radius: 0; background: #fff; color: #142033; padding: 0.8rem 1rem; text-align: left; font: inherit; font-weight: 650; cursor: pointer; }
     [data-picker-list] button.bg-brand-50 { background: #fff4d6; }
     [data-picker-list] button.hidden, [data-picker-empty].hidden { display: none; }
-    .enquiry-preview { margin-top: 0.9rem; padding: 0.7rem 0.75rem 0.75rem; border-radius: 1rem; background: #f4f7fb; }
+    .enquiry-preview { margin-top: 0.9rem; padding: 0.15rem 0.9rem 0.2rem; border: 1px solid #e6edf5; border-radius: 1rem; background: #fff; }
     .enquiry-preview[hidden] { display: none; }
-    .enquiry-preview-title { margin: 0 0 0.45rem; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; color: #5c6b82; }
-    #enquiry-preview-list { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 7.25rem; overflow-y: auto; }
-    .enquiry-chip { max-width: 100%; padding: 0.35rem 0.7rem; border: 1px solid #d9e2ef; border-radius: 999px; background: #fff; color: #142033; font-size: 0.95rem; line-height: 1.25; }
-    .enquiry-chip span { display: block; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.03em; text-transform: uppercase; color: #5c6b82; }
-    .enquiry-chip strong { font-weight: 750; word-break: break-word; }
+    .enquiry-preview-title { margin: 0.7rem 0 0.15rem; font-size: 0.78rem; font-weight: 700; color: #5c6b82; }
+    #enquiry-preview-list { max-height: 11rem; overflow-y: auto; }
+    .enquiry-chip { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0; padding: 0.62rem 0; border: 0; border-bottom: 1px solid #eef2f7; border-radius: 0; background: transparent; color: #142033; font-size: 0.95rem; line-height: 1.3; }
+    .enquiry-chip:last-child { border-bottom: 0; }
+    .enquiry-chip span { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7c93; }
+    .enquiry-chip strong { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.4rem; max-width: 68%; font-weight: 700; text-align: right; word-break: break-word; }
+    .enquiry-tick { display: inline-flex; width: 1.15rem; height: 1.15rem; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 999px; background: #16a34a; color: #fff; }
+    .enquiry-tick svg { width: 0.72rem; height: 0.72rem; }
+    [data-otp-box].is-verified [data-otp-status] { color: #15803d; font-weight: 700; }
     [data-otp-box][hidden] { display: none; }
     @media (max-width: 640px) {
         [data-picker-list] { max-height: 9.5rem; }
-        #enquiry-preview-list { max-height: 6.5rem; }
+        #enquiry-preview-list { max-height: 9.5rem; }
     }
 </style>
-<form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" data-start="{{ $start }}" data-otp="{{ ($otpRequired ?? false) ? '1' : '0' }}" data-otp-send="{{ route('api.website-forms.otp', $form->slug) }}" data-otp-check="{{ route('api.website-forms.otp.check', $form->slug) }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
+<form id="enquiry-wizard" action="{{ route('contact.enquiry') }}" method="POST" autocomplete="off" data-start="{{ $start }}" data-otp="{{ ($otpRequired ?? false) ? '1' : '0' }}" data-otp-send="{{ route('api.website-forms.otp', $form->slug) }}" data-otp-check="{{ route('api.website-forms.otp.check', $form->slug) }}" class="rounded-3xl border border-navy-100 bg-white p-5 shadow-sm sm:p-8">
     @csrf
     <p id="enquiry-count" class="text-sm font-semibold text-navy-500">{{ $start + 1 }} of {{ count($steps) }}</p>
     <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-navy-100" aria-hidden="true">
@@ -162,7 +166,7 @@
                     data-answer
                     data-kind="{{ $step['kind'] }}"
                     maxlength="{{ $step['kind'] === 'mobile' ? 10 : 120 }}"
-                    @if ($step['kind'] === 'mobile') inputmode="numeric" autocomplete="tel" placeholder="10-digit number" @else autocomplete="name" @endif
+                    @if ($step['kind'] === 'mobile') inputmode="numeric" autocomplete="tel" placeholder="10-digit number" @else autocomplete="off" @endif
                     required
                     class="{{ $inputClass }} mt-5"
                 >
@@ -262,12 +266,10 @@
                 if (value === '') {
                     return;
                 }
-                if (input.getAttribute('data-kind') === 'mobile' && verifiedFor === value) {
-                    value = value + ' · verified';
-                }
                 rows.push({
                     label: step.getAttribute('data-preview') || 'Detail',
-                    value: value
+                    value: value,
+                    verified: input.getAttribute('data-kind') === 'mobile' && verifiedFor === value
                 });
             });
             if (rows.length === 0) {
@@ -276,8 +278,9 @@
                 return;
             }
             box.hidden = false;
+            var tick = '<i class="enquiry-tick" aria-label="Verified"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10.5l3.2 3.2L15 7"/></svg></i>';
             list.innerHTML = rows.map(function (row) {
-                return '<p class="enquiry-chip"><span>' + escapeHtml(row.label) + '</span><strong>' + escapeHtml(row.value) + '</strong></p>';
+                return '<p class="enquiry-chip"><span>' + escapeHtml(row.label) + '</span><strong>' + escapeHtml(row.value) + (row.verified ? tick : '') + '</strong></p>';
             }).join('');
         }
 
@@ -433,11 +436,12 @@
             return mobileInput ? mobileInput.closest('[data-step]') : null;
         }
 
-        function showOtpBox(message) {
+        function showOtpBox(message, verified) {
             if (!otpBox) {
                 return;
             }
             otpBox.hidden = false;
+            otpBox.classList.toggle('is-verified', !!verified);
             if (otpStatus && message) {
                 otpStatus.textContent = message;
             }
@@ -520,7 +524,7 @@
                 }
                 verifiedFor = number;
                 liveError(step, '');
-                showOtpBox('WhatsApp number verified.');
+                showOtpBox('WhatsApp number verified.', true);
                 preview();
                 if (steps[index] === step) {
                     forward();
