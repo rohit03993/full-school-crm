@@ -47,7 +47,7 @@ class WhatsAppCampusVisitFlowService
                 return;
             }
 
-            if (($parsed['message_type'] ?? '') !== 'text') {
+            if (! in_array((string) ($parsed['message_type'] ?? ''), ['text', 'button'], true)) {
                 return;
             }
 

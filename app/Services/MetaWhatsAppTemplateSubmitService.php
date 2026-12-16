@@ -59,6 +59,7 @@ class MetaWhatsAppTemplateSubmitService
             $examples,
             $headerFormat,
             $sampleHandle,
+            is_array($data['template_buttons'] ?? null) ? $data['template_buttons'] : null,
         );
 
         $result = $this->meta->createMessageTemplate($payload);

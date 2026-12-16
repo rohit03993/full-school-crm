@@ -48,6 +48,16 @@ class WhatsAppChatPathService
                 return $this->onButton($storedPhone, $buttonId, $wamid);
             }
 
+            if (($parsed['message_type'] ?? '') === 'button') {
+                $label = trim((string) data_get($message, 'button.text', ''));
+
+                if ($label === '') {
+                    $label = trim((string) ($parsed['body_preview'] ?? ''));
+                }
+
+                return $this->onTemplateQuickReply($storedPhone, $label);
+            }
+
             if (($parsed['message_type'] ?? '') !== 'text') {
                 return false;
             }
@@ -135,6 +145,38 @@ class WhatsAppChatPathService
         }
 
         $this->storeAndAdvance($session, $question, (string) $choice, $wamid);
+
+        return true;
+    }
+
+    /**
+     * A tap on a template quick-reply button. The label is treated like the word the parent typed.
+     */
+    protected function onTemplateQuickReply(string $phone, string $label): bool
+    {
+        $word = app(WhatsAppInchatFormService::class)->normalizeWord($label);
+
+        if ($word === '' || $word === '[button]') {
+            return false;
+        }
+
+        $session = $this->openSession($phone);
+
+        if ($session && $session->status === 'waiting_answer') {
+            return true;
+        }
+
+        if ($word === 'visit' || $this->metaFormUsesWord($word)) {
+            return false;
+        }
+
+        $chat = $this->chatForWord($word);
+
+        if (! $chat) {
+            return false;
+        }
+
+        $this->begin($phone, $chat);
 
         return true;
     }

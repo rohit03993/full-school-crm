@@ -411,6 +411,50 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->label('Footer (optional)')
                 ->maxLength(60)
                 ->visible(fn (Get $get): bool => ! MetaWhatsAppTemplateBuilder::isAuthenticationOtp((string) $get('name'), (string) $get('category'))),
+            Section::make('Buttons')
+                ->description('Optional. Leave this empty and the template is sent the same way as today. A quick reply uses the same word as a chat trigger, for example Admission.')
+                ->schema([
+                    Repeater::make('template_buttons')
+                        ->label('Buttons')
+                        ->schema([
+                            Select::make('type')
+                                ->label('What the button does')
+                                ->options([
+                                    'QUICK_REPLY' => 'Quick reply — parent taps, and the chat can start',
+                                    'URL' => 'Website link',
+                                    'PHONE_NUMBER' => 'Call button',
+                                ])
+                                ->default('QUICK_REPLY')
+                                ->required()
+                                ->live(),
+                            TextInput::make('text')
+                                ->label('Label on the button')
+                                ->required()
+                                ->maxLength(25)
+                                ->helperText('Up to 25 characters. For a quick reply, use the chat trigger word, such as Admission.'),
+                            TextInput::make('url')
+                                ->label('Website')
+                                ->placeholder('https://')
+                                ->maxLength(2000)
+                                ->url()
+                                ->visible(fn (Get $get): bool => $get('type') === 'URL')
+                                ->required(fn (Get $get): bool => $get('type') === 'URL')
+                                ->helperText('A full https link. The same link is used every time this template is sent.'),
+                            TextInput::make('phone_number')
+                                ->label('Phone number')
+                                ->maxLength(20)
+                                ->placeholder('919876543210')
+                                ->visible(fn (Get $get): bool => $get('type') === 'PHONE_NUMBER')
+                                ->required(fn (Get $get): bool => $get('type') === 'PHONE_NUMBER')
+                                ->helperText('Country code plus number. A 10-digit Indian mobile is saved as 91 plus those digits.'),
+                        ])
+                        ->defaultItems(0)
+                        ->maxItems(10)
+                        ->addActionLabel('Add a button')
+                        ->columnSpanFull(),
+                ])
+                ->visible(fn (Get $get): bool => ! MetaWhatsAppTemplateBuilder::isAuthenticationOtp((string) $get('name'), (string) $get('category')))
+                ->columnSpanFull(),
             Toggle::make('allow_category_change')
                 ->label('Allow Meta to recategorize')
                 ->default(true)
@@ -442,6 +486,15 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->content(fn (MetaWhatsAppTemplate $record): string => $record->approvedCategoryLabel() !== ''
                     ? $record->approvedCategoryLabel()
                     : 'Click Sync from Meta on the list to load this.'),
+            Placeholder::make('buttons_display')
+                ->label('Buttons')
+                ->content(fn (MetaWhatsAppTemplate $record): string => MetaWhatsAppTemplateBuilder::buttonSummary(
+                    is_array($record->components) ? $record->components : [],
+                ))
+                ->visible(fn (MetaWhatsAppTemplate $record): bool => MetaWhatsAppTemplateBuilder::buttonSummary(
+                    is_array($record->components) ? $record->components : [],
+                ) !== '')
+                ->columnSpanFull(),
             TextInput::make('name')
                 ->disabled(),
             TextInput::make('language')

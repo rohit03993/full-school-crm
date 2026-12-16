@@ -193,6 +193,32 @@ class WhatsAppChatPathTest extends TestCase
             ->assertSee('Staff get a bell');
     }
 
+    public function test_a_template_quick_reply_starts_the_same_chat_as_the_trigger_word(): void
+    {
+        $this->configureWhatsApp();
+        $this->chat();
+
+        Http::fake([
+            'https://graph.facebook.com/v20.0/1234567890/messages' => Http::response([
+                'messages' => [['id' => 'wamid.CHATOUT']],
+            ], 200),
+        ]);
+
+        $this->postWebhook($this->templateButtonPayload('wamid.OTHER', '919876507070', 'Not now'));
+        Http::assertNothingSent();
+
+        $this->postWebhook($this->templateButtonPayload('wamid.TMPL', '919876507070', 'Admission'));
+
+        Http::assertSent(function ($request): bool {
+            $titles = collect(data_get($request->data(), 'interactive.action.buttons'))
+                ->pluck('reply.title')
+                ->all();
+
+            return data_get($request->data(), 'interactive.type') === 'button'
+                && $titles === ['Admission', 'Talk to office'];
+        });
+    }
+
     public function test_a_short_mobile_is_asked_again(): void
     {
         $this->configureWhatsApp();
@@ -315,6 +341,34 @@ class WhatsAppChatPathTest extends TestCase
                             'id' => $wamid,
                             'type' => 'text',
                             'text' => ['body' => $text],
+                        ]],
+                    ],
+                ]],
+            ]],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    /**
+     * @return array<string, mixed>
+     */
+    protected function templateButtonPayload(string $wamid, string $from, string $text): array
+    {
+        return [
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'changes' => [[
+                    'value' => [
+                        'messages' => [[
+                            'from' => $from,
+                            'id' => $wamid,
+                            'type' => 'button',
+                            'button' => [
+                                'text' => $text,
+                                'payload' => $text,
+                            ],
                         ]],
                     ],
                 ]],

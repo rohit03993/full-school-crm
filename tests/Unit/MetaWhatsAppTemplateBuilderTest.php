@@ -218,6 +218,119 @@ class MetaWhatsAppTemplateBuilderTest extends TestCase
         $this->assertSame('staff_login_otp', $payload['name']);
     }
 
+    public function test_no_buttons_keeps_the_old_payload(): void
+    {
+        $payload = MetaWhatsAppTemplateBuilder::buildCreatePayload(
+            'holiday_notice',
+            'en',
+            'UTILITY',
+            'School will remain closed tomorrow.',
+            null,
+            null,
+            null,
+            true,
+            null,
+            null,
+            null,
+            [],
+        );
+
+        $this->assertCount(1, $payload['components']);
+        $this->assertSame('BODY', $payload['components'][0]['type']);
+    }
+
+    public function test_builds_quick_reply_website_and_call_buttons(): void
+    {
+        $payload = MetaWhatsAppTemplateBuilder::buildCreatePayload(
+            'visit_invite',
+            'en',
+            'MARKETING',
+            'Admissions are open. Tap a button below.',
+            null,
+            'School office',
+            null,
+            true,
+            null,
+            null,
+            null,
+            [
+                [
+                    'type' => 'PHONE_NUMBER',
+                    'text' => 'Call office',
+                    'phone_number' => '9876543210',
+                ],
+                [
+                    'type' => 'URL',
+                    'text' => 'Website',
+                    'url' => 'https://school.example/admissions',
+                ],
+                [
+                    'type' => 'QUICK_REPLY',
+                    'text' => 'Admission',
+                ],
+            ],
+        );
+
+        $buttons = $payload['components'][2]['buttons'];
+
+        $this->assertSame('BUTTONS', $payload['components'][2]['type']);
+        $this->assertSame('QUICK_REPLY', $buttons[0]['type']);
+        $this->assertSame('Admission', $buttons[0]['text']);
+        $this->assertSame('URL', $buttons[1]['type']);
+        $this->assertSame('https://school.example/admissions', $buttons[1]['url']);
+        $this->assertSame('PHONE_NUMBER', $buttons[2]['type']);
+        $this->assertSame('919876543210', $buttons[2]['phone_number']);
+    }
+
+    public function test_rejects_a_website_button_without_https(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('https');
+
+        MetaWhatsAppTemplateBuilder::buildCreatePayload(
+            'bad_link',
+            'en',
+            'UTILITY',
+            'Please open the school website.',
+            null,
+            null,
+            null,
+            true,
+            null,
+            null,
+            null,
+            [[
+                'type' => 'URL',
+                'text' => 'Website',
+                'url' => 'http://school.example',
+            ]],
+        );
+    }
+
+    public function test_login_otp_ignores_custom_buttons(): void
+    {
+        $payload = MetaWhatsAppTemplateBuilder::buildCreatePayload(
+            'login_otp',
+            'en',
+            'AUTHENTICATION',
+            '',
+            null,
+            null,
+            null,
+            true,
+            null,
+            null,
+            null,
+            [[
+                'type' => 'QUICK_REPLY',
+                'text' => 'Admission',
+            ]],
+        );
+
+        $this->assertSame('OTP', $payload['components'][2]['buttons'][0]['type']);
+        $this->assertSame('COPY_CODE', $payload['components'][2]['buttons'][0]['otp_type']);
+    }
+
     public function test_replaced_body_keeps_header_and_footer(): void
     {
         $components = MetaWhatsAppTemplateBuilder::componentsWithReplacedBody([
