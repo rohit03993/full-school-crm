@@ -404,15 +404,15 @@ class EnquiryResource extends Resource
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),
-                    BulkAction::make('removeUncalledExcelLeads')
-                        ->label('Remove uncalled Excel leads')
+                    BulkAction::make('deleteTheseLeads')
+                        ->label('Delete these leads')
                         ->icon(Heroicon::OutlinedTrash)
                         ->color('danger')
                         ->visible(fn (): bool => app(UncalledExcelLeadDeleteService::class)->isSuperAdmin(Auth::user()))
                         ->requiresConfirmation()
-                        ->modalHeading('Remove uncalled Excel leads')
-                        ->modalDescription('Excel leads in this selection that have not been called will be removed. A lead with a call, a campus visit, or a joined child stays. Leads that did not come from Excel stay.')
-                        ->modalSubmitActionLabel('Remove uncalled Excel leads')
+                        ->modalHeading('Delete these leads')
+                        ->modalDescription('Every selected lead will be removed. Website, Excel, and office leads are included. A child who has joined, has fees, or has attendance stays.')
+                        ->modalSubmitActionLabel('Delete these leads')
                         ->action(function (Collection $records): void {
                             $actor = Auth::user();
 
@@ -420,17 +420,19 @@ class EnquiryResource extends Resource
                                 return;
                             }
 
-                            $result = app(UncalledExcelLeadDeleteService::class)->deleteIds(
+                            $result = app(UncalledExcelLeadDeleteService::class)->deleteLeadIds(
                                 $actor,
                                 $records->pluck('id')->all(),
                                 'Selected leads',
                             );
 
-                            Notification::make()
-                                ->title($result['removed'] > 0 ? 'Excel leads removed' : 'No Excel leads removed')
-                                ->body($result['removed'].' leads removed. '.$result['kept'].' stayed.')
-                                ->success()
-                                ->send();
+                            $notice = app(UncalledExcelLeadDeleteService::class)->leadResultNotice($result['removed'], $result['kept']);
+
+                            $notification = Notification::make()
+                                ->title($notice['title'])
+                                ->body($notice['body']);
+
+                            ($notice['warning'] ? $notification->warning() : $notification->success())->send();
                         })
                         ->deselectRecordsAfterCompletion(),
                 ]),

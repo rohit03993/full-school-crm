@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\LeadSource;
 use App\Enums\RoleName;
+use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
 use App\Models\Enquiry;
 use App\Models\Student;
@@ -75,6 +76,64 @@ class UncalledExcelLeadDeleteServiceTest extends TestCase
         $this->assertSame('City School', Enquiry::query()->where('lead_import_id', $again->id)->firstOrFail()->schoolTag->name);
     }
 
+    public function test_super_admin_deletes_leads_from_any_source_and_keeps_a_joined_child(): void
+    {
+        $staff = $this->staff('Admission');
+        $admin = $this->admin();
+
+        $website = app(EnquiryService::class)->create([
+            'name' => 'Website Child',
+            'mobile' => '9844444444',
+            'visit_status' => VisitStatus::Interested->value,
+        ], null, LeadSource::Website);
+
+        $called = app(EnquiryService::class)->create([
+            'name' => 'Called Child',
+            'mobile' => '9855555555',
+            'discussion_summary' => 'Father called the office.',
+            'visit_status' => VisitStatus::Interested->value,
+        ], $staff, LeadSource::WalkIn);
+
+        app(CallLogService::class)->log($called->student, $staff, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'visit_status' => VisitStatus::Interested->value,
+            'call_notes' => 'Father asked for the fee.',
+            'next_followup_at' => now()->addDay()->format('Y-m-d H:i:s'),
+        ]);
+
+        $joined = app(EnquiryService::class)->create([
+            'name' => 'Joined Child',
+            'mobile' => '9866666666',
+            'discussion_summary' => 'Child has joined.',
+            'visit_status' => VisitStatus::Interested->value,
+        ], $staff, LeadSource::WalkIn);
+        $joined->student->update(['status' => StudentStatus::Enrolled]);
+
+        $result = app(UncalledExcelLeadDeleteService::class)->deleteLeadIds($admin, [
+            $website->id,
+            $called->id,
+            $joined->id,
+        ], 'All leads list');
+
+        $this->assertSame(2, $result['removed']);
+        $this->assertSame(1, $result['kept']);
+        $this->assertNull(Enquiry::withTrashed()->find($website->id));
+        $this->assertNull(Student::query()->where('mobile', '9844444444')->first());
+        $this->assertNull(Student::query()->where('mobile', '9855555555')->first());
+        $this->assertNotNull($joined->fresh());
+        $this->assertNotNull($joined->student->fresh());
+    }
+
+    public function test_a_list_with_no_excel_leads_explains_why_nothing_was_removed(): void
+    {
+        $notice = app(UncalledExcelLeadDeleteService::class)->leadResultNotice(0, 15);
+
+        $this->assertSame('No leads removed', $notice['title']);
+        $this->assertTrue($notice['warning']);
+        $this->assertStringContainsString('15 stayed', $notice['body']);
+    }
+
     public function test_a_caller_cannot_remove_excel_leads(): void
     {
         $staff = $this->staff('Caller');
@@ -85,6 +144,20 @@ class UncalledExcelLeadDeleteServiceTest extends TestCase
         $this->expectException(ValidationException::class);
 
         app(UncalledExcelLeadDeleteService::class)->deleteImport($staff, $import);
+    }
+
+    public function test_a_caller_cannot_delete_every_lead(): void
+    {
+        $staff = $this->staff('Caller');
+        $website = app(EnquiryService::class)->create([
+            'name' => 'Website Child',
+            'mobile' => '9844444444',
+            'visit_status' => VisitStatus::Interested->value,
+        ], null, LeadSource::Website);
+
+        $this->expectException(ValidationException::class);
+
+        app(UncalledExcelLeadDeleteService::class)->deleteLeadIds($staff, [$website->id]);
     }
 
     /**
