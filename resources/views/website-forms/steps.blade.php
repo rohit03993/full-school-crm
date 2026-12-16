@@ -36,7 +36,13 @@
         $kind = 'text';
 
         if ($options !== []) {
-            $kind = count($options) <= 4 && $form->questionKind($question) !== 'city' ? 'choice' : 'select';
+            if (count($options) > 8) {
+                $kind = 'search';
+            } elseif (count($options) <= 4 && $form->questionKind($question) !== 'city') {
+                $kind = 'choice';
+            } else {
+                $kind = 'select';
+            }
         }
 
         $value = old('answers.'.$question['key']);
@@ -84,6 +90,17 @@
                     @foreach ($step['options'] as $option)
                         <button type="button" class="choice {{ $step['value'] === $option ? 'is-on' : '' }}" data-choice="{{ $option }}">{{ $option }}</button>
                     @endforeach
+                </div>
+            @elseif ($step['kind'] === 'search')
+                <div data-picker>
+                    <input type="hidden" name="{{ $step['name'] }}" value="{{ $step['value'] }}" data-answer data-kind="select">
+                    <input type="text" data-picker-search value="" placeholder="Search city" autocomplete="off">
+                    <div class="picker" data-picker-list>
+                        @foreach ($step['options'] as $option)
+                            <button type="button" data-picker-option="{{ $option }}" class="{{ $step['value'] === $option ? 'is-on' : '' }}">{{ $option }}</button>
+                        @endforeach
+                        <p class="empty hide" data-picker-empty>No city matches that name.</p>
+                    </div>
                 </div>
             @elseif ($step['kind'] === 'select')
                 <select name="{{ $step['name'] }}" data-answer data-kind="select" required>
@@ -141,7 +158,7 @@
             back.classList.toggle('hide', index === 0);
             next.classList.toggle('hide', index === steps.length - 1);
             submit.classList.toggle('hide', index !== steps.length - 1);
-            var field = steps[index].querySelector('input, select');
+            var field = steps[index].querySelector('[data-picker-search], input:not([type="hidden"]), select');
             if (field && field.type !== 'hidden') {
                 field.focus();
             }
@@ -191,10 +208,52 @@
             }
         });
         form.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA' && index < steps.length - 1) {
+            if (event.key !== 'Enter' || event.target.tagName === 'TEXTAREA') {
+                return;
+            }
+            if (event.target.hasAttribute('data-picker-search')) {
+                event.preventDefault();
+                return;
+            }
+            if (index < steps.length - 1) {
                 event.preventDefault();
                 forward();
             }
+        });
+        form.querySelectorAll('[data-picker]').forEach(function (picker) {
+            var hidden = picker.querySelector('[data-answer]');
+            var search = picker.querySelector('[data-picker-search]');
+            var empty = picker.querySelector('[data-picker-empty]');
+            var options = Array.prototype.slice.call(picker.querySelectorAll('[data-picker-option]'));
+
+            function filter(text) {
+                var query = text.trim().toLowerCase();
+                var shown = 0;
+                options.forEach(function (option) {
+                    var match = option.textContent.toLowerCase().indexOf(query) !== -1;
+                    option.classList.toggle('hide', !match);
+                    if (match) {
+                        shown++;
+                    }
+                });
+                if (empty) {
+                    empty.classList.toggle('hide', shown !== 0);
+                }
+            }
+
+            options.forEach(function (button) {
+                button.addEventListener('click', function () {
+                    hidden.value = button.getAttribute('data-picker-option');
+                    options.forEach(function (option) {
+                        option.classList.toggle('is-on', option === button);
+                    });
+                    search.value = '';
+                    filter('');
+                });
+            });
+            search.addEventListener('input', function () {
+                filter(search.value);
+            });
         });
         form.querySelectorAll('[data-choice]').forEach(function (button) {
             button.addEventListener('click', function () {

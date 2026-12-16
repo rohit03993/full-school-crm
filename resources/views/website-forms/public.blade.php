@@ -29,6 +29,11 @@
         .row { display: flex; gap: 0.55rem; margin-top: 1rem; }
         .row button, .row .back { width: auto; flex: 1; margin-top: 0; }
         .hide { display: none; }
+        .picker { max-height: 14rem; margin-top: 0.6rem; overflow: auto; border: 1px solid #c9d4e3; border-radius: 8px; background: #fff; }
+        .picker button { display: block; width: 100%; margin: 0; border: 0; border-bottom: 1px solid #e8eef7; border-radius: 0; background: #fff; color: #142033; padding: 0.7rem 0.8rem; font-weight: 650; text-align: left; }
+        .picker button.is-on { background: #e8eef7; }
+        .picker button.hide, .picker .empty.hide { display: none; }
+        .picker .empty { margin: 0; padding: 0.7rem 0.8rem; color: #5c6b82; font-size: 0.9rem; }
     </style>
 </head>
 <body>
