@@ -1,7 +1,7 @@
 @php
     $steps = [[
         'id' => 'student',
-        'ask' => "What is the student's name?",
+        'ask' => $form->prompt('student'),
         'kind' => 'text',
         'name' => 'student_name',
         'value' => (string) old('student_name', ''),
@@ -12,7 +12,7 @@
     if (filled($form->parent_field)) {
         $steps[] = [
             'id' => 'parent',
-            'ask' => "Guardian's name?",
+            'ask' => $form->prompt('parent'),
             'kind' => 'text',
             'name' => 'parent_name',
             'value' => (string) old('parent_name', ''),
@@ -23,7 +23,7 @@
 
     $steps[] = [
         'id' => 'mobile',
-        'ask' => 'WhatsApp number?',
+        'ask' => $form->prompt('mobile'),
         'kind' => 'mobile',
         'name' => 'mobile',
         'value' => (string) old('mobile', ''),

@@ -97,10 +97,29 @@ class WebsiteFormResource extends Resource
                     Hidden::make('name_field')->default('name'),
                     Hidden::make('mobile_field')->default('mobile'),
                     Hidden::make('parent_field'),
+                    TextInput::make('student_label')
+                        ->label('Student\'s name')
+                        ->required()
+                        ->maxLength(80)
+                        ->default('What is the student\'s name?')
+                        ->helperText('Always on the form. The answer is saved as the student.'),
                     Toggle::make('ask_parent')
                         ->label('Ask for the guardian\'s name')
                         ->default(true)
-                        ->helperText('The form always asks for the student\'s name and the WhatsApp number.'),
+                        ->live(),
+                    TextInput::make('parent_label')
+                        ->label('Guardian\'s name')
+                        ->maxLength(80)
+                        ->default('Guardian\'s name?')
+                        ->required(fn (Get $get): bool => (bool) $get('ask_parent'))
+                        ->visible(fn (Get $get): bool => (bool) $get('ask_parent'))
+                        ->helperText('The answer is saved as the guardian on the lead.'),
+                    TextInput::make('mobile_label')
+                        ->label('WhatsApp number')
+                        ->required()
+                        ->maxLength(80)
+                        ->default('WhatsApp number?')
+                        ->helperText('Always on the form. The answer is saved as the mobile.'),
                     Toggle::make('asks_one_by_one')
                         ->label('Ask one question at a time')
                         ->default(false)
@@ -261,6 +280,13 @@ class WebsiteFormResource extends Resource
         } else {
             $data['parent_field'] = filled($data['parent_field'] ?? null) ? trim((string) $data['parent_field']) : null;
         }
+
+        $data['question_labels'] = [
+            'student' => filled($data['student_label'] ?? null) ? trim((string) $data['student_label']) : 'What is the student\'s name?',
+            'parent' => filled($data['parent_label'] ?? null) ? trim((string) $data['parent_label']) : 'Guardian\'s name?',
+            'mobile' => filled($data['mobile_label'] ?? null) ? trim((string) $data['mobile_label']) : 'WhatsApp number?',
+        ];
+        unset($data['student_label'], $data['parent_label'], $data['mobile_label']);
 
         $reserved = array_filter([
             $data['name_field'],

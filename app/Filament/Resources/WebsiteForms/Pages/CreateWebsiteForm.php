@@ -27,6 +27,9 @@ class CreateWebsiteForm extends CreateRecord
             'mobile_field' => 'mobile',
             'parent_field' => 'parent_name',
             'ask_parent' => true,
+            'student_label' => 'What is the student\'s name?',
+            'parent_label' => 'Guardian\'s name?',
+            'mobile_label' => 'WhatsApp number?',
             'questions' => [
                 ['label' => 'Gender', 'options' => ['Male', 'Female', 'Other']],
                 ['label' => 'Course or class', 'options' => ['Class 8', 'Class 9', 'Class 10']],

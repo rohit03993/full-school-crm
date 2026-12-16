@@ -26,6 +26,9 @@ class EditWebsiteForm extends EditRecord
         $fields = $record instanceof WebsiteForm ? ($record->template_fields ?? []) : [];
         $data['template_fields_text'] = implode("\n", $fields);
         $data['ask_parent'] = $record instanceof WebsiteForm && filled($record->parent_field);
+        $data['student_label'] = $record instanceof WebsiteForm ? $record->prompt('student') : 'What is the student\'s name?';
+        $data['parent_label'] = $record instanceof WebsiteForm ? $record->prompt('parent') : 'Guardian\'s name?';
+        $data['mobile_label'] = $record instanceof WebsiteForm ? $record->prompt('mobile') : 'WhatsApp number?';
         $data['questions'] = $record instanceof WebsiteForm ? $record->questions() : [];
 
         return $data;

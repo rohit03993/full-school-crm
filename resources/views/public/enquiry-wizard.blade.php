@@ -2,7 +2,7 @@
     $inputClass = 'w-full rounded-2xl border border-navy-200 bg-white px-4 py-4 text-lg text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
     $steps = [[
         'id' => 'student',
-        'ask' => "What is the student's name?",
+        'ask' => $form->prompt('student'),
         'kind' => 'text',
         'name' => 'student_name',
         'value' => (string) old('student_name', ''),
@@ -13,7 +13,7 @@
     if (filled($form->parent_field)) {
         $steps[] = [
             'id' => 'parent',
-            'ask' => "Guardian's name?",
+            'ask' => $form->prompt('parent'),
             'kind' => 'text',
             'name' => 'parent_name',
             'value' => (string) old('parent_name', ''),
@@ -24,7 +24,7 @@
 
     $steps[] = [
         'id' => 'mobile',
-        'ask' => 'WhatsApp number?',
+        'ask' => $form->prompt('mobile'),
         'kind' => 'mobile',
         'name' => 'mobile',
         'value' => (string) old('mobile', ''),

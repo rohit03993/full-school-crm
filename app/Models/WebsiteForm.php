@@ -17,6 +17,7 @@ class WebsiteForm extends Model
         'name_field',
         'mobile_field',
         'parent_field',
+        'question_labels',
         'extra_fields',
         'asks_one_by_one',
         'is_contact_page',
@@ -33,6 +34,7 @@ class WebsiteForm extends Model
             'whatsapp_enabled' => 'boolean',
             'template_fields' => 'array',
             'extra_fields' => 'array',
+            'question_labels' => 'array',
             'asks_one_by_one' => 'boolean',
             'is_contact_page' => 'boolean',
         ];
@@ -76,6 +78,21 @@ class WebsiteForm extends Model
     public function asksOneByOne(): bool
     {
         return $this->asks_one_by_one === true;
+    }
+
+    public function prompt(string $which): string
+    {
+        $saved = is_array($this->question_labels) ? trim((string) ($this->question_labels[$which] ?? '')) : '';
+
+        if ($saved !== '') {
+            return $saved;
+        }
+
+        return match ($which) {
+            'parent' => "Guardian's name?",
+            'mobile' => 'WhatsApp number?',
+            default => "What is the student's name?",
+        };
     }
 
     /**

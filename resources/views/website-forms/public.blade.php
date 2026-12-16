@@ -56,16 +56,16 @@
                 <label>Company <input type="text" name="company" tabindex="-1" autocomplete="off"></label>
             </div>
             @if (filled($form->parent_field))
-                <label>Parent's name
+                <label>{{ $form->prompt('parent') }}
                     <input name="parent_name" type="text" value="{{ old('parent_name') }}" required maxlength="120" autocomplete="name">
                     @error('parent_name')<span class="error">{{ $message }}</span>@enderror
                 </label>
             @endif
-            <label>Student's name
+            <label>{{ $form->prompt('student') }}
                 <input name="student_name" type="text" value="{{ old('student_name') }}" required maxlength="120" autocomplete="name">
                 @error('student_name')<span class="error">{{ $message }}</span>@enderror
             </label>
-            <label>Mobile number
+            <label>{{ $form->prompt('mobile') }}
                 <input name="mobile" type="tel" inputmode="tel" value="{{ old('mobile') }}" required maxlength="15" autocomplete="tel" placeholder="10-digit mobile">
                 @error('mobile')<span class="error">{{ $message }}</span>@enderror
             </label>
