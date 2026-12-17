@@ -198,7 +198,7 @@
     .crm-wa__dot { width: 1.9rem; height: 1.9rem; border-radius: 999px; background: #128c7e; flex: none; }
     .crm-wa__top strong { display: block; font-size: 0.88rem; line-height: 1.2; }
     .crm-wa__top small { display: block; font-size: 0.7rem; opacity: 0.8; }
-    .crm-wa__chat { display: flex; flex-direction: column; gap: 0.4rem; min-height: 15rem; padding: 0.75rem 0.65rem; }
+    .crm-wa__chat { display: flex; flex-direction: column; gap: 0.35rem; min-height: 11rem; padding: 0.6rem 0.55rem; }
     .crm-wa__msg { max-width: 88%; margin: 0; padding: 0.45rem 0.65rem; border-radius: 0.7rem; font-size: 0.82rem; line-height: 1.4; white-space: pre-wrap; color: #111b21; }
     .crm-wa__msg--parent { align-self: flex-end; background: #d9fdd3; border-bottom-right-radius: 0.2rem; }
     .crm-wa__msg--school { align-self: flex-start; background: #fff; border-bottom-left-radius: 0.2rem; }
@@ -211,7 +211,13 @@
     .crm-wa__taps--quiet button { cursor: default; color: #027eb5; }
     .crm-wa__hint { margin: 0; padding: 0.55rem 0.75rem 0.7rem; background: #fafaf9; color: #78716c; font-size: 0.75rem; line-height: 1.4; }
     .crm-map { display: flex; flex-direction: column; gap: 0; }
-    .crm-map__line { display: flex; justify-content: center; padding: 0.35rem 0; }
+    .crm-map .crm-flow__step { gap: 0.55rem; padding: 0.65rem 0.75rem; }
+    .crm-map .crm-flow__step h3 { margin-bottom: 0.35rem; font-size: 0.9rem; }
+    .crm-map .crm-flow__step p, .crm-map .crm-flow__locked { margin-bottom: 0; margin-top: 0.35rem; font-size: 0.78rem; }
+    .crm-map .crm-flow__savebar { margin-top: 0.45rem; padding: 0.55rem 0.65rem; }
+    .crm-map__pair { display: grid; gap: 0.55rem; grid-template-columns: 1fr; }
+    @media (min-width: 720px) { .crm-map__pair { grid-template-columns: 1fr 1fr; } }
+    .crm-map__line { display: flex; justify-content: center; padding: 0.2rem 0; }
     .crm-map__line span {
         position: relative; padding: 0.15rem 0.6rem; border: 1px solid #fed7aa; border-radius: 999px;
         background: #fff7ed; color: #c2410c; font-size: 0.72rem; font-weight: 750;
@@ -221,7 +227,7 @@
     }
     .crm-map__line span::before { bottom: 100%; }
     .crm-map__line span::after { top: 100%; }
-    .crm-map__paths { display: grid; gap: 0.75rem; grid-template-columns: 1fr; }
+    .crm-map__paths { display: grid; gap: 0.4rem; grid-template-columns: 1fr; }
     .crm-map__acc {
         display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem;
         border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; font: inherit;
@@ -232,8 +238,8 @@
     .crm-map__acc em { flex: none; font-style: normal; font-size: 0.75rem; font-weight: 750; color: #c2410c; }
     .crm-map__body { display: flex; flex-direction: column; gap: 0.45rem; padding-top: 0.7rem; border-top: 1px solid #f5f5f4; }
     .crm-map__path {
-        display: flex; flex-direction: column; gap: 0.45rem; padding: 0.75rem;
-        border: 1px solid #e7e5e4; border-radius: 0.95rem; background: #fff;
+        display: flex; flex-direction: column; gap: 0; padding: 0.5rem 0.7rem;
+        border: 1px solid #e7e5e4; border-radius: 0.75rem; background: #fff;
     }
     .dark .crm-map__path { border-color: rgba(255,255,255,.12); background: transparent; }
     .crm-map__path.is-on { border-color: #fb923c; box-shadow: 0 0 0 3px #ffedd5; }

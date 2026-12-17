@@ -60,16 +60,17 @@
             <span class="crm-flow__step-no">1</span>
             <div>
                 <h3>The word the parent types</h3>
-                <p>One word, letters and numbers. A template quick-reply button must use this same word. The word visit already books a campus visit.</p>
-                <label>
-                    <span class="crm-flow__label">Word</span>
-                    <input type="text" wire:model.live.debounce.300ms="flowWord" maxlength="20" placeholder="admission" class="crm-flow__field" />
-                </label>
-                <label style="display:block; margin-top:0.65rem;">
-                    <span class="crm-flow__label">Name for your team</span>
-                    <input type="text" wire:model.live.debounce.300ms="flowName" maxlength="80" placeholder="Admission enquiry" class="crm-flow__field" />
-                </label>
-                <p class="crm-flow__locked">Parents do not see this name. It is only for this page.</p>
+                <div class="crm-map__pair">
+                    <label>
+                        <span class="crm-flow__label">Word</span>
+                        <input type="text" wire:model.live.debounce.300ms="flowWord" maxlength="20" placeholder="admission" class="crm-flow__field" />
+                    </label>
+                    <label>
+                        <span class="crm-flow__label">Name for your team</span>
+                        <input type="text" wire:model.live.debounce.300ms="flowName" maxlength="80" placeholder="Admission enquiry" class="crm-flow__field" />
+                    </label>
+                </div>
+                <p class="crm-flow__locked">One word. Use the same word on a template button. Visit is already used. Parents do not see the team name.</p>
             </div>
         </section>
         <div class="crm-map__line"><span>WhatsApp then sends</span></div>
@@ -77,9 +78,8 @@
             <span class="crm-flow__step-no">2</span>
             <div>
                 <h3>First message</h3>
-                <p>This is the only message they see before they tap. The buttons sit under it.</p>
                 <label>
-                    <span class="crm-flow__label">Message</span>
+                    <span class="crm-flow__label">They see this, then the buttons</span>
                     <textarea wire:model.live.debounce.300ms="chatWelcome" rows="2" maxlength="500" class="crm-flow__field"></textarea>
                 </label>
             </div>
@@ -219,15 +219,16 @@
             <span class="crm-flow__step-no">3</span>
             <div>
                 <h3>After the last answer</h3>
-                <p>This thank-you is the green line at the end of every button that asks questions. A button that tells the office does not use it.</p>
-                <label>
-                    <span class="crm-flow__label">Thank-you message</span>
-                    <textarea wire:model.live.debounce.300ms="chatThanks" rows="2" maxlength="300" class="crm-flow__field"></textarea>
-                </label>
-                <label style="display:block; margin-top:0.65rem;">
-                    <span class="crm-flow__label">If they type something else instead of tapping</span>
-                    <textarea wire:model.live.debounce.300ms="chatFallback" rows="2" maxlength="300" class="crm-flow__field"></textarea>
-                </label>
+                <div class="crm-map__pair">
+                    <label>
+                        <span class="crm-flow__label">Thank-you message</span>
+                        <textarea wire:model.live.debounce.300ms="chatThanks" rows="2" maxlength="300" class="crm-flow__field"></textarea>
+                    </label>
+                    <label>
+                        <span class="crm-flow__label">If they type instead of tapping</span>
+                        <textarea wire:model.live.debounce.300ms="chatFallback" rows="2" maxlength="300" class="crm-flow__field"></textarea>
+                    </label>
+                </div>
             </div>
         </section>
         <div class="crm-flow__actions crm-flow__savebar">
