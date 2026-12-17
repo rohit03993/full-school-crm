@@ -57,7 +57,7 @@
 
 <button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
 <div class="crm-flow__work">
-    <div style="display:flex; flex-direction:column; gap:0.75rem;">
+    <div class="crm-map">
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">1</span>
             <div>
@@ -74,29 +74,41 @@
                 <p class="crm-flow__locked">Parents do not see this name. It is only for this page.</p>
             </div>
         </section>
+        <div class="crm-map__line"><span>WhatsApp then sends</span></div>
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">2</span>
             <div>
-                <h3>Message and buttons</h3>
-                <p>WhatsApp sends this message first. The buttons sit under it. Questions open only after a tap.</p>
+                <h3>First message</h3>
+                <p>This is the only message they see before they tap. The buttons sit under it.</p>
                 <label>
                     <span class="crm-flow__label">Message</span>
                     <textarea wire:model.live.debounce.300ms="chatWelcome" rows="2" maxlength="500" class="crm-flow__field"></textarea>
                 </label>
-                @foreach ($buttons as $index => $button)
-                    <div class="crm-flow__button-card {{ $index === $previewIndex ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $index }}">
-                    <h4>Button {{ $index + 1 }}</h4>
-                    <label>
-                        <span class="crm-flow__label">Text on the button, up to 20 letters</span>
-                        <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $index }}.title" maxlength="20" placeholder="Admission" class="crm-flow__field" />
-                    </label>
-                    <label style="display:block; margin-top:0.65rem;">
-                        <span class="crm-flow__label">When they tap it</span>
-                        <select wire:model.live="chatButtons.{{ $index }}.action" class="crm-flow__field">
-                            <option value="questions">Ask the next question</option>
-                            <option value="handoff">Tell the office</option>
-                        </select>
-                    </label>
+            </div>
+        </section>
+        <div class="crm-map__line"><span>They tap one button</span></div>
+        <div class="crm-map__paths">
+            @foreach ($buttons as $index => $button)
+                @php
+                    $pathTitle = trim((string) ($button['title'] ?? ''));
+                    $pathTitle = $pathTitle !== '' ? $pathTitle : 'Button '.($index + 1);
+                @endphp
+                <section class="crm-map__path {{ $index === $previewIndex ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $index }}" wire:click="previewChatButton({{ $index }})">
+                    <div>
+                        <h3 style="margin:0 0 0.45rem; font-size:0.95rem;">If they tap {{ $pathTitle }}</h3>
+                        <label>
+                            <span class="crm-flow__label">Text on the button, up to 20 letters</span>
+                            <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $index }}.title" maxlength="20" placeholder="Admission" class="crm-flow__field" />
+                        </label>
+                        <label style="display:block; margin-top:0.65rem;">
+                            <span class="crm-flow__label">When they tap it</span>
+                            <select wire:model.live="chatButtons.{{ $index }}.action" class="crm-flow__field">
+                                <option value="questions">Ask the next question</option>
+                                <option value="handoff">Tell the office</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="crm-map__then">Then this opens</p>
                     @if (($button['action'] ?? '') === 'handoff')
                         <label style="display:block; margin-top:0.65rem;">
                             <span class="crm-flow__label">Message, then staff reply in the inbox</span>
@@ -105,6 +117,9 @@
                         <p class="crm-flow__locked">Staff get a bell. This button does not create a lead.</p>
                     @else
                         @foreach ($button['questions'] ?? [] as $questionIndex => $question)
+                            @if ($questionIndex > 0)
+                                <p class="crm-map__then">Then</p>
+                            @endif
                             <div class="crm-flow__question" wire:key="q-{{ $question['key'] ?? $questionIndex }}">
                                 <label>
                                     <span class="crm-flow__label">Question {{ $questionIndex + 1 }}</span>
@@ -164,23 +179,28 @@
                             @endif
                         </div>
                     @endif
+                    @if (($button['action'] ?? '') !== 'handoff')
+                        <p class="crm-map__then">After the last answer</p>
+                        <div class="crm-map__end">{{ trim((string) ($chatThanks ?? '')) !== '' ? $chatThanks : 'Thank you' }}</div>
+                    @endif
                     @if (count($buttons) > 1)
                         <div class="crm-flow__row">
-                            <button type="button" class="crm-flow__mini" wire:click="removeChatButton({{ $index }})">Remove button</button>
+                            <button type="button" class="crm-flow__mini" wire:click.stop="removeChatButton({{ $index }})">Remove button</button>
                         </div>
                     @endif
-                    </div>
-                @endforeach
+                </section>
+            @endforeach
+        </div>
         <div class="crm-flow__actions">
             <button type="button" class="crm-flow__ghost" wire:click="addChatButton" @disabled(count($buttons) >= 3)>Add a button</button>
             <span class="crm-flow__count">{{ count($buttons) }} of 3 buttons</span>
         </div>
-            </div>
-        </section>
+        <div class="crm-map__line"><span>Shared ending</span></div>
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">3</span>
             <div>
                 <h3>After the last answer</h3>
+                <p>This thank-you is the green line at the end of every button that asks questions. A button that tells the office does not use it.</p>
                 <label>
                     <span class="crm-flow__label">Thank-you message</span>
                     <textarea wire:model.live.debounce.300ms="chatThanks" rows="2" maxlength="300" class="crm-flow__field"></textarea>

@@ -210,6 +210,34 @@
     .crm-wa__taps button.is-on { background: #e7f6ff; }
     .crm-wa__taps--quiet button { cursor: default; color: #027eb5; }
     .crm-wa__hint { margin: 0; padding: 0.55rem 0.75rem 0.7rem; background: #fafaf9; color: #78716c; font-size: 0.75rem; line-height: 1.4; }
+    .crm-map { display: flex; flex-direction: column; gap: 0; }
+    .crm-map__line { display: flex; justify-content: center; padding: 0.35rem 0; }
+    .crm-map__line span {
+        position: relative; padding: 0.15rem 0.6rem; border: 1px solid #fed7aa; border-radius: 999px;
+        background: #fff7ed; color: #c2410c; font-size: 0.72rem; font-weight: 750;
+    }
+    .crm-map__line span::before, .crm-map__line span::after {
+        content: ""; position: absolute; left: 50%; width: 2px; height: 0.35rem; background: #fdba74; transform: translateX(-50%);
+    }
+    .crm-map__line span::before { bottom: 100%; }
+    .crm-map__line span::after { top: 100%; }
+    .crm-map__paths { display: grid; gap: 0.75rem; grid-template-columns: 1fr; }
+    @media (min-width: 980px) { .crm-map__paths { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }
+    .crm-map__path {
+        display: flex; flex-direction: column; gap: 0.45rem; padding: 0.75rem;
+        border: 1px solid #e7e5e4; border-radius: 0.95rem; background: #fff;
+    }
+    .dark .crm-map__path { border-color: rgba(255,255,255,.12); background: transparent; }
+    .crm-map__path.is-on { border-color: #fb923c; box-shadow: 0 0 0 3px #ffedd5; }
+    .dark .crm-map__path.is-on { box-shadow: 0 0 0 3px rgba(234,88,12,.25); }
+    .crm-map__then {
+        margin: 0 0 0 0.35rem; padding-left: 0.65rem; border-left: 2px solid #fdba74;
+        color: #c2410c; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .crm-map__end {
+        padding: 0.65rem 0.7rem; border-radius: 0.75rem; background: #f0fdf4; color: #166534; font-size: 0.84rem; line-height: 1.4;
+    }
+    .dark .crm-map__end { background: rgba(22,101,52,.2); color: #bbf7d0; }
     @media (min-width: 1100px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 320px; } }
 </style>
 
