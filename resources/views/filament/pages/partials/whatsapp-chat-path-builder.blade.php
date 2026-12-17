@@ -186,6 +186,12 @@
                         $menuPrefix = (string) $menuStep['prefix'];
                         $menuText = trim((string) ($menuNode['menu_message'] ?? ''));
                     @endphp
+                    @if (trim((string) ($menuNode['image_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $menuNode['image_name'] }}</p>
+                    @endif
+                    @if (trim((string) ($menuNode['document_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $menuNode['document_name'] }}</p>
+                    @endif
                     <p class="crm-wa__msg crm-wa__msg--school">{{ $menuText !== '' ? $menuText : 'Choose one.' }}</p>
                     <div class="crm-wa__block">
                         <div class="crm-wa__taps">
@@ -203,9 +209,21 @@
                     </div>
                 @endforeach
                 @if ($previewAction === 'handoff')
+                    @if (trim((string) ($preview['image_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $preview['image_name'] }}</p>
+                    @endif
+                    @if (trim((string) ($preview['document_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $preview['document_name'] }}</p>
+                    @endif
                     <p class="crm-wa__msg crm-wa__msg--school">{{ trim((string) ($preview['handoff_message'] ?? '')) !== '' ? $preview['handoff_message'] : 'Please wait. The office will reply in this chat.' }}</p>
                     <p class="crm-wa__msg crm-wa__msg--school">Then the office gets a bell.</p>
                 @elseif ($previewAction === 'questions')
+                    @if (trim((string) ($preview['image_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $preview['image_name'] }}</p>
+                    @endif
+                    @if (trim((string) ($preview['document_name'] ?? '')) !== '')
+                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $preview['document_name'] }}</p>
+                    @endif
                     @php $shownQuestion = false; @endphp
                     @foreach (is_array($preview['questions'] ?? null) ? $preview['questions'] : [] as $question)
                         @if (trim((string) ($question['label'] ?? '')) === '')

@@ -18,12 +18,15 @@ use App\Models\WhatsAppChatSession;
 use App\Models\WhatsAppInchatForm;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class WhatsAppChatPathService
 {
     public function __construct(
         protected MetaWhatsAppService $meta,
+        protected MetaWhatsAppMediaService $media,
         protected MetaWhatsAppMessageLogger $logger,
         protected StudentWhatsAppThreadService $thread,
         protected WhatsAppProviderResolver $resolver,
@@ -214,6 +217,8 @@ class WhatsAppChatPathService
             'question_index' => 0,
             'answers' => [],
         ]);
+
+        $this->sendButtonFiles($session->phone, $button);
 
         if ($button->action === 'handoff') {
             $session->status = 'handoff';
@@ -667,6 +672,65 @@ class WhatsAppChatPathService
         $this->logOutbound($phone, $result['message_id'] ?? null, $body, $form);
 
         return true;
+    }
+
+    protected function sendButtonFiles(string $phone, WhatsAppChatButton $button): void
+    {
+        $this->sendStoredChatFile($phone, $button->image_path, $button->image_name, 'image', $button->form);
+        $this->sendStoredChatFile($phone, $button->document_path, $button->document_name, 'document', $button->form);
+    }
+
+    protected function sendStoredChatFile(string $phone, ?string $path, ?string $name, string $kind, ?WhatsAppInchatForm $form): void
+    {
+        $path = ltrim(str_replace('\\', '/', trim((string) $path)), '/');
+
+        if ($path === '' || str_contains($path, '..') || ! str_starts_with($path, 'whatsapp-chat-flow/')) {
+            return;
+        }
+
+        if (! $this->canSend($phone) || ! Storage::disk('local')->exists($path)) {
+            return;
+        }
+
+        $absolute = Storage::disk('local')->path($path);
+        $filename = trim((string) $name) !== '' ? trim((string) $name) : basename($absolute);
+        $mime = $kind === 'image' ? 'image/jpeg' : 'application/pdf';
+
+        if (str_ends_with(strtolower($filename), '.png')) {
+            $mime = 'image/png';
+        }
+
+        $upload = $this->media->uploadOutboundFile(new UploadedFile($absolute, $filename, $mime, null, true));
+
+        if (($upload['status'] ?? '') !== 'success' || ($upload['message_type'] ?? '') !== $kind || blank($upload['media_id'] ?? null)) {
+            Log::warning('WhatsApp chat file was not sent', [
+                'phone' => $phone,
+                'path' => $path,
+                'error' => $upload['error'] ?? null,
+            ]);
+
+            return;
+        }
+
+        $result = $this->meta->sendMedia(
+            $phone,
+            $kind,
+            (string) $upload['media_id'],
+            null,
+            $kind === 'document' ? $filename : null,
+        );
+
+        if (($result['status'] ?? '') !== 'success') {
+            Log::warning('WhatsApp chat file was not sent', [
+                'phone' => $phone,
+                'path' => $path,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            return;
+        }
+
+        $this->logOutbound($phone, $result['message_id'] ?? null, $filename, $form);
     }
 
     protected function canSend(string $phone): bool

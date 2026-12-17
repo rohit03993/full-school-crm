@@ -867,6 +867,10 @@ class WhatsAppInchatFormService
                     'action' => $button->action,
                     'handoff_message' => (string) $button->handoff_message,
                     'menu_message' => (string) $button->menu_message,
+                    'image_path' => (string) $button->image_path,
+                    'image_name' => (string) $button->image_name,
+                    'document_path' => (string) $button->document_path,
+                    'document_name' => (string) $button->document_name,
                     'questions' => $button->questions->map(fn (WhatsAppChatQuestion $question): array => [
                         'id' => $question->id,
                         'label' => $question->label,
@@ -903,6 +907,10 @@ class WhatsAppInchatFormService
                 'action' => $button['action'],
                 'handoff_message' => $button['handoff_message'],
                 'menu_message' => $button['menu_message'],
+                'image_path' => $button['image_path'],
+                'image_name' => $button['image_name'],
+                'document_path' => $button['document_path'],
+                'document_name' => $button['document_name'],
             ]);
 
             foreach ($button['questions'] as $questionIndex => $question) {
@@ -1071,12 +1079,34 @@ class WhatsAppInchatFormService
                     ? mb_substr($handoff !== '' ? $handoff : 'Please wait. The office will reply in this chat.', 0, 300)
                     : null,
                 'menu_message' => $menuMessage,
+                'image_path' => $imagePath = $this->keptChatFile($button['image_path'] ?? null),
+                'image_name' => $imagePath ? $this->keptChatFileName($button['image_name'] ?? null) : null,
+                'document_path' => $documentPath = $this->keptChatFile($button['document_path'] ?? null),
+                'document_name' => $documentPath ? $this->keptChatFileName($button['document_name'] ?? null) : null,
                 'questions' => $questions,
                 'buttons' => $children,
             ];
         }
 
         return ['buttons' => $prepared, 'error' => ''];
+    }
+
+    protected function keptChatFile(mixed $path): ?string
+    {
+        $path = ltrim(str_replace('\\', '/', trim((string) $path)), '/');
+
+        if ($path === '' || str_contains($path, '..') || ! str_starts_with($path, 'whatsapp-chat-flow/')) {
+            return null;
+        }
+
+        return $path;
+    }
+
+    protected function keptChatFileName(mixed $name): ?string
+    {
+        $name = trim((string) $name);
+
+        return $name === '' ? null : mb_substr($name, 0, 120);
     }
 
     protected function prepareFields(array $fields): array

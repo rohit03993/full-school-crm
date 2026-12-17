@@ -20,6 +20,9 @@ use App\Services\WhatsAppFlowService;
 use App\Services\WhatsAppInchatFormService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -28,6 +31,7 @@ use UnitEnum;
 class ManageWhatsAppInchatForms extends Page
 {
     use RequiresCrmPermission;
+    use WithFileUploads;
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -288,6 +292,17 @@ class ManageWhatsAppInchatForms extends Page
 
         unset($buttons[$index]);
         data_set($this->chatButtons, $path.'.buttons', array_values($buttons));
+    }
+
+    public function clearButtonFile(string $path, string $kind): void
+    {
+        if (! in_array($kind, ['image', 'document'], true)) {
+            return;
+        }
+
+        data_set($this->chatButtons, $path.'.'.$kind.'_clear', true);
+        data_set($this->chatButtons, $path.'.'.$kind.'_name', '');
+        data_set($this->chatButtons, $path.'.'.$kind.'_file', null);
     }
 
     public function addChatQuestion(int|string $buttonPath): void
@@ -1015,6 +1030,10 @@ class ManageWhatsAppInchatForms extends Page
         $button['buttons'] = $children;
         $button['menu_message'] = (string) ($button['menu_message'] ?? '');
         $button['handoff_message'] = (string) ($button['handoff_message'] ?? '');
+        $button['image_path'] = (string) ($button['image_path'] ?? '');
+        $button['image_name'] = (string) ($button['image_name'] ?? '');
+        $button['document_path'] = (string) ($button['document_path'] ?? '');
+        $button['document_name'] = (string) ($button['document_name'] ?? '');
 
         return $button;
     }
@@ -1030,6 +1049,10 @@ class ManageWhatsAppInchatForms extends Page
             'action' => 'questions',
             'handoff_message' => 'Please wait. The office will reply in this chat.',
             'menu_message' => '',
+            'image_path' => '',
+            'image_name' => '',
+            'document_path' => '',
+            'document_name' => '',
             'buttons' => [],
             'questions' => [$this->blankChatQuestion()],
         ];
@@ -1061,7 +1084,7 @@ class ManageWhatsAppInchatForms extends Page
             'welcome_message' => $this->chatWelcome,
             'thanks_message' => $this->chatThanks,
             'fallback_message' => $this->chatFallback,
-            'buttons' => $this->chatButtons,
+            'buttons' => $this->storedButtonFiles($this->chatButtons),
             'enabled' => $existing?->enabled ?? true,
         ], $this->editingId, $publish);
 
@@ -1094,5 +1117,101 @@ class ManageWhatsAppInchatForms extends Page
                 : 'Saved here only. Press Put this on WhatsApp when parents should use it.')
             ->success()
             ->send();
+    }
+
+    /**
+     * @param  list<mixed>  $buttons
+     * @return list<array<string, mixed>>
+     */
+    protected function storedButtonFiles(array $buttons): array
+    {
+        $ready = [];
+
+        foreach ($buttons as $button) {
+            if (! is_array($button)) {
+                continue;
+            }
+
+            $button = $this->storeOneButtonFile($button, 'image', ['jpg', 'jpeg', 'png'], 5 * 1024 * 1024);
+            $button = $this->storeOneButtonFile($button, 'document', ['pdf'], 12 * 1024 * 1024);
+            $button['buttons'] = $this->storedButtonFiles(is_array($button['buttons'] ?? null) ? $button['buttons'] : []);
+            $ready[] = $button;
+        }
+
+        return $ready;
+    }
+
+    /**
+     * @param  array<string, mixed>  $button
+     * @param  list<string>  $extensions
+     * @return array<string, mixed>
+     */
+    protected function storeOneButtonFile(array $button, string $kind, array $extensions, int $maxBytes): array
+    {
+        $fileKey = $kind.'_file';
+        $pathKey = $kind.'_path';
+        $nameKey = $kind.'_name';
+        $oldPath = $this->safeFlowPath($button[$pathKey] ?? null);
+        $upload = $button[$fileKey] ?? null;
+        unset($button[$fileKey]);
+
+        if ($upload instanceof TemporaryUploadedFile) {
+            $extension = strtolower($upload->getClientOriginalExtension());
+            $title = trim((string) ($button['title'] ?? 'This button'));
+            $title = $title !== '' ? $title : 'This button';
+
+            if (! in_array($extension, $extensions, true) || (int) $upload->getSize() > $maxBytes) {
+                Notification::make()
+                    ->title($kind === 'image' ? 'Use a JPG or PNG up to 5 MB' : 'Use a PDF up to 12 MB')
+                    ->body($title)
+                    ->warning()
+                    ->send();
+            } else {
+                $stored = $upload->storeAs('whatsapp-chat-flow', uniqid($kind, true).'.'.$extension, 'local');
+
+                if (is_string($stored) && $stored !== '') {
+                    if ($oldPath !== null && $oldPath !== $stored) {
+                        $this->deleteFlowFile($oldPath);
+                    }
+
+                    $button[$pathKey] = $stored;
+                    $button[$nameKey] = mb_substr($upload->getClientOriginalName(), 0, 120);
+                    unset($button[$kind.'_clear']);
+
+                    return $button;
+                }
+            }
+        }
+
+        if (! empty($button[$kind.'_clear'])) {
+            $this->deleteFlowFile($oldPath);
+            $button[$pathKey] = null;
+            $button[$nameKey] = null;
+        } else {
+            $button[$pathKey] = $oldPath;
+            $button[$nameKey] = $oldPath !== null ? mb_substr(trim((string) ($button[$nameKey] ?? '')), 0, 120) : null;
+        }
+
+        unset($button[$kind.'_clear']);
+
+        return $button;
+    }
+
+    protected function safeFlowPath(mixed $path): ?string
+    {
+        $path = ltrim(str_replace('\\', '/', trim((string) $path)), '/');
+
+        if ($path === '' || str_contains($path, '..') || ! str_starts_with($path, 'whatsapp-chat-flow/')) {
+            return null;
+        }
+
+        return $path;
+    }
+
+    protected function deleteFlowFile(?string $path): void
+    {
+        if ($path !== null && Storage::disk('local')->exists($path)) {
+            Storage::disk('local')->delete($path);
+        }
     }
 }

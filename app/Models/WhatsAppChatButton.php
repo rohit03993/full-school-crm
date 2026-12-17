@@ -18,6 +18,10 @@ class WhatsAppChatButton extends Model
         'action',
         'handoff_message',
         'menu_message',
+        'image_path',
+        'image_name',
+        'document_path',
+        'document_name',
     ];
 
     public function form(): BelongsTo

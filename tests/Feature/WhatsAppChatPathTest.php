@@ -17,6 +17,7 @@ use Spatie\Permission\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class WhatsAppChatPathTest extends TestCase
@@ -347,6 +348,62 @@ class WhatsAppChatPathTest extends TestCase
         $this->assertSame(['Syllabus', 'Last year rank', 'Dropper'], $titles(1));
         $this->assertSame(['Class 11'], $titles(2));
         $this->assertSame('Your name', data_get($sent[3][0]->data(), 'text.body'));
+    }
+
+    public function test_a_course_button_sends_the_photo_then_the_pdf_then_the_next_buttons(): void
+    {
+        $this->configureWhatsApp();
+        Storage::disk('local')->put('whatsapp-chat-flow/jee.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+        Storage::disk('local')->put('whatsapp-chat-flow/jee.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF");
+
+        $result = app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'Course help',
+            'trigger_word' => 'admission',
+            'welcome_message' => 'Which course?',
+            'thanks_message' => 'Thank you.',
+            'fallback_message' => 'Please tap one of the buttons.',
+            'buttons' => [[
+                'title' => 'IIT-JEE',
+                'action' => 'menu',
+                'menu_message' => 'Choose a class.',
+                'image_path' => 'whatsapp-chat-flow/jee.png',
+                'image_name' => 'jee-photo.png',
+                'document_path' => 'whatsapp-chat-flow/jee.pdf',
+                'document_name' => 'jee-syllabus.pdf',
+                'buttons' => [[
+                    'title' => 'Class 11',
+                    'action' => 'handoff',
+                    'handoff_message' => 'The office will reply.',
+                ]],
+            ]],
+        ], null, true);
+
+        $this->assertSame('success', $result['status'] ?? null);
+        $course = WhatsAppChatButton::query()->where('title', 'IIT-JEE')->first();
+        $this->assertSame('whatsapp-chat-flow/jee.png', $course?->image_path);
+        $this->assertSame('jee-syllabus.pdf', $course?->document_name);
+
+        $sentCount = 0;
+        Http::fake(function () use (&$sentCount) {
+            $sentCount++;
+
+            return Http::response(['id' => 'media-'.$sentCount, 'messages' => [['id' => 'wamid.FILE.'.$sentCount]]], 200);
+        });
+
+        $this->postWebhook($this->textPayload('wamid.WORD', '919876509090', 'admission'));
+        $this->postWebhook($this->buttonPayload('wamid.TAP', '919876509090', 'chatbtn:'.$course->id, 'IIT-JEE'));
+
+        $messages = collect(Http::recorded())
+            ->filter(fn (array $pair) => str_contains($pair[0]->url(), '/messages'))
+            ->map(fn (array $pair) => $pair[0]->data())
+            ->values();
+
+        $this->assertSame('button', data_get($messages[0], 'interactive.type'));
+        $this->assertSame(['IIT-JEE'], collect(data_get($messages[0], 'interactive.action.buttons'))->pluck('reply.title')->all());
+        $this->assertSame('image', data_get($messages[1], 'type'));
+        $this->assertSame('document', data_get($messages[2], 'type'));
+        $this->assertSame('jee-syllabus.pdf', data_get($messages[2], 'document.filename'));
+        $this->assertSame(['Class 11'], collect(data_get($messages[3], 'interactive.action.buttons'))->pluck('reply.title')->all());
     }
 
     /**

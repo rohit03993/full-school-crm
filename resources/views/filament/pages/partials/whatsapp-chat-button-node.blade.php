@@ -24,6 +24,16 @@
         }
         $pathSummary = $pathSteps !== [] ? 'Then '.implode(' → ', $pathSteps) : 'Then a question opens';
     }
+    $fileNotes = [];
+    if (trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear'])) {
+        $fileNotes[] = 'Photo';
+    }
+    if (trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear'])) {
+        $fileNotes[] = 'PDF';
+    }
+    if ($fileNotes !== []) {
+        $pathSummary .= ' · '.implode(' · ', $fileNotes);
+    }
     $questionCount = count($button['questions'] ?? []);
     $usedLeadFields = collect($button['questions'] ?? [])->pluck('saves_as')->all();
 @endphp
@@ -53,6 +63,26 @@
                         @endif
                     </select>
                 </label>
+            </div>
+            <div class="crm-map__pair">
+                <div>
+                    <span class="crm-flow__label">Photo, JPG or PNG, up to 5 MB</span>
+                    @if (trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear']))
+                        <p class="crm-flow__locked">{{ $button['image_name'] }}</p>
+                        <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'image')">Remove photo</button>
+                    @endif
+                    <input type="file" wire:model="chatButtons.{{ $wire }}.image_file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" class="crm-flow__field" />
+                    <span class="crm-flow__locked" wire:loading wire:target="chatButtons.{{ $wire }}.image_file">Adding photo…</span>
+                </div>
+                <div>
+                    <span class="crm-flow__label">PDF, up to 12 MB</span>
+                    @if (trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear']))
+                        <p class="crm-flow__locked">{{ $button['document_name'] }}</p>
+                        <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'document')">Remove PDF</button>
+                    @endif
+                    <input type="file" wire:model="chatButtons.{{ $wire }}.document_file" accept="application/pdf,.pdf" class="crm-flow__field" />
+                    <span class="crm-flow__locked" wire:loading wire:target="chatButtons.{{ $wire }}.document_file">Adding PDF…</span>
+                </div>
             </div>
             @if ($action === 'handoff')
                 <label class="crm-map__stack">
