@@ -222,7 +222,15 @@
     .crm-map__line span::before { bottom: 100%; }
     .crm-map__line span::after { top: 100%; }
     .crm-map__paths { display: grid; gap: 0.75rem; grid-template-columns: 1fr; }
-    @media (min-width: 980px) { .crm-map__paths { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }
+    .crm-map__acc {
+        display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem;
+        border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; font: inherit;
+    }
+    .crm-map__acc strong { display: block; font-size: 0.95rem; color: #1c1917; }
+    .dark .crm-map__acc strong { color: #fafaf9; }
+    .crm-map__acc small { display: block; margin-top: 0.15rem; color: #78716c; font-size: 0.8rem; line-height: 1.35; }
+    .crm-map__acc em { flex: none; font-style: normal; font-size: 0.75rem; font-weight: 750; color: #c2410c; }
+    .crm-map__body { display: flex; flex-direction: column; gap: 0.45rem; padding-top: 0.7rem; border-top: 1px solid #f5f5f4; }
     .crm-map__path {
         display: flex; flex-direction: column; gap: 0.45rem; padding: 0.75rem;
         border: 1px solid #e7e5e4; border-radius: 0.95rem; background: #fff;

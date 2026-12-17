@@ -215,7 +215,7 @@ class ManageWhatsAppInchatForms extends Page
             return;
         }
 
-        $this->previewButton = $index;
+        $this->previewButton = $this->previewButton === $index ? -1 : $index;
     }
 
     public function addChatQuestion(int $buttonIndex): void

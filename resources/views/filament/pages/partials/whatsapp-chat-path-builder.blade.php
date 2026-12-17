@@ -32,10 +32,8 @@
 @endphp
 
 @php
-    $previewIndex = (int) ($previewButton ?? 0);
-    if (! isset($buttons[$previewIndex])) {
-        $previewIndex = 0;
-    }
+    $openIndex = (int) ($previewButton ?? 0);
+    $previewIndex = isset($buttons[$openIndex]) ? $openIndex : 0;
     $preview = is_array($buttons[$previewIndex] ?? null) ? $buttons[$previewIndex] : [];
     $previewAction = (string) ($preview['action'] ?? '');
     $previewWord = trim((string) ($flowWord ?? ''));
@@ -92,10 +90,30 @@
                 @php
                     $pathTitle = trim((string) ($button['title'] ?? ''));
                     $pathTitle = $pathTitle !== '' ? $pathTitle : 'Button '.($index + 1);
+                    $pathOpen = $openIndex === $index;
+                    if (($button['action'] ?? '') === 'handoff') {
+                        $pathSummary = 'Staff get a bell. This button does not create a lead.';
+                    } else {
+                        $pathSteps = [];
+                        foreach ($button['questions'] ?? [] as $pathQuestion) {
+                            $pathLabel = trim((string) ($pathQuestion['label'] ?? ''));
+                            if ($pathLabel !== '') {
+                                $pathSteps[] = $pathLabel;
+                            }
+                        }
+                        $pathSummary = $pathSteps !== [] ? 'Then '.implode(' → ', $pathSteps) : 'Then a question opens';
+                    }
                 @endphp
-                <section class="crm-map__path {{ $index === $previewIndex ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $index }}" wire:click="previewChatButton({{ $index }})">
-                    <div>
-                        <h3 style="margin:0 0 0.45rem; font-size:0.95rem;">If they tap {{ $pathTitle }}</h3>
+                <section class="crm-map__path {{ $pathOpen ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $index }}">
+                    <button type="button" class="crm-map__acc" wire:click="previewChatButton({{ $index }})">
+                        <span>
+                            <strong>If they tap {{ $pathTitle }}</strong>
+                            <small>{{ $pathSummary }}</small>
+                        </span>
+                        <em>{{ $pathOpen ? 'Hide' : 'Open' }}</em>
+                    </button>
+                    @if ($pathOpen)
+                    <div class="crm-map__body">
                         <label>
                             <span class="crm-flow__label">Text on the button, up to 20 letters</span>
                             <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $index }}.title" maxlength="20" placeholder="Admission" class="crm-flow__field" />
@@ -107,7 +125,6 @@
                                 <option value="handoff">Tell the office</option>
                             </select>
                         </label>
-                    </div>
                     <p class="crm-map__then">Then this opens</p>
                     @if (($button['action'] ?? '') === 'handoff')
                         <label style="display:block; margin-top:0.65rem;">
@@ -185,8 +202,10 @@
                     @endif
                     @if (count($buttons) > 1)
                         <div class="crm-flow__row">
-                            <button type="button" class="crm-flow__mini" wire:click.stop="removeChatButton({{ $index }})">Remove button</button>
+                            <button type="button" class="crm-flow__mini" wire:click="removeChatButton({{ $index }})">Remove button</button>
                         </div>
+                    @endif
+                    </div>
                     @endif
                 </section>
             @endforeach
