@@ -12,10 +12,12 @@ class WhatsAppChatButton extends Model
 
     protected $fillable = [
         'whatsapp_inchat_form_id',
+        'parent_id',
         'sort',
         'title',
         'action',
         'handoff_message',
+        'menu_message',
     ];
 
     public function form(): BelongsTo
@@ -26,5 +28,10 @@ class WhatsAppChatButton extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(WhatsAppChatQuestion::class, 'whatsapp_chat_button_id')->orderBy('sort')->orderBy('id');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('sort')->orderBy('id');
     }
 }

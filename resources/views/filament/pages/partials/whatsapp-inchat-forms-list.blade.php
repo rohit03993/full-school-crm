@@ -228,6 +228,10 @@
     .crm-map__line span::before { bottom: 100%; }
     .crm-map__line span::after { top: 100%; }
     .crm-map__paths { display: grid; gap: 0.4rem; grid-template-columns: 1fr; }
+    .crm-map__nest { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.4rem; margin-left: 0.2rem; padding-left: 0.55rem; border-left: 2px solid #fdba74; }
+    .crm-map__nest .crm-map__path { padding: 0.4rem 0.55rem; border-radius: 0.65rem; background: #fafaf9; box-shadow: none; }
+    .crm-map__nest .crm-map__path.is-on { background: #fff; box-shadow: none; }
+    .dark .crm-map__nest .crm-map__path { background: transparent; }
     .crm-map__add { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem; margin: 0.35rem 0 0.1rem; }
     .crm-map__limit { margin: 0.35rem 0 0.1rem; color: #78716c; font-size: 0.78rem; line-height: 1.4; }
     .crm-map__stack { display: block; margin-top: 0.45rem; }

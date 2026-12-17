@@ -266,6 +266,89 @@ class WhatsAppChatPathTest extends TestCase
         ]);
     }
 
+    public function test_a_button_opens_the_next_buttons_the_school_named(): void
+    {
+        $this->configureWhatsApp();
+
+        $result = app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'Course help',
+            'trigger_word' => 'jee',
+            'welcome_message' => 'Which course?',
+            'thanks_message' => 'Thank you. We have your details.',
+            'fallback_message' => 'Please tap one of the buttons.',
+            'buttons' => [[
+                'title' => 'JEE',
+                'action' => 'menu',
+                'menu_message' => 'Choose one.',
+                'buttons' => [
+                    [
+                        'title' => 'Syllabus',
+                        'action' => 'menu',
+                        'menu_message' => 'Which class?',
+                        'buttons' => [[
+                            'title' => 'Class 11',
+                            'action' => 'questions',
+                            'questions' => [[
+                                'label' => 'Your name',
+                                'field_type' => 'short_text',
+                                'saves_as' => 'child_name',
+                                'is_required' => true,
+                            ]],
+                        ]],
+                    ],
+                    [
+                        'title' => 'Last year rank',
+                        'action' => 'handoff',
+                        'handoff_message' => 'The office will share the ranks.',
+                    ],
+                    [
+                        'title' => 'Dropper',
+                        'action' => 'questions',
+                        'questions' => [[
+                            'label' => 'Your name',
+                            'field_type' => 'short_text',
+                            'saves_as' => 'child_name',
+                            'is_required' => true,
+                        ]],
+                    ],
+                ],
+            ]],
+        ], null, true);
+
+        $this->assertSame('success', $result['status'] ?? null);
+        $jee = WhatsAppChatButton::query()->where('title', 'JEE')->first();
+        $syllabus = WhatsAppChatButton::query()->where('title', 'Syllabus')->first();
+        $class = WhatsAppChatButton::query()->where('title', 'Class 11')->first();
+        $this->assertNotNull($jee);
+        $this->assertSame('menu', $jee->action);
+        $this->assertSame(3, WhatsAppChatButton::query()->where('parent_id', $jee->id)->count());
+        $this->assertSame($jee->id, $syllabus?->parent_id);
+        $this->assertSame($syllabus?->id, $class?->parent_id);
+
+        Http::fake([
+            'https://graph.facebook.com/v20.0/1234567890/messages' => Http::response([
+                'messages' => [['id' => 'wamid.CHATOUT']],
+            ], 200),
+        ]);
+
+        $this->postWebhook($this->textPayload('wamid.WORD', '919876508080', 'jee'));
+        $this->postWebhook($this->buttonPayload('wamid.JEE', '919876508080', 'chatbtn:'.$jee->id, 'JEE'));
+        $this->postWebhook($this->buttonPayload('wamid.SYL', '919876508080', 'chatbtn:'.$syllabus->id, 'Syllabus'));
+        $this->postWebhook($this->buttonPayload('wamid.C11', '919876508080', 'chatbtn:'.$class->id, 'Class 11'));
+
+        $sent = Http::recorded();
+        $titles = function (int $index) use ($sent): array {
+            return collect(data_get($sent[$index][0]->data(), 'interactive.action.buttons'))
+                ->pluck('reply.title')
+                ->all();
+        };
+
+        $this->assertSame(['JEE'], $titles(0));
+        $this->assertSame(['Syllabus', 'Last year rank', 'Dropper'], $titles(1));
+        $this->assertSame(['Class 11'], $titles(2));
+        $this->assertSame('Your name', data_get($sent[3][0]->data(), 'text.body'));
+    }
+
     /**
      * @return \App\Models\WhatsAppInchatForm
      */

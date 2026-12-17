@@ -838,27 +838,11 @@ class WhatsAppInchatFormService
                 'published_at' => $publish || $wasPublished ? ($form->published_at ?? now()) : null,
             ]);
             $form->save();
+            WhatsAppChatButton::query()
+                ->where('whatsapp_inchat_form_id', $form->id)
+                ->update(['parent_id' => null]);
             $form->chatButtons()->delete();
-
-            foreach ($prepared as $index => $button) {
-                $saved = $form->chatButtons()->create([
-                    'sort' => $index,
-                    'title' => $button['title'],
-                    'action' => $button['action'],
-                    'handoff_message' => $button['handoff_message'],
-                ]);
-
-                foreach ($button['questions'] as $questionIndex => $question) {
-                    $saved->questions()->create([
-                        'sort' => $questionIndex,
-                        'field_type' => $question['field_type'],
-                        'label' => $question['label'],
-                        'saves_as' => $question['saves_as'],
-                        'is_required' => $question['is_required'],
-                        'choices' => $question['choices'],
-                    ]);
-                }
-            }
+            $this->storeChatButtons($form, $prepared, null);
 
             return $form->fresh(['chatButtons.questions']);
         });
@@ -872,6 +856,29 @@ class WhatsAppInchatFormService
     public function chatState(WhatsAppInchatForm $form): array
     {
         $form->load('chatButtons.questions');
+        $grouped = $form->chatButtons->groupBy(
+            fn (WhatsAppChatButton $button): int => (int) ($button->parent_id ?? 0),
+        );
+        $map = function (int $parentId) use (&$map, $grouped): array {
+            return $grouped->get($parentId, collect())->map(function (WhatsAppChatButton $button) use ($map): array {
+                return [
+                    'id' => $button->id,
+                    'title' => $button->title,
+                    'action' => $button->action,
+                    'handoff_message' => (string) $button->handoff_message,
+                    'menu_message' => (string) $button->menu_message,
+                    'questions' => $button->questions->map(fn (WhatsAppChatQuestion $question): array => [
+                        'id' => $question->id,
+                        'label' => $question->label,
+                        'field_type' => $question->field_type,
+                        'saves_as' => (string) ($question->saves_as ?: 'reply'),
+                        'is_required' => $question->is_required,
+                        'choices' => implode("\n", $question->choices ?? []),
+                    ])->all(),
+                    'buttons' => $map((int) $button->id),
+                ];
+            })->all();
+        };
 
         return [
             'name' => $form->name,
@@ -879,28 +886,45 @@ class WhatsAppInchatFormService
             'welcome_message' => (string) $form->welcome_message,
             'thanks_message' => (string) $form->thanks_message,
             'fallback_message' => (string) $form->fallback_message,
-            'buttons' => $form->chatButtons->map(fn (WhatsAppChatButton $button): array => [
-                'id' => $button->id,
-                'title' => $button->title,
-                'action' => $button->action,
-                'handoff_message' => (string) $button->handoff_message,
-                'questions' => $button->questions->map(fn (WhatsAppChatQuestion $question): array => [
-                    'id' => $question->id,
-                    'label' => $question->label,
-                    'field_type' => $question->field_type,
-                    'saves_as' => (string) ($question->saves_as ?: 'reply'),
-                    'is_required' => $question->is_required,
-                    'choices' => implode("\n", $question->choices ?? []),
-                ])->all(),
-            ])->all(),
+            'buttons' => $map(0),
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $buttons
+     */
+    protected function storeChatButtons(WhatsAppInchatForm $form, array $buttons, ?int $parentId): void
+    {
+        foreach ($buttons as $index => $button) {
+            $saved = $form->chatButtons()->create([
+                'parent_id' => $parentId,
+                'sort' => $index,
+                'title' => $button['title'],
+                'action' => $button['action'],
+                'handoff_message' => $button['handoff_message'],
+                'menu_message' => $button['menu_message'],
+            ]);
+
+            foreach ($button['questions'] as $questionIndex => $question) {
+                $saved->questions()->create([
+                    'sort' => $questionIndex,
+                    'field_type' => $question['field_type'],
+                    'label' => $question['label'],
+                    'saves_as' => $question['saves_as'],
+                    'is_required' => $question['is_required'],
+                    'choices' => $question['choices'],
+                ]);
+            }
+
+            $this->storeChatButtons($form, $button['buttons'], (int) $saved->id);
+        }
     }
 
     /**
      * @param  list<mixed>  $buttons
      * @return array{buttons: list<array{title: string, action: string, handoff_message: ?string, questions: list<array{field_type: string, label: string, saves_as: string, is_required: bool, choices: ?array}>}>, error: string}
      */
-    protected function prepareChatButtons(array $buttons): array
+    protected function prepareChatButtons(array $buttons, int $depth = 1): array
     {
         $prepared = [];
         $titles = [];
@@ -920,13 +944,21 @@ class WhatsAppInchatFormService
             'mobile' => ['reply'],
         ];
 
+        if ($depth > 5) {
+            return ['buttons' => [], 'error' => 'A chain can be 5 buttons deep.'];
+        }
+
         foreach ($buttons as $button) {
             if (! is_array($button) || count($prepared) >= 3) {
                 continue;
             }
 
             $title = mb_substr(trim((string) ($button['title'] ?? '')), 0, 20);
-            $action = ($button['action'] ?? '') === 'handoff' ? 'handoff' : 'questions';
+            $action = (string) ($button['action'] ?? 'questions');
+
+            if (! in_array($action, ['handoff', 'questions', 'menu'], true)) {
+                $action = 'questions';
+            }
 
             if ($title === '' || isset($titles[mb_strtolower($title)])) {
                 continue;
@@ -934,9 +966,38 @@ class WhatsAppInchatFormService
 
             $titles[mb_strtolower($title)] = true;
             $questions = [];
+            $children = [];
             $usedLeadFields = [];
+            $menuMessage = null;
 
-            if ($action === 'questions') {
+            if ($action === 'menu') {
+                if ($depth >= 5) {
+                    return [
+                        'buttons' => [],
+                        'error' => 'The '.$title.' button is the last step. It can ask a question or tell the office.',
+                    ];
+                }
+
+                $next = $this->prepareChatButtons(
+                    is_array($button['buttons'] ?? null) ? $button['buttons'] : [],
+                    $depth + 1,
+                );
+
+                if (($next['error'] ?? '') !== '') {
+                    return $next;
+                }
+
+                if ($next['buttons'] === []) {
+                    return [
+                        'buttons' => [],
+                        'error' => 'Add the next buttons under '.$title.'.',
+                    ];
+                }
+
+                $children = $next['buttons'];
+                $typed = trim((string) ($button['menu_message'] ?? ''));
+                $menuMessage = mb_substr($typed !== '' ? $typed : 'Choose one.', 0, 500);
+            } elseif ($action === 'questions') {
                 foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
                     if (! is_array($question) || count($questions) >= 8) {
                         continue;
@@ -1009,7 +1070,9 @@ class WhatsAppInchatFormService
                 'handoff_message' => $action === 'handoff'
                     ? mb_substr($handoff !== '' ? $handoff : 'Please wait. The office will reply in this chat.', 0, 300)
                     : null,
+                'menu_message' => $menuMessage,
                 'questions' => $questions,
+                'buttons' => $children,
             ];
         }
 

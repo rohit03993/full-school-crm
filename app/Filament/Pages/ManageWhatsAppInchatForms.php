@@ -58,6 +58,9 @@ class ManageWhatsAppInchatForms extends Page
     /** Which button the phone preview is showing. 0 is the first button. */
     public int $previewButton = 0;
 
+    /** Which later button is open, such as 1 or 1.0. Empty means only the first step is open. */
+    public string $previewNest = '';
+
     /**
      * Buttons on the chat that is open for editing.
      *
@@ -177,6 +180,16 @@ class ManageWhatsAppInchatForms extends Page
 
     public function updatedChatButtons(mixed $value, string $key): void
     {
+        if (str_ends_with($key, '.action') && $value === 'menu') {
+            $base = substr($key, 0, -strlen('action'));
+
+            if (! is_array(data_get($this->chatButtons, $base.'buttons'))) {
+                data_set($this->chatButtons, $base.'buttons', []);
+            }
+
+            return;
+        }
+
         if (! str_ends_with($key, '.field_type')) {
             return;
         }
@@ -216,17 +229,79 @@ class ManageWhatsAppInchatForms extends Page
         }
 
         $this->previewButton = $this->previewButton === $index ? -1 : $index;
+        $this->previewNest = '';
     }
 
-    public function addChatQuestion(int $buttonIndex): void
+    public function previewNext(string $path): void
     {
-        if (! isset($this->chatButtons[$buttonIndex])) {
+        $path = trim($path, '.');
+
+        if ($path === '') {
             return;
         }
 
-        $questions = is_array($this->chatButtons[$buttonIndex]['questions'] ?? null)
-            ? $this->chatButtons[$buttonIndex]['questions']
-            : [];
+        if ($this->previewNest === $path) {
+            $this->previewNest = str_contains($path, '.')
+                ? substr($path, 0, (int) strrpos($path, '.'))
+                : '';
+
+            return;
+        }
+
+        $this->previewNest = $path;
+    }
+
+    public function addNextButton(string $path): void
+    {
+        $path = trim($path, '.');
+        $depth = 1 + substr_count($path, '.buttons.');
+
+        if ($depth >= 5) {
+            Notification::make()->title('This is the last step. It cannot open more buttons.')->warning()->send();
+
+            return;
+        }
+
+        $buttons = data_get($this->chatButtons, $path.'.buttons', []);
+
+        if (! is_array($buttons)) {
+            $buttons = [];
+        }
+
+        if (count($buttons) >= 3) {
+            Notification::make()->title('WhatsApp allows 3 buttons here')->warning()->send();
+
+            return;
+        }
+
+        $buttons[] = $this->blankChatButton();
+        data_set($this->chatButtons, $path.'.buttons', array_values($buttons));
+    }
+
+    public function removeNextButton(string $path, int $index): void
+    {
+        $buttons = data_get($this->chatButtons, $path.'.buttons', []);
+
+        if (! is_array($buttons) || ! isset($buttons[$index])) {
+            return;
+        }
+
+        unset($buttons[$index]);
+        data_set($this->chatButtons, $path.'.buttons', array_values($buttons));
+    }
+
+    public function addChatQuestion(int|string $buttonPath): void
+    {
+        $path = (string) $buttonPath;
+        $questions = data_get($this->chatButtons, $path.'.questions');
+
+        if (! is_array($questions)) {
+            if (! is_array(data_get($this->chatButtons, $path))) {
+                return;
+            }
+
+            $questions = [];
+        }
 
         if (count($questions) >= 8) {
             Notification::make()->title('A button can have up to 8 questions')->warning()->send();
@@ -235,24 +310,24 @@ class ManageWhatsAppInchatForms extends Page
         }
 
         $questions[] = $this->blankChatQuestion();
-        $this->chatButtons[$buttonIndex]['questions'] = $questions;
+        data_set($this->chatButtons, $path.'.questions', $questions);
     }
 
-    public function addLeadQuestion(int $buttonIndex, string $savesAs): void
+    public function addLeadQuestion(int|string $buttonPath, string $savesAs): void
     {
         $presets = [
             'father_name' => ["Father's name", 'short_text'],
             'date_of_birth' => ['Date of birth', 'date'],
             'course' => ['Which course?', 'course_list'],
         ];
+        $path = (string) $buttonPath;
 
-        if (! isset($presets[$savesAs], $this->chatButtons[$buttonIndex])) {
+        if (! isset($presets[$savesAs]) || ! is_array(data_get($this->chatButtons, $path))) {
             return;
         }
 
-        $questions = is_array($this->chatButtons[$buttonIndex]['questions'] ?? null)
-            ? $this->chatButtons[$buttonIndex]['questions']
-            : [];
+        $questions = data_get($this->chatButtons, $path.'.questions');
+        $questions = is_array($questions) ? $questions : [];
 
         foreach ($questions as $question) {
             if (($question['saves_as'] ?? '') === $savesAs) {
@@ -272,19 +347,20 @@ class ManageWhatsAppInchatForms extends Page
         $question['saves_as'] = $savesAs;
         $question['is_required'] = true;
         $questions[] = $question;
-        $this->chatButtons[$buttonIndex]['questions'] = $questions;
+        data_set($this->chatButtons, $path.'.questions', $questions);
     }
 
-    public function removeChatQuestion(int $buttonIndex, int $questionIndex): void
+    public function removeChatQuestion(int|string $buttonPath, int $questionIndex): void
     {
-        $questions = $this->chatButtons[$buttonIndex]['questions'] ?? null;
+        $path = (string) $buttonPath.'.questions';
+        $questions = data_get($this->chatButtons, $path);
 
         if (! is_array($questions) || ! isset($questions[$questionIndex])) {
             return;
         }
 
         unset($questions[$questionIndex]);
-        $this->chatButtons[$buttonIndex]['questions'] = array_values($questions);
+        data_set($this->chatButtons, $path, array_values($questions));
     }
 
     public function addQuestion(): void
@@ -571,7 +647,7 @@ class ManageWhatsAppInchatForms extends Page
         foreach ($forms as $form) {
             $isChat = $form->isChat();
             $labels = $isChat
-                ? $form->chatButtons->pluck('title')->filter(fn ($label): bool => filled($label))->take(3)->all()
+                ? $form->chatButtons->whereNull('parent_id')->pluck('title')->filter(fn ($label): bool => filled($label))->take(3)->all()
                 : $form->fields->pluck('label')->filter(fn ($label): bool => filled($label))->take(3)->all();
             $questionCount = $isChat
                 ? (int) $form->chatButtons->sum(fn ($button): int => $button->questions->count())
@@ -728,6 +804,7 @@ class ManageWhatsAppInchatForms extends Page
                     'chatThanks' => $this->chatThanks,
                     'chatFallback' => $this->chatFallback,
                     'previewButton' => $this->previewButton,
+                    'previewNest' => $this->previewNest,
                     'flowName' => $this->flowName,
                     'flowWord' => $this->flowWord,
                     'flowButton' => $this->flowButton,
@@ -855,6 +932,8 @@ class ManageWhatsAppInchatForms extends Page
                     'title' => 'Admission',
                     'action' => 'questions',
                     'handoff_message' => '',
+                    'menu_message' => '',
+                    'buttons' => [],
                     'questions' => [
                         [
                             'label' => 'Your name',
@@ -869,6 +948,8 @@ class ManageWhatsAppInchatForms extends Page
                     'title' => 'Talk to office',
                     'action' => 'handoff',
                     'handoff_message' => 'Please wait. The office will reply in this chat.',
+                    'menu_message' => '',
+                    'buttons' => [],
                     'questions' => [],
                 ],
             ],
@@ -892,26 +973,50 @@ class ManageWhatsAppInchatForms extends Page
                 continue;
             }
 
-            $questions = [];
-
-            foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
-                if (! is_array($question)) {
-                    continue;
-                }
-
-                $question['key'] = (string) ($question['key'] ?? $question['id'] ?? uniqid('cq', true));
-                $question['choices'] = (string) ($question['choices'] ?? '');
-                $question['saves_as'] = (string) ($question['saves_as'] ?? 'reply');
-                $questions[] = $question;
-            }
-
-            $button['key'] = (string) ($button['key'] ?? $button['id'] ?? uniqid('cb', true));
-            $button['questions'] = $questions;
-            $buttons[] = $button;
+            $buttons[] = $this->chatButtonFromState($button);
         }
 
         $this->chatButtons = $buttons !== [] ? $buttons : [$this->blankChatButton()];
         $this->previewButton = 0;
+        $this->previewNest = '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $button
+     * @return array<string, mixed>
+     */
+    protected function chatButtonFromState(array $button): array
+    {
+        $questions = [];
+
+        foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
+            if (! is_array($question)) {
+                continue;
+            }
+
+            $question['key'] = (string) ($question['key'] ?? $question['id'] ?? uniqid('cq', true));
+            $question['choices'] = (string) ($question['choices'] ?? '');
+            $question['saves_as'] = (string) ($question['saves_as'] ?? 'reply');
+            $questions[] = $question;
+        }
+
+        $children = [];
+
+        foreach (is_array($button['buttons'] ?? null) ? $button['buttons'] : [] as $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+
+            $children[] = $this->chatButtonFromState($child);
+        }
+
+        $button['key'] = (string) ($button['key'] ?? $button['id'] ?? uniqid('cb', true));
+        $button['questions'] = $questions;
+        $button['buttons'] = $children;
+        $button['menu_message'] = (string) ($button['menu_message'] ?? '');
+        $button['handoff_message'] = (string) ($button['handoff_message'] ?? '');
+
+        return $button;
     }
 
     /**
@@ -924,6 +1029,8 @@ class ManageWhatsAppInchatForms extends Page
             'title' => '',
             'action' => 'questions',
             'handoff_message' => 'Please wait. The office will reply in this chat.',
+            'menu_message' => '',
+            'buttons' => [],
             'questions' => [$this->blankChatQuestion()],
         ];
     }

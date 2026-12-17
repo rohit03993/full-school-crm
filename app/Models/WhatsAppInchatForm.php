@@ -59,6 +59,11 @@ class WhatsAppInchatForm extends Model
         return $this->hasMany(WhatsAppChatButton::class, 'whatsapp_inchat_form_id')->orderBy('sort')->orderBy('id');
     }
 
+    public function rootButtons(): HasMany
+    {
+        return $this->chatButtons()->whereNull('parent_id');
+    }
+
     public function isChat(): bool
     {
         return $this->kind === 'chat';

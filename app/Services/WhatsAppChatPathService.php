@@ -188,11 +188,11 @@ class WhatsAppChatPathService
             ->whereIn('status', ['waiting_button', 'waiting_answer'])
             ->update(['status' => 'done']);
 
-        $form->load('chatButtons');
+        $form->load('rootButtons');
         $session = $this->makeSession($phone, $form);
         $buttons = [];
 
-        foreach ($form->chatButtons as $button) {
+        foreach ($form->rootButtons as $button) {
             $buttons[] = [
                 'id' => 'chatbtn:'.$button->id,
                 'title' => $button->title,
@@ -220,6 +220,30 @@ class WhatsAppChatPathService
             $session->save();
             $this->tellOffice($session);
             $this->sendText($session->phone, (string) $button->handoff_message, $button->form);
+
+            return;
+        }
+
+        if ($button->action === 'menu') {
+            $button->load('children');
+            $session->status = 'waiting_button';
+            $session->save();
+            $next = [];
+
+            foreach ($button->children as $child) {
+                $next[] = [
+                    'id' => 'chatbtn:'.$child->id,
+                    'title' => $child->title,
+                ];
+            }
+
+            $message = trim((string) $button->menu_message);
+            $this->sendButtons(
+                $session->phone,
+                $message !== '' ? $message : 'Choose one.',
+                $next,
+                $button->form,
+            );
 
             return;
         }
