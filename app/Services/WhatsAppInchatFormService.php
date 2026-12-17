@@ -612,23 +612,18 @@ class WhatsAppInchatFormService
 
     public function recordChatLead(string $phone, WhatsAppInchatForm $form, string $summary, string $childName, ?int $courseId, ?string $wamid, ?string $fatherName = null, ?string $dateOfBirth = null, ?string $gender = null): void
     {
-        $marker = filled($wamid) ? 'whatsapp_lead:'.$wamid : null;
+        $marker = filled($wamid) ? 'whatsapp_lead:'.$wamid : 'whatsapp_lead:'.substr(sha1($phone.'|'.$summary), 0, 24);
 
-        if ($marker && Visit::query()->where('remarks', $marker)->exists()) {
+        if (Visit::query()->where('remarks', $marker)->exists()) {
             return;
         }
 
         $student = $this->studentForPhone($phone);
-
-        if ($student && $student->activeEnrollment()->exists()) {
-            return;
-        }
-
         $enquiry = $student
             ? Enquiry::query()->where('student_id', $student->id)->latest('id')->first()
             : null;
 
-        if ($enquiry && $student) {
+        if ($student && ($enquiry || $student->activeEnrollment()->exists())) {
             $this->addLeadAnswers($student, $enquiry, $summary, $marker);
 
             return;
@@ -670,6 +665,15 @@ class WhatsAppInchatFormService
                 'visit_status' => VisitStatus::FollowUpRequired->value,
             ], null, LeadSource::WhatsApp);
         } catch (ValidationException $exception) {
+            $student = $this->studentForPhone($phone);
+
+            if ($student) {
+                $enquiry = Enquiry::query()->where('student_id', $student->id)->latest('id')->first();
+                $this->addLeadAnswers($student, $enquiry, $summary, $marker);
+
+                return;
+            }
+
             Log::warning('WhatsApp chat lead was not saved', [
                 'phone' => $phone,
                 'error' => $exception->getMessage(),
@@ -677,17 +681,23 @@ class WhatsAppInchatFormService
         }
     }
 
-    protected function addLeadAnswers(Student $student, Enquiry $enquiry, string $summary, ?string $marker): void
+    protected function addLeadAnswers(Student $student, ?Enquiry $enquiry, string $summary, ?string $marker): void
     {
         Visit::query()->create([
             'student_id' => $student->id,
-            'enquiry_id' => $enquiry->id,
+            'enquiry_id' => $enquiry?->id,
             'visit_date' => now()->toDateString(),
             'discussion_summary' => $summary,
             'remarks' => $marker,
             'status' => VisitStatus::FollowUpRequired,
             'campus_purpose' => CampusVisitPurpose::General,
         ]);
+
+        if (! $enquiry) {
+            CrmCacheInvalidator::afterVisitOrFollowUpChange();
+
+            return;
+        }
 
         $enquiry->update([
             'latest_visit_status' => VisitStatus::FollowUpRequired,
@@ -747,8 +757,17 @@ class WhatsAppInchatFormService
         $tenDigit = strlen($digits) === 12 && str_starts_with($digits, '91')
             ? substr($digits, 2)
             : $digits;
+        $withCode = strlen($tenDigit) === 10 ? '91'.$tenDigit : $digits;
 
-        return Student::query()->where('mobile', $tenDigit)->first();
+        return Student::query()
+            ->where(function ($query) use ($tenDigit, $withCode): void {
+                $query->where('mobile', $tenDigit)
+                    ->orWhere('mobile', $withCode)
+                    ->orWhere('alternate_mobile', $tenDigit)
+                    ->orWhere('alternate_mobile', $withCode);
+            })
+            ->orderByDesc('id')
+            ->first();
     }
 
     /**

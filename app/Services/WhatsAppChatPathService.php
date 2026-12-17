@@ -211,11 +211,26 @@ class WhatsAppChatPathService
 
     protected function startButton(WhatsAppChatSession $session, WhatsAppChatButton $button, ?string $wamid): void
     {
+        $path = [];
+
+        foreach (is_array($session->answers) ? $session->answers : [] as $row) {
+            if (is_array($row) && ($row['saves_as'] ?? '') === 'path') {
+                $path[] = $row;
+            }
+        }
+
+        $path[] = [
+            'label' => 'Chose',
+            'value' => $button->title,
+            'field_type' => 'path',
+            'saves_as' => 'path',
+        ];
+
         $session->fill([
             'whatsapp_inchat_form_id' => $button->whatsapp_inchat_form_id,
             'whatsapp_chat_button_id' => $button->id,
             'question_index' => 0,
-            'answers' => [],
+            'answers' => $path,
         ]);
 
         $this->sendButtonFiles($session->phone, $button);
@@ -324,7 +339,8 @@ class WhatsAppChatPathService
             return;
         }
 
-        $lines = ['Button: '.($session->button?->title ?? '')];
+        $lines = [];
+        $sawPath = false;
         $childName = '';
         $fatherName = '';
         $dateOfBirth = null;
@@ -336,9 +352,20 @@ class WhatsAppChatPathService
                 continue;
             }
 
-            $lines[] = ($answer['label'] ?? 'Answer').': '.($answer['value'] ?? '');
             $savesAs = (string) ($answer['saves_as'] ?? 'reply');
             $value = trim((string) ($answer['value'] ?? ''));
+
+            if ($savesAs === 'path') {
+                $sawPath = true;
+
+                if ($value !== '') {
+                    $lines[] = 'Chose: '.$value;
+                }
+
+                continue;
+            }
+
+            $lines[] = ($answer['label'] ?? 'Answer').': '.($answer['value'] ?? '');
 
             if ($value === '') {
                 continue;
@@ -368,6 +395,10 @@ class WhatsAppChatPathService
                 $courseId = Course::query()->where('status', CourseStatus::Active->value)->whereRaw('LOWER(name) = ?', [mb_strtolower($value)])->value('id');
                 $courseId = $courseId ? (int) $courseId : null;
             }
+        }
+
+        if (! $sawPath) {
+            array_unshift($lines, 'Button: '.($session->button?->title ?? ''));
         }
 
         app(WhatsAppInchatFormService::class)->recordChatLead(

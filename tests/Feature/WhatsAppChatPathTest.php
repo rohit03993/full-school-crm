@@ -2,14 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AdmissionStatus;
+use App\Enums\CourseStatus;
+use App\Enums\EnrollmentStatus;
+use App\Enums\Gender;
+use App\Enums\LeadSource;
 use App\Enums\LicenseFeature;
 use App\Enums\LicensePlan;
 use App\Enums\RoleName;
 use App\Filament\Pages\ManageWhatsAppInchatForms;
+use App\Models\Admission;
+use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\Setting;
+use App\Models\Student;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\WhatsAppChatButton;
 use App\Models\WhatsAppChatQuestion;
+use App\Services\EnquiryService;
 use App\Services\LicenseService;
 use App\Services\WhatsAppInchatFormService;
 use Livewire\Livewire;
@@ -63,6 +74,95 @@ class WhatsAppChatPathTest extends TestCase
         ]);
         $this->assertNotNull($form->id);
         $this->assertNotNull($office->id);
+    }
+
+    public function test_a_finished_chat_is_saved_on_a_student_who_is_already_admitted(): void
+    {
+        $this->configureWhatsApp();
+        Role::query()->firstOrCreate(['name' => RoleName::Staff->value, 'guard_name' => 'web']);
+        $staff = User::factory()->create(['is_active' => true]);
+        $staff->assignRole(RoleName::Staff->value);
+        $course = Course::query()->create([
+            'name' => 'Class 9 Science',
+            'code' => 'C9-7070',
+            'programme_category' => 'coaching',
+            'duration' => 12,
+            'duration_type' => 'months',
+            'fee' => 1000,
+            'status' => CourseStatus::Active,
+        ]);
+        $enquiry = app(EnquiryService::class)->create([
+            'name' => 'Old Student',
+            'father_name' => 'Father Test',
+            'date_of_birth' => '2012-01-01',
+            'gender' => Gender::Male->value,
+            'mobile' => '9876507070',
+            'course_id' => $course->id,
+            'meeting_with_user_id' => $staff->id,
+            'discussion_summary' => 'Walk-in.',
+            'visit_status' => 'interested',
+        ], $staff, LeadSource::WalkIn);
+        $admission = Admission::query()->create([
+            'student_id' => $enquiry->student_id,
+            'enquiry_id' => $enquiry->id,
+            'admission_number' => 'ADM-7070',
+            'status' => AdmissionStatus::Approved,
+            'submitted_at' => now(),
+        ]);
+        Enrollment::query()->create([
+            'student_id' => $enquiry->student_id,
+            'admission_id' => $admission->id,
+            'course_id' => $course->id,
+            'enrollment_number' => 'ROLL-7070',
+            'enrolled_at' => now(),
+            'status' => EnrollmentStatus::Enrolled,
+            'is_active' => true,
+        ]);
+
+        app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'Admission enquiry',
+            'trigger_word' => 'admission',
+            'welcome_message' => 'Which course do you want?',
+            'thanks_message' => 'Thank you. We have received your details.',
+            'fallback_message' => 'Please tap one of the buttons.',
+            'buttons' => [[
+                'title' => 'IIT-JEE',
+                'action' => 'menu',
+                'menu_message' => 'Choose a class.',
+                'buttons' => [[
+                    'title' => 'Class 11',
+                    'action' => 'questions',
+                    'questions' => [[
+                        'label' => 'Your name',
+                        'field_type' => 'short_text',
+                        'saves_as' => 'child_name',
+                        'is_required' => true,
+                    ]],
+                ]],
+            ]],
+        ], null, true);
+
+        $jee = WhatsAppChatButton::query()->where('title', 'IIT-JEE')->first();
+        $class = WhatsAppChatButton::query()->where('title', 'Class 11')->first();
+        $sentCount = 0;
+        Http::fake(function () use (&$sentCount) {
+            $sentCount++;
+
+            return Http::response(['messages' => [['id' => 'wamid.OUT.'.$sentCount]]], 200);
+        });
+
+        $this->postWebhook($this->textPayload('wamid.WORD', '919876507070', 'admission'));
+        $this->postWebhook($this->buttonPayload('wamid.JEE', '919876507070', 'chatbtn:'.$jee->id, 'IIT-JEE'));
+        $this->postWebhook($this->buttonPayload('wamid.C11', '919876507070', 'chatbtn:'.$class->id, 'Class 11'));
+        $this->postWebhook($this->textPayload('wamid.NAME', '919876507070', 'Rohit'));
+
+        $visit = Visit::query()->where('remarks', 'whatsapp_lead:wamid.NAME')->first();
+        $this->assertNotNull($visit);
+        $this->assertStringContainsString('Chose: IIT-JEE', (string) $visit->discussion_summary);
+        $this->assertStringContainsString('Chose: Class 11', (string) $visit->discussion_summary);
+        $this->assertStringContainsString('Your name: Rohit', (string) $visit->discussion_summary);
+        $this->assertSame('Old Student', Student::query()->find($enquiry->student_id)?->name);
+        $this->assertSame(1, \App\Models\Enquiry::query()->count());
     }
 
     public function test_talk_to_office_does_not_create_a_lead(): void
