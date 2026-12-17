@@ -133,6 +133,26 @@
     .crm-flow__how strong { display: block; margin-bottom: 0.15rem; color: #1c1917; font-size: 0.84rem; }
     .dark .crm-flow__how strong { color: #fafaf9; }
     .crm-flow__asks { display: block; margin-top: 0.35rem; font-size: 0.84rem; line-height: 1.4; color: #78716c; }
+    .crm-flow__tree { display: flex; flex-direction: column; gap: 0.35rem; }
+    .crm-flow__branch {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.45rem;
+        padding: 0.42rem 0.6rem; border-radius: 0.7rem; background: #f7f6f4;
+    }
+    .dark .crm-flow__branch { background: rgba(255,255,255,.05); }
+    .crm-flow__branch-name { font-size: 0.84rem; font-weight: 720; color: #027eb5; }
+    .crm-flow__branch-next { font-size: 0.78rem; line-height: 1.35; color: #57534e; }
+    .crm-flow__branch-next::before { content: "→ "; color: #ea580c; font-weight: 750; }
+    .dark .crm-flow__branch-next { color: #d6d3d1; }
+    .crm-flow__card .crm-flow__stat { margin-top: 0.15rem; padding-top: 0.7rem; border-top: 1px solid #f5f5f4; }
+    .dark .crm-flow__card .crm-flow__stat { border-top-color: rgba(255,255,255,.08); }
+    .crm-flow__card .crm-flow__go {
+        border: 1px solid #fed7aa; border-radius: 999px; background: #fff7ed; padding: 0.22rem 0.7rem;
+    }
+    .crm-map__files > div {
+        padding: 0.55rem 0.65rem; border: 1px dashed #e7e5e4; border-radius: 0.75rem; background: #fafaf9;
+    }
+    .dark .crm-map__files > div { border-color: rgba(255,255,255,.14); background: transparent; }
+    .crm-map__files .crm-flow__field { margin-top: 0.35rem; padding: 0.35rem 0.4rem; font-size: 0.75rem; background: #fff; }
     .crm-flow__work { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
     @media (min-width: 1100px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 300px; } }
     .crm-flow__preview { position: static; }
@@ -198,7 +218,11 @@
     .crm-wa__dot { width: 1.9rem; height: 1.9rem; border-radius: 999px; background: #128c7e; flex: none; }
     .crm-wa__top strong { display: block; font-size: 0.88rem; line-height: 1.2; }
     .crm-wa__top small { display: block; font-size: 0.7rem; opacity: 0.8; }
-    .crm-wa__chat { display: flex; flex-direction: column; gap: 0.35rem; min-height: 11rem; padding: 0.6rem 0.55rem; }
+    .crm-wa__chat {
+        display: flex; flex-direction: column; gap: 0.35rem; min-height: 16rem; padding: 0.7rem 0.55rem;
+        background-image: radial-gradient(rgb(17 27 33 / 0.06) 0.7px, transparent 0.7px);
+        background-size: 13px 13px;
+    }
     .crm-wa__msg { max-width: 88%; margin: 0; padding: 0.45rem 0.65rem; border-radius: 0.7rem; font-size: 0.82rem; line-height: 1.4; white-space: pre-wrap; color: #111b21; }
     .crm-wa__msg--parent { align-self: flex-end; background: #d9fdd3; border-bottom-right-radius: 0.2rem; }
     .crm-wa__msg--school { align-self: flex-start; background: #fff; border-bottom-left-radius: 0.2rem; }
@@ -499,7 +523,20 @@
                         <span>{{ $open['questions'] ?? 0 }} {{ ($open['questions'] ?? 0) === 1 ? 'question' : 'questions' }}</span>
                         <span>{{ $open['count'] }} {{ $open['count'] === 1 ? 'reply' : 'replies' }}</span>
                     </p>
-                    <p class="crm-flow__asks">{{ $open['asks'] ?? '' }}</p>
+                    @if (($open['tree'] ?? []) !== [])
+                        <div class="crm-flow__tree" style="margin-top: 0.7rem;">
+                            @foreach ($open['tree'] as $branch)
+                                <div class="crm-flow__branch">
+                                    <span class="crm-flow__branch-name">{{ $branch['title'] }}</span>
+                                    @if (($branch['children'] ?? []) !== [])
+                                        <span class="crm-flow__branch-next">{{ implode(' · ', $branch['children']) }}</span>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="crm-flow__asks">{{ $open['asks'] ?? '' }}</p>
+                    @endif
                 </div>
                 <div class="crm-flow__actions">
                     @if ($open['kind'] === 'visit')
@@ -585,8 +622,21 @@
                         <span>
                             <span class="crm-flow__name">{{ $card['name'] }}</span>
                             <span class="crm-flow__note">Parent types <span class="crm-flow__chip">{{ $card['word'] }}</span></span>
-                            <span class="crm-flow__asks">{{ $card['asks'] ?? '' }}</span>
                         </span>
+                        @if (($card['tree'] ?? []) !== [])
+                            <span class="crm-flow__tree">
+                                @foreach ($card['tree'] as $branch)
+                                    <span class="crm-flow__branch">
+                                        <span class="crm-flow__branch-name">{{ $branch['title'] }}</span>
+                                        @if (($branch['children'] ?? []) !== [])
+                                            <span class="crm-flow__branch-next">{{ implode(' · ', $branch['children']) }}</span>
+                                        @endif
+                                    </span>
+                                @endforeach
+                            </span>
+                        @else
+                            <span class="crm-flow__asks">{{ $card['asks'] ?? '' }}</span>
+                        @endif
                         <span class="crm-flow__stat">
                             <span class="crm-flow__count"><strong>{{ $card['questions'] ?? 0 }}</strong> {{ ($card['questions'] ?? 0) === 1 ? 'question' : 'questions' }} · <strong>{{ $card['count'] }}</strong> {{ $card['count'] === 1 ? 'reply' : 'replies' }}</span>
                             <span class="crm-flow__go">Open</span>

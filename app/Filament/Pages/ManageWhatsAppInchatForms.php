@@ -640,7 +640,7 @@ class ManageWhatsAppInchatForms extends Page
     /**
      * Campus visit and every saved flow, in one list.
      *
-     * @return list<array{key: string, id: int, name: string, word: string, state: string, on: bool, count: int, kind: string, questions: int, asks: string}>
+     * @return list<array{key: string, id: int, name: string, word: string, state: string, on: bool, count: int, kind: string, questions: int, asks: string, tree: list<array{title: string, children: list<string>}>}>
      */
     public function flowCards(): array
     {
@@ -651,9 +651,34 @@ class ManageWhatsAppInchatForms extends Page
 
         foreach ($forms as $form) {
             $isChat = $form->isChat();
+            $roots = $isChat
+                ? $form->chatButtons->whereNull('parent_id')->sortBy('sort')->take(3)
+                : collect();
             $labels = $isChat
-                ? $form->chatButtons->whereNull('parent_id')->pluck('title')->filter(fn ($label): bool => filled($label))->take(3)->all()
+                ? $roots->pluck('title')->filter(fn ($label): bool => filled($label))->values()->all()
                 : $form->fields->pluck('label')->filter(fn ($label): bool => filled($label))->take(3)->all();
+            $tree = [];
+
+            foreach ($roots as $root) {
+                $title = trim((string) $root->title);
+
+                if ($title === '') {
+                    continue;
+                }
+
+                $tree[] = [
+                    'title' => $title,
+                    'children' => $form->chatButtons
+                        ->where('parent_id', $root->id)
+                        ->sortBy('sort')
+                        ->pluck('title')
+                        ->filter(fn ($label): bool => filled($label))
+                        ->take(3)
+                        ->values()
+                        ->all(),
+                ];
+            }
+
             $questionCount = $isChat
                 ? (int) $form->chatButtons->sum(fn ($button): int => $button->questions->count())
                 : $form->fields->count();
@@ -669,6 +694,7 @@ class ManageWhatsAppInchatForms extends Page
                 'kind' => $isChat ? 'chat' : 'form',
                 'questions' => $questionCount,
                 'asks' => $labels === [] ? ($isChat ? 'No buttons yet' : 'No questions yet') : implode(' · ', $labels),
+                'tree' => $tree,
             ];
         }
 

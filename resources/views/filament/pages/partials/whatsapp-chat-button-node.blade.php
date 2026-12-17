@@ -64,7 +64,7 @@
                     </select>
                 </label>
             </div>
-            <div class="crm-map__pair">
+            <div class="crm-map__pair crm-map__files">
                 <div>
                     <span class="crm-flow__label">Photo, JPG or PNG, up to 5 MB</span>
                     @if (trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear']))
