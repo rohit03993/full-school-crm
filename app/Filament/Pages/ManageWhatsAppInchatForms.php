@@ -55,6 +55,9 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $chatFallback = '';
 
+    /** Which button the phone preview is showing. 0 is the first button. */
+    public int $previewButton = 0;
+
     /**
      * Buttons on the chat that is open for editing.
      *
@@ -200,6 +203,19 @@ class ManageWhatsAppInchatForms extends Page
 
         unset($this->chatButtons[$index]);
         $this->chatButtons = array_values($this->chatButtons);
+
+        if ($this->previewButton >= count($this->chatButtons)) {
+            $this->previewButton = max(0, count($this->chatButtons) - 1);
+        }
+    }
+
+    public function previewChatButton(int $index): void
+    {
+        if (! isset($this->chatButtons[$index])) {
+            return;
+        }
+
+        $this->previewButton = $index;
     }
 
     public function addChatQuestion(int $buttonIndex): void
@@ -711,6 +727,7 @@ class ManageWhatsAppInchatForms extends Page
                     'chatWelcome' => $this->chatWelcome,
                     'chatThanks' => $this->chatThanks,
                     'chatFallback' => $this->chatFallback,
+                    'previewButton' => $this->previewButton,
                     'flowName' => $this->flowName,
                     'flowWord' => $this->flowWord,
                     'flowButton' => $this->flowButton,
@@ -894,6 +911,7 @@ class ManageWhatsAppInchatForms extends Page
         }
 
         $this->chatButtons = $buttons !== [] ? $buttons : [$this->blankChatButton()];
+        $this->previewButton = 0;
     }
 
     /**

@@ -186,6 +186,31 @@
     .crm-flow__mini { border: 0; background: transparent; color: #78716c; cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 650; padding: 0; }
     .crm-flow__mini:hover { color: #c2410c; }
     .crm-flow__mini:disabled { opacity: 0.4; cursor: default; }
+    .crm-flow__button-card {
+        margin-top: 0.75rem; padding: 0.8rem; border: 1px solid #f5f5f4; border-radius: 0.8rem; background: #fafaf9;
+    }
+    .crm-flow__button-card.is-on { border-color: #fdba74; background: #fff; }
+    .dark .crm-flow__button-card { border-color: rgba(255,255,255,.08); background: transparent; }
+    .crm-flow__button-card h4 { margin: 0 0 0.55rem; font-size: 0.84rem; font-weight: 720; color: #1c1917; }
+    .dark .crm-flow__button-card h4 { color: #fafaf9; }
+    .crm-wa { border-radius: 1.35rem; overflow: hidden; background: #efeae2; box-shadow: 0 12px 28px rgb(28 25 23 / 0.08); }
+    .crm-wa__top { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; background: #075e54; color: #fff; }
+    .crm-wa__dot { width: 1.9rem; height: 1.9rem; border-radius: 999px; background: #128c7e; flex: none; }
+    .crm-wa__top strong { display: block; font-size: 0.88rem; line-height: 1.2; }
+    .crm-wa__top small { display: block; font-size: 0.7rem; opacity: 0.8; }
+    .crm-wa__chat { display: flex; flex-direction: column; gap: 0.4rem; min-height: 15rem; padding: 0.75rem 0.65rem; }
+    .crm-wa__msg { max-width: 88%; margin: 0; padding: 0.45rem 0.65rem; border-radius: 0.7rem; font-size: 0.82rem; line-height: 1.4; white-space: pre-wrap; color: #111b21; }
+    .crm-wa__msg--parent { align-self: flex-end; background: #d9fdd3; border-bottom-right-radius: 0.2rem; }
+    .crm-wa__msg--school { align-self: flex-start; background: #fff; border-bottom-left-radius: 0.2rem; }
+    .crm-wa__block { align-self: flex-start; width: min(100%, 15.5rem); }
+    .crm-wa__block .crm-wa__msg { max-width: 100%; }
+    .crm-wa__taps { display: flex; flex-direction: column; margin-top: 0.15rem; overflow: hidden; border: 1px solid #e9edef; border-radius: 0.7rem; background: #fff; }
+    .crm-wa__taps button { border: 0; border-top: 1px solid #f0f2f5; background: #fff; color: #027eb5; cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 650; padding: 0.48rem 0.55rem; text-align: center; }
+    .crm-wa__taps button:first-child { border-top: 0; }
+    .crm-wa__taps button.is-on { background: #e7f6ff; }
+    .crm-wa__taps--quiet button { cursor: default; color: #027eb5; }
+    .crm-wa__hint { margin: 0; padding: 0.55rem 0.75rem 0.7rem; background: #fafaf9; color: #78716c; font-size: 0.75rem; line-height: 1.4; }
+    @media (min-width: 1100px) { .crm-flow__work { grid-template-columns: minmax(0, 1fr) 320px; } }
 </style>
 
 @php

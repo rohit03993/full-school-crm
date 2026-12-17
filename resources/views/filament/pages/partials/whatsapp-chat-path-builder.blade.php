@@ -29,15 +29,27 @@
         'gender' => 'Gender',
         'course' => 'Course',
     ];
-    $leadFilled = [];
-    foreach ($buttons as $button) {
-        if (($button['action'] ?? '') === 'handoff') {
-            continue;
-        }
-        foreach ($button['questions'] ?? [] as $question) {
+@endphp
+
+@php
+    $previewIndex = (int) ($previewButton ?? 0);
+    if (! isset($buttons[$previewIndex])) {
+        $previewIndex = 0;
+    }
+    $preview = is_array($buttons[$previewIndex] ?? null) ? $buttons[$previewIndex] : [];
+    $previewAction = (string) ($preview['action'] ?? '');
+    $previewWord = trim((string) ($flowWord ?? ''));
+    $previewWelcome = trim((string) ($chatWelcome ?? ''));
+    $previewThanks = trim((string) ($chatThanks ?? ''));
+    $previewLead = [];
+    if ($previewAction !== 'handoff') {
+        foreach (is_array($preview['questions'] ?? null) ? $preview['questions'] : [] as $question) {
+            if (! is_array($question)) {
+                continue;
+            }
             $savesAs = (string) ($question['saves_as'] ?? 'reply');
             if (isset($leadLabels[$savesAs])) {
-                $leadFilled[$savesAs] = $leadLabels[$savesAs];
+                $previewLead[$savesAs] = $leadLabels[$savesAs];
             }
         }
     }
@@ -49,43 +61,40 @@
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">1</span>
             <div>
-                <h3>Parent types this word</h3>
-                <p>One word, letters and numbers. The word visit already books a campus visit.</p>
+                <h3>The word the parent types</h3>
+                <p>One word, letters and numbers. A template quick-reply button must use this same word. The word visit already books a campus visit.</p>
                 <label>
                     <span class="crm-flow__label">Word</span>
                     <input type="text" wire:model.live.debounce.300ms="flowWord" maxlength="20" placeholder="admission" class="crm-flow__field" />
                 </label>
                 <label style="display:block; margin-top:0.65rem;">
-                    <span class="crm-flow__label">Name on this page</span>
+                    <span class="crm-flow__label">Name for your team</span>
                     <input type="text" wire:model.live.debounce.300ms="flowName" maxlength="80" placeholder="Admission enquiry" class="crm-flow__field" />
                 </label>
+                <p class="crm-flow__locked">Parents do not see this name. It is only for this page.</p>
             </div>
         </section>
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">2</span>
             <div>
-                <h3>First message</h3>
-                <p>WhatsApp sends this, with the buttons under it.</p>
+                <h3>Message and buttons</h3>
+                <p>WhatsApp sends this message first. The buttons sit under it. Questions open only after a tap.</p>
                 <label>
                     <span class="crm-flow__label">Message</span>
                     <textarea wire:model.live.debounce.300ms="chatWelcome" rows="2" maxlength="500" class="crm-flow__field"></textarea>
                 </label>
-            </div>
-        </section>
-        @foreach ($buttons as $index => $button)
-            <section class="crm-flow__step" wire:key="b-{{ $button['key'] ?? $index }}">
-                <span class="crm-flow__step-no">{{ $index + 3 }}</span>
-                <div>
-                    <h3>Button {{ $index + 1 }}</h3>
+                @foreach ($buttons as $index => $button)
+                    <div class="crm-flow__button-card {{ $index === $previewIndex ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $index }}">
+                    <h4>Button {{ $index + 1 }}</h4>
                     <label>
-                        <span class="crm-flow__label">Button text, up to 20 letters</span>
+                        <span class="crm-flow__label">Text on the button, up to 20 letters</span>
                         <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $index }}.title" maxlength="20" placeholder="Admission" class="crm-flow__field" />
                     </label>
                     <label style="display:block; margin-top:0.65rem;">
                         <span class="crm-flow__label">When they tap it</span>
                         <select wire:model.live="chatButtons.{{ $index }}.action" class="crm-flow__field">
-                            <option value="questions">Ask questions</option>
-                            <option value="handoff">Talk to office</option>
+                            <option value="questions">Ask the next question</option>
+                            <option value="handoff">Tell the office</option>
                         </select>
                     </label>
                     @if (($button['action'] ?? '') === 'handoff')
@@ -160,15 +169,16 @@
                             <button type="button" class="crm-flow__mini" wire:click="removeChatButton({{ $index }})">Remove button</button>
                         </div>
                     @endif
-                </div>
-            </section>
-        @endforeach
+                    </div>
+                @endforeach
         <div class="crm-flow__actions">
             <button type="button" class="crm-flow__ghost" wire:click="addChatButton" @disabled(count($buttons) >= 3)>Add a button</button>
             <span class="crm-flow__count">{{ count($buttons) }} of 3 buttons</span>
         </div>
+            </div>
+        </section>
         <section class="crm-flow__step">
-            <span class="crm-flow__step-no">{{ count($buttons) + 3 }}</span>
+            <span class="crm-flow__step-no">3</span>
             <div>
                 <h3>After the last answer</h3>
                 <label>
@@ -193,41 +203,77 @@
         </div>
     </div>
     <aside class="crm-flow__preview">
-        <div class="crm-flow__phone">
-            <p class="crm-flow__phone-title">What the parent sees</p>
-            <p class="crm-flow__bubble crm-flow__bubble--them">{{ trim((string) ($flowWord ?? '')) !== '' ? $flowWord : 'their word' }}</p>
-            <p class="crm-flow__bubble crm-flow__bubble--us">
-                {{ trim((string) ($chatWelcome ?? '')) !== '' ? $chatWelcome : 'First message' }}
-                @foreach ($buttons as $button)
-                    <small>{{ trim((string) ($button['title'] ?? '')) !== '' ? $button['title'] : 'Button' }}</small>
-                @endforeach
-            </p>
-            @foreach ($buttons as $button)
-                @if (($button['action'] ?? '') === 'handoff')
-                    @continue
-                @endif
-                @foreach (array_slice($button['questions'] ?? [], 0, 2) as $question)
-                    @if (trim((string) ($question['label'] ?? '')) === '')
-                        @continue
+        <div class="crm-wa">
+            <div class="crm-wa__top">
+                <span class="crm-wa__dot"></span>
+                <div>
+                    <strong>School</strong>
+                    <small>What the parent sees</small>
+                </div>
+            </div>
+            <div class="crm-wa__chat">
+                <p class="crm-wa__msg crm-wa__msg--parent">{{ $previewWord !== '' ? $previewWord : 'their word' }}</p>
+                <div class="crm-wa__block">
+                    <p class="crm-wa__msg crm-wa__msg--school">{{ $previewWelcome !== '' ? $previewWelcome : 'First message' }}</p>
+                    <div class="crm-wa__taps">
+                        @foreach ($buttons as $index => $button)
+                            <button type="button" wire:click="previewChatButton({{ $index }})" class="{{ $index === $previewIndex ? 'is-on' : '' }}">
+                                {{ trim((string) ($button['title'] ?? '')) !== '' ? $button['title'] : 'Button' }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+                @if ($previewAction === 'handoff')
+                    <p class="crm-wa__msg crm-wa__msg--school">{{ trim((string) ($preview['handoff_message'] ?? '')) !== '' ? $preview['handoff_message'] : 'Please wait. The office will reply in this chat.' }}</p>
+                    <p class="crm-wa__msg crm-wa__msg--school">Then the office gets a bell.</p>
+                @else
+                    @php $shownQuestion = false; @endphp
+                    @foreach (is_array($preview['questions'] ?? null) ? $preview['questions'] : [] as $question)
+                        @if (trim((string) ($question['label'] ?? '')) === '')
+                            @continue
+                        @endif
+                        @php $shownQuestion = true; @endphp
+                        <p class="crm-wa__msg crm-wa__msg--school">{{ $question['label'] }}</p>
+                        @if (($question['field_type'] ?? '') === 'choices')
+                            @php
+                                $choiceLines = array_values(array_filter(array_map(
+                                    static fn (string $line): string => trim($line),
+                                    preg_split('/\r\n|\r|\n/', (string) ($question['choices'] ?? '')) ?: [],
+                                )));
+                            @endphp
+                            @if ($choiceLines !== [])
+                                <div class="crm-wa__block">
+                                    <div class="crm-wa__taps crm-wa__taps--quiet">
+                                        @foreach (array_slice($choiceLines, 0, 3) as $choice)
+                                            <button type="button" tabindex="-1">{{ $choice }}</button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        @endif
+                    @endforeach
+                    @if (! $shownQuestion)
+                        <p class="crm-wa__msg crm-wa__msg--school">Add a question on the left.</p>
                     @endif
-                    <p class="crm-flow__bubble crm-flow__bubble--us">{{ $question['label'] }}</p>
-                @endforeach
-                @break
-            @endforeach
-            <p class="crm-flow__bubble crm-flow__bubble--us">{{ trim((string) ($chatThanks ?? '')) !== '' ? $chatThanks : 'Thank you' }}</p>
+                    <p class="crm-wa__msg crm-wa__msg--school">{{ $previewThanks !== '' ? $previewThanks : 'Thank you' }}</p>
+                @endif
+            </div>
+            <p class="crm-wa__hint">Tap a button to see only that path.</p>
         </div>
         <div class="crm-flow__lead">
             <h3>What the office gets</h3>
-            @if ($leadFilled === [])
+            @if ($previewAction === 'handoff')
+                <p>Staff get a bell. This button does not create a lead.</p>
+            @elseif ($previewLead === [])
                 <p>The lead name stays “WhatsApp lead” until one answer is marked as the child's name.</p>
             @else
                 <ul>
-                    @foreach ($leadFilled as $label)
+                    @foreach ($previewLead as $label)
                         <li>{{ $label }}</li>
                     @endforeach
                 </ul>
+                <p style="margin-top:0.45rem;">These answers are saved on the lead. The button they tapped is written in the note.</p>
             @endif
-            <p style="margin-top:0.45rem;">A finished chat is under All leads and on this card. Talk to office only rings the bell.</p>
         </div>
     </aside>
 </div>

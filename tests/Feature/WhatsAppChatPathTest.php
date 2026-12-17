@@ -190,7 +190,11 @@ class WhatsAppChatPathTest extends TestCase
             ->call('addLeadQuestion', 0, 'course')
             ->assertSee('Course on the lead')
             ->assertSee('What the office gets')
-            ->assertSee('Staff get a bell');
+            ->assertSee('Staff get a bell')
+            ->assertSee('Tap a button to see only that path.')
+            ->assertDontSee('Then the office gets a bell.')
+            ->call('previewChatButton', 1)
+            ->assertSee('Then the office gets a bell.');
     }
 
     public function test_a_template_quick_reply_starts_the_same_chat_as_the_trigger_word(): void
