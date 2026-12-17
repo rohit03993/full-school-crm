@@ -179,26 +179,29 @@ class WhatsAppChatPathTest extends TestCase
 
         Livewire::test(ManageWhatsAppInchatForms::class)
             ->assertSee('A parent types a word, taps a button, and the answers fill a lead.')
+            ->assertSee('Admission enquiry')
+            ->assertSee('admission')
+            ->assertDontSee('Campus visit')
             ->call('startNewFlow')
+            ->assertSee('If they tap IIT-JEE')
+            ->assertSee('Then Class 11, Class 12, Dropper')
+            ->assertSee('Open the next buttons')
+            ->call('previewNext', '0')
             ->assertSee("Child's name on the lead")
             ->assertSee("Add father's name", false)
             ->assertSee('Add date of birth')
             ->assertSee('Add course')
-            ->call('addLeadQuestion', 0, 'father_name')
+            ->call('addLeadQuestion', '0.buttons.0', 'father_name')
             ->assertSee("Father's name on the lead")
-            ->call('addLeadQuestion', 0, 'date_of_birth')
+            ->call('addLeadQuestion', '0.buttons.0', 'date_of_birth')
             ->assertSee('Date of birth on the lead')
-            ->call('addLeadQuestion', 0, 'course')
+            ->call('addLeadQuestion', '0.buttons.0', 'course')
             ->assertSee('Course on the lead')
             ->assertSee('What the office gets')
-            ->assertSee('Staff get a bell')
             ->assertSee('WhatsApp then sends')
-            ->assertSee('If they tap Admission')
             ->assertSee('Then this opens')
             ->assertSee('Tap a button to see only that path.')
-            ->assertDontSee('Then the office gets a bell.')
-            ->call('previewChatButton', 1)
-            ->assertSee('Then the office gets a bell.');
+            ->assertDontSee('Then the office gets a bell.');
     }
 
     public function test_a_template_quick_reply_starts_the_same_chat_as_the_trigger_word(): void

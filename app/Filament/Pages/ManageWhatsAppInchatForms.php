@@ -9,7 +9,9 @@ use App\Enums\WhatsAppInchatFieldType;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Enums\WhatsAppMessageSource;
 use App\Models\MetaWhatsAppTemplate;
+use App\Models\Setting;
 use App\Models\Student;
+use App\Models\Visit;
 use App\Models\WhatsAppInchatForm;
 use App\Support\WhatsAppCampusVisitFlowJson;
 use App\Services\MetaWhatsAppService;
@@ -127,6 +129,8 @@ class ManageWhatsAppInchatForms extends Page
         $this->showEditor = false;
         $this->editingId = null;
         $this->fillBuilder($this->freshBuilder());
+        $this->retireCampusVisit();
+        $this->ensureAdmissionChat();
     }
 
     public function startNewFlow(): void
@@ -641,21 +645,7 @@ class ManageWhatsAppInchatForms extends Page
     public function flowCards(): array
     {
         $list = app(WhatsAppFlowReplyList::class);
-        $visitOn = WhatsAppCampusVisitFlowJson::enabled();
-        $published = filled(app(WhatsAppFlowService::class)->savedFlowId());
-
-        $cards = [[
-            'key' => 'campus',
-            'id' => 0,
-            'name' => 'Campus visit',
-            'word' => 'visit',
-            'state' => ! $visitOn ? 'Off' : ($published ? 'Live' : 'Not on WhatsApp'),
-            'on' => $visitOn,
-            'count' => $list->count('campus'),
-            'kind' => 'visit',
-            'questions' => 3,
-            'asks' => 'Course · visit date · note',
-        ]];
+        $cards = [];
 
         $forms = WhatsAppInchatForm::query()->with(['fields', 'chatButtons.questions'])->orderBy('name')->get();
 
@@ -936,39 +926,96 @@ class ManageWhatsAppInchatForms extends Page
      */
     protected function freshChat(): array
     {
+        return $this->admissionChatState();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function admissionChatState(): array
+    {
         return [
-            'name' => '',
-            'trigger_word' => '',
-            'welcome_message' => 'Hello. How can we help?',
+            'name' => 'Admission enquiry',
+            'trigger_word' => 'admission',
+            'welcome_message' => 'Which course do you want?',
             'thanks_message' => 'Thank you. We have received your details.',
             'fallback_message' => 'Please tap one of the buttons.',
             'buttons' => [
-                [
-                    'title' => 'Admission',
-                    'action' => 'questions',
-                    'handoff_message' => '',
-                    'menu_message' => '',
-                    'buttons' => [],
-                    'questions' => [
-                        [
-                            'label' => 'Your name',
-                            'field_type' => 'short_text',
-                            'saves_as' => 'child_name',
-                            'is_required' => true,
-                            'choices' => '',
-                        ],
-                    ],
-                ],
-                [
-                    'title' => 'Talk to office',
-                    'action' => 'handoff',
-                    'handoff_message' => 'Please wait. The office will reply in this chat.',
-                    'menu_message' => '',
-                    'buttons' => [],
-                    'questions' => [],
-                ],
+                $this->courseMenu('IIT-JEE', ['Class 11', 'Class 12', 'Dropper'], 'Choose a class.'),
+                $this->courseMenu('NEET', ['Class 11', 'Class 12', 'Dropper'], 'Choose a class.'),
+                $this->courseMenu('Class 12 Boards', ['Offline', 'Online', 'Both'], 'How do you want to study?'),
             ],
         ];
+    }
+
+    /**
+     * @param  list<string>  $classes
+     * @return array<string, mixed>
+     */
+    protected function courseMenu(string $title, array $classes, string $message): array
+    {
+        return [
+            'title' => $title,
+            'action' => 'menu',
+            'handoff_message' => '',
+            'menu_message' => $message,
+            'image_path' => '',
+            'image_name' => '',
+            'document_path' => '',
+            'document_name' => '',
+            'buttons' => array_map(fn (string $class): array => $this->classButton($class), $classes),
+            'questions' => [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function classButton(string $title): array
+    {
+        return [
+            'title' => $title,
+            'action' => 'questions',
+            'handoff_message' => '',
+            'menu_message' => '',
+            'image_path' => '',
+            'image_name' => '',
+            'document_path' => '',
+            'document_name' => '',
+            'buttons' => [],
+            'questions' => [[
+                'label' => 'Your name',
+                'field_type' => 'short_text',
+                'saves_as' => 'child_name',
+                'is_required' => true,
+                'choices' => '',
+            ]],
+        ];
+    }
+
+    protected function retireCampusVisit(): void
+    {
+        if (Setting::getValue('whatsapp.campus_visit_retired', false)) {
+            return;
+        }
+
+        WhatsAppCampusVisitFlowJson::saveCopy(['enabled' => false]);
+        Visit::query()
+            ->where(function ($query): void {
+                $query->where('remarks', 'like', 'whatsapp_flow:%')
+                    ->orWhere('remarks', 'WhatsApp campus visit');
+            })
+            ->delete();
+        Setting::setValue('whatsapp.campus_visit_retired', true, 'whatsapp');
+    }
+
+    protected function ensureAdmissionChat(): void
+    {
+        if (WhatsAppInchatForm::query()->where('kind', 'chat')->exists()) {
+            return;
+        }
+
+        app(WhatsAppInchatFormService::class)->saveChat($this->admissionChatState(), null, false);
     }
 
     /**
