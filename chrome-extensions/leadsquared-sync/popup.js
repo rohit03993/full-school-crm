@@ -7,6 +7,7 @@ const saveBtn = document.getElementById('saveBtn');
 const syncBtn = document.getElementById('syncBtn');
 const syncAllBtn = document.getElementById('syncAllBtn');
 const statusBox = document.getElementById('statusBox');
+const previewBox = document.getElementById('previewBox');
 const lastSyncCard = document.getElementById('lastSyncCard');
 const lastSyncMessage = document.getElementById('lastSyncMessage');
 const lastSyncMeta = document.getElementById('lastSyncMeta');
@@ -29,7 +30,7 @@ function renderLastSync(lastSync) {
 }
 
 async function notifyLeadSquaredTabs() {
-  const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/LeadManagement*' });
+  const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/*' });
   for (const tab of tabs) {
     if (!tab.id) continue;
     chrome.tabs.sendMessage(tab.id, { type: 'LSQ_CONFIG_UPDATED' }).catch(() => {});
@@ -86,8 +87,8 @@ syncBtn.addEventListener('click', async () => {
     await saveSettings();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab?.id || !tab.url || !/leadsquared\.com\/LeadManagement/i.test(tab.url)) {
-      showStatus('Open LeadSquared → Manage Contacts (in21.leadsquared.com/LeadManagement) first, then click Sync.', 'err');
+    if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
+      showStatus('Open your LeadSquared Manage Contacts or Smart Views tab first, then click Sync.', 'err');
       return;
     }
 
@@ -116,8 +117,8 @@ syncAllBtn.addEventListener('click', async () => {
     await saveSettings();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab?.id || !tab.url || !/leadsquared\.com\/LeadManagement/i.test(tab.url)) {
-      showStatus('Open LeadSquared → Manage Contacts first, then click Sync All Pages.', 'err');
+    if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
+      showStatus('Open LeadSquared Manage Contacts or Smart Views first, then click Sync All Pages.', 'err');
       return;
     }
 
@@ -147,5 +148,21 @@ syncAllBtn.addEventListener('click', async () => {
     intervalEl.value = String(config.intervalMinutes || 5);
     autoRefreshEl.checked = Boolean(config.autoClickRefresh);
     renderLastSync(config.lastSync);
+  }
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id && tab.url && /leadsquared\.com/i.test(tab.url)) {
+      const preview = await chrome.tabs.sendMessage(tab.id, { type: 'LSQ_PREVIEW_COUNT' });
+      if (preview && preview.count > 0) {
+        const sampleText = (preview.samples || [])
+          .map((s) => `${s.name} (${s.phone})`)
+          .join(', ');
+        previewBox.textContent = `Detected ${preview.count} leads on this page: ${sampleText}`;
+        previewBox.className = 'status info';
+      }
+    }
+  } catch {
+    // tab may not have loaded content script yet
   }
 })();

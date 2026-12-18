@@ -2,17 +2,19 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.1';
+  const EXT_VERSION = '1.2';
+  const IS_TOP_FRAME = window.self === window.top;
   const PHONE_REGEX = /(?:\+?91[\s\-]?)?([6-9]\d{9})/;
   const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
   const DATE_LIKE_REGEX = /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/;
-  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v3:';
+  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v4:';
 
   let lastFingerprint = '';
   let autoTimer = null;
   let mutationTimer = null;
   let isSyncing = false;
+  let childFrameHasLeads = false;
   let cachedConfig = {
     crmUrl: '',
     apiKey: '',
@@ -23,6 +25,10 @@
 
   function isDetailsPage() {
     return /\/LeadManagement\/LeadDetails/i.test(window.location.pathname);
+  }
+
+  function isLeadManagementFrame() {
+    return /\/LeadManagement|\/SmartViews|LeadGrid|SmartView/i.test(window.location.href);
   }
 
   function cleanText(value) {
@@ -44,6 +50,8 @@
   function extractIndianPhone(text) {
     const raw = cleanText(text);
     if (!raw) return '';
+    // Avoid matching 7-8 digit Contact Numbers like 9551883 or 10078387
+    if (/^\d{1,9}$/.test(raw)) return '';
     const digitsOnly = raw.replace(/\D/g, '');
     if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
       const ten = digitsOnly.slice(2);
@@ -56,32 +64,66 @@
     return match ? match[1] : '';
   }
 
-  function extractLeadIdFromUrl(url) {
-    if (!url) return '';
-    const paramMatch = String(url).match(/(?:ProspectID|LeadId|LeadID|prospectId|leadId)=([^&#]+)/i);
+  function extractLeadIdFromString(str) {
+    if (!str) return '';
+    const paramMatch = String(str).match(/(?:ProspectID|LeadId|LeadID|prospectId|leadId)=([^&#'"]+)/i);
     if (paramMatch && paramMatch[1]) {
       return decodeURIComponent(paramMatch[1]).trim();
     }
-    const uuidMatch = String(url).match(UUID_REGEX);
+    const uuidMatch = String(str).match(UUID_REGEX);
     return uuidMatch ? uuidMatch[0] : '';
   }
 
-  function extractDetailAnchor(el) {
-    if (!el) return null;
-    const direct = el.querySelector('a[href*="LeadDetails" i], a[href*="LeadID=" i], a[href*="ProspectID=" i]');
-    if (direct) return direct;
+  function extractLeadIdFromRow(el) {
+    if (!el) return '';
 
-    // Fallback: LeadSquared sometimes uses onclick / data attributes / non-phone links in Contact Name column
+    // 1. Check links (href / onclick)
+    const links = Array.from(el.querySelectorAll('a'));
+    for (const a of links) {
+      const id = extractLeadIdFromString(a.getAttribute('href') || a.getAttribute('onclick') || a.getAttribute('data-id') || a.getAttribute('data-leadid') || '');
+      if (id) return id;
+    }
+
+    // 2. Check checkbox value or data-* attributes (LeadSquared puts ProspectID UUID on row checkboxes!)
+    const inputs = Array.from(el.querySelectorAll('input[type="checkbox"]'));
+    for (const inp of inputs) {
+      const id = extractLeadIdFromString(inp.value || inp.getAttribute('data-id') || inp.getAttribute('data-leadid') || inp.id || '');
+      if (id) return id;
+    }
+
+    // 3. Check row attributes
+    const rowAttrs = [
+      el.getAttribute('data-leadid'),
+      el.getAttribute('data-prospectid'),
+      el.getAttribute('data-id'),
+      el.getAttribute('data-uid'),
+      el.id
+    ];
+    for (const attr of rowAttrs) {
+      const id = extractLeadIdFromString(attr || '');
+      if (id) return id;
+    }
+
+    return '';
+  }
+
+  function extractNameFromElement(el) {
+    if (!el) return '';
+
+    // Prefer clickable contact name links (even if href="javascript:void(0)")
     const anchors = Array.from(el.querySelectorAll('a'));
     for (const a of anchors) {
       const txt = cleanName(a.getAttribute('title') || a.innerText || a.textContent || '');
-      if (!txt || txt.length < 2) continue;
-      if (extractIndianPhone(txt)) continue;
-      if (/^\d+$/.test(txt)) continue;
-      if (DATE_LIKE_REGEX.test(txt)) continue;
-      return a;
+      if (!txt || txt.length < 2 || txt.length > 100) continue;
+      if (extractIndianPhone(txt) || /^\d+$/.test(txt) || DATE_LIKE_REGEX.test(txt)) continue;
+      return txt;
     }
-    return null;
+
+    const txt = cleanName(el.getAttribute('title') || el.innerText || el.textContent || '');
+    if (!txt || txt.length < 2 || extractIndianPhone(txt) || /^\d+$/.test(txt) || DATE_LIKE_REGEX.test(txt)) {
+      return '';
+    }
+    return txt;
   }
 
   function mapHeaderToField(headerText) {
@@ -95,7 +137,9 @@
 
     if (h === 'contact number' || h === 'lead number' || h === 'prospect auto id') return 'contact_number';
     if (h.includes('prospect') || h === 'lead id' || h === 'contact id') return 'prospect_id';
-    if (h.includes('alternate phone') || h.includes('alternate mobile')) return 'alternate_mobile';
+    if (h.includes('alternate phone') || h.includes('alternate mobile') || h.includes('other mobile') || h.includes('fathers phone')) {
+      return 'alternate_mobile';
+    }
     if (h.includes('father') || h.includes('parent')) return 'father_name';
     if (
       h.includes('contact name') ||
@@ -106,7 +150,9 @@
       h.includes('first name')
     ) return 'student_name';
     if (h.includes('email')) return 'email';
-    if (h.includes('phone') || h.includes('mobile') || h.includes('whatsapp')) return 'phone';
+    if (h.includes('student phone') || h === 'phone' || h === 'phone number' || h === 'mobile' || h === 'mobile number' || h.includes('whatsapp')) {
+      return 'phone';
+    }
     if (h === 'stream' || h.includes('stream')) return 'stream';
     if (h.includes('current class') || h === 'class') return 'current_class';
     if (h.includes('utm_source') || h.includes('utm source')) return 'utm_source';
@@ -135,20 +181,12 @@
     if (!cell) return '';
 
     if (field === 'student_name') {
-      const anchor = extractDetailAnchor(cell);
-      if (anchor) {
-        const anchorText = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
-        if (anchorText) return anchorText;
-      }
-      return cleanName(cell.innerText || cell.textContent || '');
+      return extractNameFromElement(cell);
     }
 
     if (field === 'prospect_id') {
-      const anchor = extractDetailAnchor(cell);
-      if (anchor) {
-        const id = extractLeadIdFromUrl(anchor.getAttribute('href') || anchor.getAttribute('onclick') || '');
-        if (id) return id;
-      }
+      const id = extractLeadIdFromRow(cell);
+      if (id) return id;
     }
 
     const titleAttr =
@@ -164,16 +202,31 @@
     return text;
   }
 
-  // ---- Visual X-Coordinate Header Map (immune to checkboxes, colspan, or split tables!) ----
-  function collectVisibleHeaderRects() {
+  function getAccessibleDocuments() {
+    const docs = [document];
+    const iframes = Array.from(document.querySelectorAll('iframe'));
+    for (const iframe of iframes) {
+      try {
+        const subDoc = iframe.contentDocument;
+        if (subDoc && subDoc.body) {
+          docs.push(subDoc);
+        }
+      } catch {
+        // Cross-origin iframe — handled by its own all_frames content.js instance!
+      }
+    }
+    return docs;
+  }
+
+  function collectHeadersInDoc(doc) {
     const headerEls = Array.from(
-      document.querySelectorAll('th, [role="columnheader"], .ag-header-cell, .k-header')
+      doc.querySelectorAll('th, [role="columnheader"], .ag-header-cell, .k-header')
     );
 
     const headers = [];
     for (const el of headerEls) {
       const rect = el.getBoundingClientRect();
-      if (rect.width < 15 || rect.height < 10) continue;
+      if (rect.width < 12 || rect.height < 8) continue;
       const text = cleanText(el.getAttribute('aria-label') || el.innerText || el.textContent || '');
       const field = mapHeaderToField(text);
       if (!field) continue;
@@ -185,17 +238,15 @@
         top: rect.top
       });
     }
-
     return headers;
   }
 
   function matchFieldByRect(cell, visibleHeaders) {
     if (!visibleHeaders || visibleHeaders.length === 0) return null;
     const rect = cell.getBoundingClientRect();
-    if (rect.width < 5 || rect.height < 5) return null;
+    if (rect.width < 4 || rect.height < 4) return null;
     const center = (rect.left + rect.right) / 2;
 
-    // 1. Direct horizontal containment match
     let best = null;
     let bestOverlap = 0;
     for (const h of visibleHeaders) {
@@ -205,11 +256,10 @@
         best = h;
       }
     }
-    if (best && bestOverlap >= Math.min(rect.width, best.right - best.left) * 0.35) {
+    if (best && bestOverlap >= Math.min(rect.width, best.right - best.left) * 0.3) {
       return best.field;
     }
 
-    // 2. Nearest header center within 60px
     let nearest = null;
     let minDist = 60;
     for (const h of visibleHeaders) {
@@ -222,141 +272,137 @@
     return nearest ? nearest.field : null;
   }
 
-  function getBodyRows(table) {
-    const tbodyRows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.querySelectorAll('td').length > 0);
-    if (tbodyRows.length > 0) return tbodyRows;
-    return Array.from(table.querySelectorAll('tr')).filter((tr) => !tr.querySelector('th') && tr.querySelectorAll('td').length > 0);
+  function getTableHeaderFields(table) {
+    const ownTh = Array.from(table.querySelectorAll('thead th, thead td'));
+    if (ownTh.length >= 2) {
+      return ownTh.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
+    }
+    const firstRowTh = Array.from(table.querySelectorAll('tr:first-child th'));
+    if (firstRowTh.length >= 2) {
+      return firstRowTh.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
+    }
+    return [];
   }
 
-  function mapCellsWithVisualHeaders(cells, visibleHeaders, mapped, rawTexts) {
-    for (const cell of cells) {
-      const raw = cleanText(cell.innerText || cell.textContent || '');
-      rawTexts.push(raw);
-      const field = matchFieldByRect(cell, visibleHeaders);
-      if (field && isEmptyDisplay(mapped[field])) {
-        const val = extractCellValue(cell, field);
-        if (!isEmptyDisplay(val)) {
-          mapped[field] = val;
-        }
+  // ---- Visual Y-Band Row Merger: seamlessly unifies single tables, locked+unlocked split tables, Smart Views, and ARIA grids ----
+  function extractLeadsFromDocument(doc) {
+    const visibleHeaders = collectHeadersInDoc(doc);
+    if (visibleHeaders.length === 0) return [];
+
+    // Collect all candidate data rows (both <tr> and [role="row"])
+    const rowElements = [
+      ...Array.from(doc.querySelectorAll('tbody tr, table tr')).filter(
+        (tr) => !tr.querySelector('th') && tr.querySelectorAll('td').length > 0
+      ),
+      ...Array.from(doc.querySelectorAll('[role="row"], .ag-row')).filter(
+        (el) => !el.matches('tr') && !el.querySelector('[role="columnheader"], .ag-header-cell')
+      )
+    ];
+
+    if (rowElements.length === 0) return [];
+
+    // Group rows that sit on the exact same vertical Y line (merges left locked Contact Name row + right scrollable data row!)
+    const rowGroups = [];
+    for (const el of rowElements) {
+      const rect = el.getBoundingClientRect();
+      if (rect.height < 12 || rect.width < 20) continue;
+
+      const yCenter = (rect.top + rect.bottom) / 2;
+      let group = rowGroups.find((g) => Math.abs(g.yCenter - yCenter) <= 12);
+      if (!group) {
+        group = { yCenter, elements: [] };
+        rowGroups.push(group);
+      }
+      if (!group.elements.includes(el)) {
+        group.elements.push(el);
       }
     }
-  }
-
-  function extractFromManageContactsTables() {
-    const visibleHeaders = collectVisibleHeaderRects();
-    const tables = Array.from(document.querySelectorAll('table'));
-    const bodyTables = tables
-      .map((table) => ({
-        table,
-        rows: getBodyRows(table)
-      }))
-      .filter((t) => t.rows.length > 0);
-
-    // Find tables that contain phones and/or LeadDetails name links
-    const phoneTable = bodyTables.find((t) =>
-      t.rows.some((tr) => extractIndianPhone(tr.innerText || tr.textContent || ''))
-    );
-
-    if (!phoneTable) {
-      return extractFromVisualGridRows(visibleHeaders);
-    }
-
-    // Check if there is a separate locked-left table with same row count (for Contact Name)
-    const siblingLockedTable = bodyTables.find(
-      (t) =>
-        t.table !== phoneTable.table &&
-        t.rows.length === phoneTable.rows.length &&
-        t.rows.some((tr) => Boolean(extractDetailAnchor(tr)))
-    );
 
     const leads = [];
 
-    for (let i = 0; i < phoneTable.rows.length; i++) {
-      const rightRow = phoneTable.rows[i];
-      const leftRow = siblingLockedTable ? siblingLockedTable.rows[i] : null;
-
+    for (const group of rowGroups) {
       const mapped = {};
       const rawTexts = [];
+      let foundLeadId = '';
+      let foundDetailHref = '';
 
-      if (leftRow) {
-        mapCellsWithVisualHeaders(Array.from(leftRow.querySelectorAll('td')), visibleHeaders, mapped, rawTexts);
-      }
-      mapCellsWithVisualHeaders(Array.from(rightRow.querySelectorAll('td')), visibleHeaders, mapped, rawTexts);
+      for (const rowEl of group.elements) {
+        const table = rowEl.closest('table');
+        const tableHeaderFields = table ? getTableHeaderFields(table) : [];
 
-      // Extract LeadDetails link (gives exact Contact Name + LeadID UUID + detail page URL)
-      const anchor = (leftRow && extractDetailAnchor(leftRow)) || extractDetailAnchor(rightRow);
-      if (anchor) {
-        const href = anchor.getAttribute('href') || '';
-        const onclick = anchor.getAttribute('onclick') || '';
-        const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
-        const linkLeadId = extractLeadIdFromUrl(href || onclick);
-        if (linkName && isEmptyDisplay(mapped.student_name)) {
-          mapped.student_name = linkName;
-        } else if (linkName && mapped.student_name === 'LeadSquared Lead') {
-          mapped.student_name = linkName;
+        const cells = rowEl.matches('tr')
+          ? Array.from(rowEl.querySelectorAll('td'))
+          : Array.from(rowEl.querySelectorAll('[role="gridcell"], [role="cell"], .ag-cell'));
+
+        // Try direct LeadID / detail URL on the row
+        if (!foundLeadId) {
+          foundLeadId = extractLeadIdFromRow(rowEl);
         }
-        if (linkLeadId) mapped.prospect_id = linkLeadId;
-        if (href && !href.startsWith('javascript:')) {
-          try {
-            mapped._detail_url = new URL(href, window.location.origin).toString();
-          } catch {
-            // ignore
+        if (!foundDetailHref) {
+          const detailLink = rowEl.querySelector('a[href*="LeadDetails" i], a[href*="LeadID=" i]');
+          if (detailLink) {
+            const href = detailLink.getAttribute('href') || '';
+            if (href && !href.startsWith('javascript:')) {
+              foundDetailHref = href;
+            }
           }
-        } else if (linkLeadId) {
-          mapped._detail_url = `${window.location.origin}/LeadManagement/LeadDetails?LeadID=${encodeURIComponent(linkLeadId)}`;
         }
+
+        const useIndexMap = tableHeaderFields.length === cells.length && tableHeaderFields.some(Boolean);
+
+        cells.forEach((cell, idx) => {
+          const raw = cleanText(cell.innerText || cell.textContent || '');
+          rawTexts.push(raw);
+
+          const field = (useIndexMap ? tableHeaderFields[idx] : null) || matchFieldByRect(cell, visibleHeaders);
+          if (!field) return;
+
+          const val = extractCellValue(cell, field);
+          if (isEmptyDisplay(val)) return;
+
+          if (field === 'phone') {
+            if (!extractIndianPhone(mapped.phone || '')) {
+              mapped.phone = val;
+            }
+          } else if (field === 'alternate_mobile') {
+            if (!extractIndianPhone(mapped.alternate_mobile || '')) {
+              mapped.alternate_mobile = val;
+            }
+          } else if (isEmptyDisplay(mapped[field])) {
+            mapped[field] = val;
+          }
+        });
       }
 
-      // Final name fallback: check leftmost non-empty non-date non-phone cell if still missing
+      if (foundLeadId && isEmptyDisplay(mapped.prospect_id)) {
+        mapped.prospect_id = foundLeadId;
+      }
+
+      if (foundDetailHref) {
+        try {
+          mapped._detail_url = new URL(foundDetailHref, doc.location?.origin || window.location.origin).toString();
+        } catch {
+          // ignore
+        }
+      } else if (foundLeadId && UUID_REGEX.test(foundLeadId)) {
+        mapped._detail_url = `${window.location.origin}/LeadManagement/LeadDetails?LeadID=${encodeURIComponent(foundLeadId)}`;
+      }
+
+      // If student_name is still blank, scan the leftmost cell(s) of the row group for a contact name link/text
       if (isEmptyDisplay(mapped.student_name)) {
-        const allCells = [
-          ...(leftRow ? Array.from(leftRow.querySelectorAll('td')) : []),
-          ...Array.from(rightRow.querySelectorAll('td'))
-        ];
-        for (const c of allCells) {
-          const txt = cleanName(c.innerText || c.textContent || '');
-          if (!txt || txt.length < 2 || txt.length > 80) continue;
-          if (extractIndianPhone(txt) || /^\d+$/.test(txt) || DATE_LIKE_REGEX.test(txt)) continue;
-          if (/^(agra center|jee|neet|direct|facebook|google|influencer|\d+(st|nd|rd|th)?(\s+pass)?)$/i.test(txt)) continue;
-          mapped.student_name = txt;
-          break;
+        for (const rowEl of group.elements) {
+          const candidate = extractNameFromElement(rowEl);
+          if (candidate && !/^(agra center|prospect|under counselling|jee|neet|direct|facebook|google|influencer)$/i.test(candidate)) {
+            mapped.student_name = candidate;
+            break;
+          }
         }
       }
 
-      const lead = finalizeLead(mapped, rawTexts);
-      if (lead) leads.push(lead);
-    }
-
-    return leads;
-  }
-
-  function extractFromVisualGridRows(visibleHeaders) {
-    const rowEls = Array.from(document.querySelectorAll('[role="row"], .ag-row'));
-    const leads = [];
-
-    for (const rowEl of rowEls) {
-      if (rowEl.querySelector('[role="columnheader"], .ag-header-cell')) continue;
-      const cells = Array.from(rowEl.querySelectorAll('[role="gridcell"], [role="cell"], .ag-cell'));
-      if (cells.length < 2) continue;
-
-      const mapped = {};
-      const rawTexts = [];
-      mapCellsWithVisualHeaders(cells, visibleHeaders, mapped, rawTexts);
-
-      const anchor = extractDetailAnchor(rowEl);
-      if (anchor) {
-        const href = anchor.getAttribute('href') || '';
-        const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
-        const linkLeadId = extractLeadIdFromUrl(href || anchor.getAttribute('onclick') || '');
-        if (linkName && isEmptyDisplay(mapped.student_name)) mapped.student_name = linkName;
-        if (linkLeadId) mapped.prospect_id = linkLeadId;
-        if (href && !href.startsWith('javascript:')) {
-          try {
-            mapped._detail_url = new URL(href, window.location.origin).toString();
-          } catch {
-            // ignore
-          }
-        }
+      // If primary phone is blank but alternate/other phone has a valid Indian mobile (common in Smart Views!), promote it!
+      if (!extractIndianPhone(mapped.phone || '') && extractIndianPhone(mapped.alternate_mobile || '')) {
+        mapped.phone = mapped.alternate_mobile;
+        mapped.alternate_mobile = '';
       }
 
       const lead = finalizeLead(mapped, rawTexts);
@@ -369,7 +415,7 @@
   // ---- Direct parser for Contact Details page (/LeadManagement/LeadDetails?LeadID=...) ----
   function parseDetailsDocument(doc, pageUrl) {
     const mapped = {};
-    const leadId = extractLeadIdFromUrl(pageUrl);
+    const leadId = extractLeadIdFromString(pageUrl);
     if (leadId) mapped.prospect_id = leadId;
 
     const rows = Array.from(doc.querySelectorAll('tr, .property-row, .lead-property-row, [class*="detail-row"], [class*="field-row"]'));
@@ -394,7 +440,7 @@
     const docTitle = cleanText(doc.title || '');
     if (docTitle && docTitle.includes(' - ')) {
       const candidateName = cleanName(docTitle.split(' - ')[0]);
-      if (candidateName && !/contact details|leadsquared|manage contacts/i.test(candidateName)) {
+      if (candidateName && !/contact details|leadsquared|manage contacts|smart views/i.test(candidateName)) {
         mapped.student_name = mapped.student_name || candidateName;
       }
     }
@@ -650,44 +696,54 @@
       return detailLead ? [detailLead] : [];
     }
 
-    const leads = extractFromManageContactsTables();
+    const docs = getAccessibleDocuments();
     const unique = new Map();
-    for (const lead of leads) {
-      if (!lead.phone) continue;
-      if (!unique.has(lead.phone)) {
-        unique.set(lead.phone, lead);
+
+    for (const doc of docs) {
+      const leads = extractLeadsFromDocument(doc);
+      for (const lead of leads) {
+        if (!lead.phone) continue;
+        if (!unique.has(lead.phone)) {
+          unique.set(lead.phone, lead);
+        }
       }
     }
+
     return Array.from(unique.values());
   }
 
   function findNextPageButton() {
-    const candidates = [
-      ...Array.from(document.querySelectorAll('a[title*="Next" i], button[title*="Next" i], li.next a, .k-pager-nav[title*="next" i], .pagination-next a, [aria-label*="Next" i]')),
-      ...Array.from(document.querySelectorAll('.pagination a, .pagination button, .pager button, .pager a')).filter((el) => {
-        const txt = cleanText(el.innerText || el.textContent || '');
-        return txt === '>' || txt === '›' || txt.toLowerCase() === 'next';
-      })
-    ];
+    const docs = getAccessibleDocuments();
+    for (const doc of docs) {
+      const candidates = [
+        ...Array.from(doc.querySelectorAll('a[title*="Next" i], button[title*="Next" i], li.next a, .k-pager-nav[title*="next" i], .pagination-next a, [aria-label*="Next" i]')),
+        ...Array.from(doc.querySelectorAll('.pagination a, .pagination button, .pager button, .pager a')).filter((el) => {
+          const txt = cleanText(el.innerText || el.textContent || '');
+          return txt === '>' || txt === '›' || txt.toLowerCase() === 'next';
+        })
+      ];
 
-    for (const el of candidates) {
-      if (!el) continue;
-      const li = el.closest('li');
-      const isDisabled =
-        el.disabled ||
-        el.getAttribute('aria-disabled') === 'true' ||
-        el.classList.contains('disabled') ||
-        el.classList.contains('k-state-disabled') ||
-        li?.classList.contains('disabled');
-      if (!isDisabled && el.offsetParent !== null) {
-        return el;
+      for (const el of candidates) {
+        if (!el) continue;
+        const li = el.closest('li');
+        const isDisabled =
+          el.disabled ||
+          el.getAttribute('aria-disabled') === 'true' ||
+          el.classList.contains('disabled') ||
+          el.classList.contains('k-state-disabled') ||
+          li?.classList.contains('disabled');
+        if (!isDisabled && el.offsetParent !== null) {
+          return el;
+        }
       }
     }
     return null;
   }
 
   function detectLoggedInLabel() {
-    return isDetailsPage() ? 'LeadSquared Contact Details' : 'LeadSquared Manage Contacts';
+    if (isDetailsPage()) return 'LeadSquared Contact Details';
+    if (/SmartViews/i.test(window.location.href)) return 'LeadSquared Smart Views';
+    return 'LeadSquared Manage Contacts';
   }
 
   function computeFingerprint(leads) {
@@ -698,6 +754,7 @@
   }
 
   function maybeClickRefreshButton() {
+    const docs = getAccessibleDocuments();
     const selectors = [
       'button[title*="Refresh" i]',
       'a[title*="Refresh" i]',
@@ -706,23 +763,39 @@
       '.icon-refresh',
       '#btnRefresh'
     ];
-    for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      const btn = el?.closest('button, a, [role="button"]') || el;
-      if (btn && !btn.disabled) {
-        btn.click();
-        return;
+    for (const doc of docs) {
+      for (const sel of selectors) {
+        const el = doc.querySelector(sel);
+        const btn = el?.closest('button, a, [role="button"]') || el;
+        if (btn && !btn.disabled) {
+          btn.click();
+          return;
+        }
       }
     }
   }
 
-  // ---- Floating status pill UI (bottom-left, clear of Converse Chat) ----
+  // ---- Floating status pill UI (shown only in the frame that holds the leads!) ----
   let pillEl = null;
   let statusEl = null;
   let syncBtnEl = null;
 
+  function hidePill() {
+    if (pillEl) {
+      pillEl.style.display = 'none';
+    }
+  }
+
   function ensurePill() {
-    if (pillEl) return;
+    if (IS_TOP_FRAME && childFrameHasLeads) {
+      hidePill();
+      return;
+    }
+
+    if (pillEl) {
+      pillEl.style.display = 'flex';
+      return;
+    }
 
     pillEl = document.createElement('div');
     pillEl.id = 'lsq-crm-sync-pill';
@@ -747,7 +820,7 @@
     statusEl = document.createElement('span');
     statusEl.textContent = `CRM Sync v${EXT_VERSION} ready`;
     Object.assign(statusEl.style, {
-      maxWidth: '360px',
+      maxWidth: '380px',
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap'
@@ -778,6 +851,7 @@
 
   function setPillStatus(text, tone = 'neutral') {
     ensurePill();
+    if (!statusEl) return;
     statusEl.textContent = text;
     if (tone === 'success') {
       pillEl.style.borderColor = '#22c55e';
@@ -788,6 +862,25 @@
     } else {
       pillEl.style.borderColor = 'rgba(255,255,255,0.16)';
     }
+  }
+
+  function notifyParentThatChildHasLeads() {
+    if (!IS_TOP_FRAME) {
+      try {
+        window.top.postMessage({ type: 'LSQ_CRM_CHILD_HAS_LEADS' }, '*');
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (IS_TOP_FRAME) {
+    window.addEventListener('message', (event) => {
+      if (event?.data?.type === 'LSQ_CRM_CHILD_HAS_LEADS') {
+        childFrameHasLeads = true;
+        hidePill();
+      }
+    });
   }
 
   function formatReadyLabel(leads) {
@@ -811,10 +904,12 @@
 
     if (rawLeads.length === 0) {
       if (force) {
-        setPillStatus('No contacts found on this page yet', 'error');
+        setPillStatus(`v${EXT_VERSION} · No contacts with phone found on this view`, 'error');
       }
       return { success: false, message: 'No contacts with valid phone numbers found on this page.' };
     }
+
+    notifyParentThatChildHasLeads();
 
     const preFingerprint = computeFingerprint(rawLeads);
     if (!force && preFingerprint === lastFingerprint) {
@@ -823,8 +918,10 @@
 
     isSyncing = true;
     ensurePill();
-    syncBtnEl.disabled = true;
-    syncBtnEl.textContent = 'Syncing...';
+    if (syncBtnEl) {
+      syncBtnEl.disabled = true;
+      syncBtnEl.textContent = 'Syncing...';
+    }
 
     try {
       const leads = isDetailsPage()
@@ -862,8 +959,10 @@
       return { success: false, message: msg };
     } finally {
       isSyncing = false;
-      syncBtnEl.disabled = false;
-      syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
+      if (syncBtnEl) {
+        syncBtnEl.disabled = false;
+        syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
+      }
     }
   }
 
@@ -898,7 +997,6 @@
       if (!nextBtn) break;
 
       nextBtn.click();
-      // Wait for next page rows to change
       let changed = false;
       for (let wait = 0; wait < 20; wait++) {
         await new Promise((r) => setTimeout(r, 400));
@@ -931,12 +1029,15 @@
       autoTimer = null;
     }
 
-    ensurePill();
     const leadsOnPage = extractVisibleLeads();
+
     if (leadsOnPage.length > 0) {
+      notifyParentThatChildHasLeads();
+      ensurePill();
       setPillStatus(`${formatReadyLabel(leadsOnPage)}${cachedConfig.autoSync ? ' · Auto' : ''}`);
-    } else {
-      setPillStatus(`v${EXT_VERSION} · ${isDetailsPage() ? 'Reading contact details...' : 'Waiting for Manage Contacts...'}`);
+    } else if (IS_TOP_FRAME && isLeadManagementFrame() && !childFrameHasLeads) {
+      ensurePill();
+      setPillStatus(`v${EXT_VERSION} · Waiting for leads table...`);
     }
 
     if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
@@ -944,6 +1045,7 @@
         const minutes = Math.max(1, Number(cachedConfig.intervalMinutes) || 5);
         autoTimer = setInterval(() => {
           if (document.hidden) return;
+          if (extractVisibleLeads().length === 0) return;
           if (cachedConfig.autoClickRefresh) {
             maybeClickRefreshButton();
             setTimeout(() => runSync({ force: false, source: 'interval' }), 3500);
@@ -953,7 +1055,9 @@
         }, minutes * 60 * 1000);
       }
 
-      setTimeout(() => runSync({ force: false, source: 'initial' }), 2500);
+      if (leadsOnPage.length > 0) {
+        setTimeout(() => runSync({ force: false, source: 'initial' }), 2500);
+      }
     }
   }
 
@@ -962,6 +1066,7 @@
     mutationTimer = setTimeout(() => {
       const leads = extractVisibleLeads();
       if (leads.length > 0) {
+        notifyParentThatChildHasLeads();
         ensurePill();
         if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
           runSync({ force: false, source: 'dom-change' });
@@ -977,20 +1082,38 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    const leads = extractVisibleLeads();
+
+    if (message?.type === 'LSQ_PREVIEW_COUNT') {
+      // Only respond from a frame that actually found leads (or top frame as fallback if no child found any)
+      if (leads.length > 0) {
+        sendResponse({
+          count: leads.length,
+          url: window.location.href,
+          samples: leads.slice(0, 3).map((l) => ({
+            name: l.student_name,
+            phone: l.phone,
+            stream: l.stream,
+            current_class: l.current_class
+          }))
+        });
+        return false;
+      }
+      return false;
+    }
+
     if (message?.type === 'LSQ_TRIGGER_SYNC') {
+      if (leads.length === 0 && !IS_TOP_FRAME) return false;
+      if (leads.length === 0 && childFrameHasLeads) return false;
       runSync({ force: true, source: 'popup' }).then(sendResponse);
       return true;
     }
 
     if (message?.type === 'LSQ_TRIGGER_SYNC_ALL_PAGES') {
+      if (leads.length === 0 && !IS_TOP_FRAME) return false;
+      if (leads.length === 0 && childFrameHasLeads) return false;
       runSyncAllPages().then(sendResponse);
       return true;
-    }
-
-    if (message?.type === 'LSQ_PREVIEW_COUNT') {
-      const leads = extractVisibleLeads();
-      sendResponse({ count: leads.length, url: window.location.href });
-      return false;
     }
 
     if (message?.type === 'LSQ_CONFIG_UPDATED') {
