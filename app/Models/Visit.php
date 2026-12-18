@@ -22,6 +22,8 @@ class Visit extends Model
 
     public const SCHOOL_LIST_IMPORT_REMARKS = 'school_list_import';
 
+    public const LEADSQUARED_SYNC_REMARKS_PREFIX = 'leadsquared_sync:';
+
     protected $fillable = [
         'student_id',
         'enquiry_id',
@@ -59,6 +61,11 @@ class Visit extends Model
         }
 
         return str_starts_with((string) $this->discussion_summary, 'School list import.');
+    }
+
+    public function isLeadSquaredNote(): bool
+    {
+        return str_starts_with((string) $this->remarks, self::LEADSQUARED_SYNC_REMARKS_PREFIX);
     }
 
     public function isPhoneCallLog(): bool

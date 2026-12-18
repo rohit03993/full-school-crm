@@ -73,6 +73,11 @@ final class CrmMenuLabels
         return 'Bulk upload leads';
     }
 
+    public static function leadSquaredSync(): string
+    {
+        return 'LeadSquared sync';
+    }
+
     public static function campusVisits(): string
     {
         return 'Campus visits';

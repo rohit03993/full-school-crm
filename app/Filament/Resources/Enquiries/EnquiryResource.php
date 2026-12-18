@@ -161,9 +161,13 @@ class EnquiryResource extends Resource
                         LeadSource::BulkImport => 'gray',
                         LeadSource::SchoolList => 'info',
                         LeadSource::WhatsAppAd => 'info',
+                        LeadSource::LeadSquared => 'primary',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn (LeadSource $state): string => $state->label()),
+                    ->formatStateUsing(fn (LeadSource $state): string => $state->label())
+                    ->description(fn (Enquiry $record): ?string => $record->lead_source !== LeadSource::LeadSquared && filled($record->leadsquared_prospect_id)
+                        ? 'Also on LeadSquared'
+                        : null),
                 TextColumn::make('meeting_for')
                     ->label('Meeting for')
                     ->badge()
@@ -308,6 +312,21 @@ class EnquiryResource extends Resource
                     ->options(collect(LeadSource::cases())
                         ->mapWithKeys(fn (LeadSource $source): array => [$source->value => $source->label()])
                         ->all()),
+                TernaryFilter::make('on_leadsquared')
+                    ->label('On LeadSquared')
+                    ->placeholder('All leads')
+                    ->trueLabel('Present on LeadSquared')
+                    ->falseLabel('Not on LeadSquared')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                            $inner->where('lead_source', LeadSource::LeadSquared->value)
+                                ->orWhereNotNull('leadsquared_prospect_id');
+                        }),
+                        false: fn (Builder $query): Builder => $query
+                            ->where('lead_source', '!=', LeadSource::LeadSquared->value)
+                            ->whereNull('leadsquared_prospect_id'),
+                        blank: fn (Builder $query): Builder => $query,
+                    ),
                 SelectFilter::make('meeting_for')
                     ->label('Meeting for')
                     ->options(MeetingForOptions::formOptions()),

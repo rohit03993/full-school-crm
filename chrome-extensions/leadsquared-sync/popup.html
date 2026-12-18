@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>LeadSquared to School CRM Sync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>LeadSquared → CRM Sync</h1>
+      <p>Syncs visible leads from your LeadSquared tab into CRM as unassigned leads.</p>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>CRM URL</span>
+        <input id="crmUrl" type="url" placeholder="https://your-crm-domain.com" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Sync API Key</span>
+        <input id="apiKey" type="password" placeholder="lsq_..." autocomplete="off" />
+      </label>
+
+      <div class="row">
+        <label class="toggle">
+          <input id="autoSync" type="checkbox" checked />
+          <span>Auto-sync when LeadSquared page updates</span>
+        </label>
+      </div>
+
+      <div class="row split">
+        <label class="field compact">
+          <span>Check interval</span>
+          <select id="intervalMinutes">
+            <option value="2">Every 2 min</option>
+            <option value="5" selected>Every 5 min</option>
+            <option value="10">Every 10 min</option>
+            <option value="15">Every 15 min</option>
+          </select>
+        </label>
+
+        <label class="toggle compact-toggle">
+          <input id="autoClickRefresh" type="checkbox" />
+          <span>Auto-click SIERA Refresh</span>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="saveBtn" type="button" class="btn secondary">Save &amp; Test</button>
+        <button id="syncBtn" type="button" class="btn primary">Sync Current Tab</button>
+      </div>
+
+      <div id="statusBox" class="status hidden"></div>
+    </div>
+
+    <div id="lastSyncCard" class="card muted hidden">
+      <div class="card-title">Last Sync</div>
+      <div id="lastSyncMessage" class="small"></div>
+      <div id="lastSyncMeta" class="tiny"></div>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

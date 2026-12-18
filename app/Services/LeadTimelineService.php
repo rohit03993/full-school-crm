@@ -34,17 +34,23 @@ class LeadTimelineService
                 $sequence = $sequenceMap[$visit->id] ?? 1;
 
                 return [
-                    'type' => $visit->isSchoolListNote()
-                        ? 'school_list'
-                        : ($visit->isCampusVisit() ? 'campus_visit' : 'visit'),
-                    'label' => $visit->isSchoolListNote()
-                        ? 'School list'
-                        : ($visit->isCampusVisit()
-                            ? 'Campus visit'
-                            : 'Visit #'.$sequence),
+                    'type' => $visit->isLeadSquaredNote()
+                        ? 'leadsquared'
+                        : ($visit->isSchoolListNote()
+                            ? 'school_list'
+                            : ($visit->isCampusVisit() ? 'campus_visit' : 'visit')),
+                    'label' => $visit->isLeadSquaredNote()
+                        ? 'LeadSquared'
+                        : ($visit->isSchoolListNote()
+                            ? 'School list'
+                            : ($visit->isCampusVisit()
+                                ? 'Campus visit'
+                                : 'Visit #'.$sequence)),
                     'occurred_at' => Carbon::parse($visit->visit_date)->startOfDay(),
                     'summary' => $visit->discussion_summary,
-                    'detail' => $visit->remarks,
+                    'detail' => $visit->isLeadSquaredNote()
+                        ? 'CRM + LeadSquared'
+                        : $visit->remarks,
                     'staff_name' => $visit->staff?->name,
                     'follow_up_at' => $visit->next_follow_up_date
                         ? Carbon::parse($visit->next_follow_up_date)->startOfDay()

@@ -19,6 +19,7 @@ enum LeadSource: string
     case Other = 'other';
     case WhatsApp = 'whatsapp';
     case WhatsAppAd = 'whatsapp_ad';
+    case LeadSquared = 'leadsquared';
 
     public function label(): string
     {
@@ -38,6 +39,7 @@ enum LeadSource: string
             self::Other => 'Other',
             self::WhatsApp => 'WhatsApp',
             self::WhatsAppAd => 'WhatsApp ad',
+            self::LeadSquared => 'LeadSquared',
         };
     }
 

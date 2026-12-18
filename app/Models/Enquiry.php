@@ -25,6 +25,8 @@ class Enquiry extends Model
         'lead_class_tag_id',
         'lead_import_id',
         'website_form_id',
+        'leadsquared_prospect_id',
+        'leadsquared_meta',
         'meeting_with_user_id',
         'calling_assigned_at',
         'calling_assigned_by_user_id',
@@ -44,6 +46,7 @@ class Enquiry extends Model
             'latest_visit_status' => VisitStatus::class,
             'calling_assigned_at' => 'datetime',
             'custom_data' => 'array',
+            'leadsquared_meta' => 'array',
         ];
     }
 

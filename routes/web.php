@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\GoogleDriveOAuthController;
 use App\Http\Controllers\Admin\WhatsAppAdsFacebookController;
 use App\Http\Controllers\Admin\HomeworkFileController;
 use App\Http\Controllers\Admin\IdCardDownloadController;
+use App\Http\Controllers\Admin\LeadSquaredExtensionDownloadController;
 use App\Http\Controllers\Admin\MarksheetDownloadController;
 use App\Http\Controllers\Admin\MetaWhatsAppMediaController;
 use App\Http\Controllers\Admin\PaymentProofDownloadController;
@@ -93,6 +94,9 @@ Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
 
     Route::get('call-recordings/{callRecording}/audio', CallRecordingAudioController::class)
         ->name('admin.call-recordings.audio');
+
+    Route::get('leadsquared/extension.zip', LeadSquaredExtensionDownloadController::class)
+        ->name('admin.leadsquared.extension.download');
 
     Route::get('whatsapp-messages/{message}/media', [MetaWhatsAppMediaController::class, 'show'])
         ->name('admin.whatsapp-messages.media');

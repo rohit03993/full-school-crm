@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "LeadSquared to School CRM Sync",
+  "version": "1.0.0",
+  "description": "Syncs leads from your logged-in LeadSquared Chrome tab into your School CRM Leads section automatically or in 1 click.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://*.leadsquared.com/*",
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "LeadSquared to CRM Sync",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.leadsquared.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

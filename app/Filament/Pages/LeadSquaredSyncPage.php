@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\CrmPermission;
+use App\Enums\LeadSource;
+use App\Enums\LicenseFeature;
+use App\Filament\Concerns\RequiresCrmPermission;
+use App\Filament\Resources\Enquiries\EnquiryResource;
+use App\Models\Enquiry;
+use App\Models\LeadSquaredSyncRun;
+use App\Services\LeadSquaredSyncSettingsService;
+use App\Support\CrmHint;
+use App\Support\CrmMenuLabels;
+use App\Support\CrmNavigation;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+class LeadSquaredSyncPage extends Page
+{
+    use RequiresCrmPermission;
+
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPathRoundedSquare;
+
+    protected static ?string $slug = 'leadsquared-sync';
+
+    protected static ?int $navigationSort = 25;
+
+    protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
+
+    public ?string $freshApiKey = null;
+
+    protected static function requiredCrmPermission(): CrmPermission
+    {
+        return CrmPermission::LeadsImport;
+    }
+
+    protected static function requiredLicenseFeature(): ?LicenseFeature
+    {
+        return LicenseFeature::Enquiries;
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return CrmMenuLabels::leadSquaredSync();
+    }
+
+    public function getTitle(): string
+    {
+        return CrmMenuLabels::leadSquaredSync();
+    }
+
+    public function getSubheading(): ?string
+    {
+        return CrmHint::text('leads.leadsquared_sync');
+    }
+
+    public static function getNavigationTooltip(): ?string
+    {
+        return CrmHint::navigationTooltip('leads.leadsquared_sync');
+    }
+
+    public function generateKey(LeadSquaredSyncSettingsService $settings): void
+    {
+        $this->freshApiKey = $settings->rotateKey();
+
+        Notification::make()
+            ->title('New LeadSquared sync key created')
+            ->body('Copy this key into your Chrome extension now. For security, it will not be shown again once you leave this page.')
+            ->success()
+            ->send();
+    }
+
+    public function toggleEnabled(LeadSquaredSyncSettingsService $settings): void
+    {
+        if (! $settings->hasKey() && ! $settings->isEnabled()) {
+            $this->freshApiKey = $settings->rotateKey();
+
+            Notification::make()
+                ->title('LeadSquared sync enabled')
+                ->body('A new API key was generated — paste it into the Chrome extension.')
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        $next = ! $settings->isEnabled();
+        $settings->setEnabled($next);
+
+        Notification::make()
+            ->title($next ? 'LeadSquared sync enabled' : 'LeadSquared sync paused')
+            ->body($next
+                ? 'Your Chrome extension can now push leads into All leads.'
+                : 'Incoming LeadSquared sync requests are paused until you turn this back on.')
+            ->success()
+            ->send();
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('filament.pages.partials.leadsquared-sync')
+                ->viewData(function (): array {
+                    $settings = app(LeadSquaredSyncSettingsService::class);
+
+                    $fromLeadSquaredCount = Enquiry::query()
+                        ->activeLeads()
+                        ->where('lead_source', LeadSource::LeadSquared->value)
+                        ->count();
+
+                    $overlapCount = Enquiry::query()
+                        ->activeLeads()
+                        ->where('lead_source', '!=', LeadSource::LeadSquared->value)
+                        ->whereNotNull('leadsquared_prospect_id')
+                        ->count();
+
+                    $recentRuns = LeadSquaredSyncRun::query()
+                        ->latest()
+                        ->limit(15)
+                        ->get();
+
+                    return [
+                        'enabled' => $settings->isEnabled(),
+                        'hasKey' => $settings->hasKey(),
+                        'keyPreview' => $settings->keyPreview(),
+                        'keyRotatedAt' => $settings->keyRotatedAt(),
+                        'lastSyncAt' => $settings->lastSyncAt(),
+                        'freshApiKey' => $this->freshApiKey,
+                        'crmBaseUrl' => rtrim(url('/'), '/'),
+                        'syncEndpointUrl' => route('api.leadsquared.sync'),
+                        'extensionDownloadUrl' => route('admin.leadsquared.extension.download'),
+                        'allLeadsUrl' => EnquiryResource::getUrl('index'),
+                        'fromLeadSquaredCount' => $fromLeadSquaredCount,
+                        'overlapCount' => $overlapCount,
+                        'recentRuns' => $recentRuns,
+                    ];
+                }),
+        ]);
+    }
+}
