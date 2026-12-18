@@ -6,8 +6,8 @@
                 wire:click="setActiveTab('overview')"
                 @class([
                     'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm',
-                    'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' => $activeTab === 'overview',
-                    'text-slate-600 hover:bg-white/80 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white' => $activeTab !== 'overview',
+                    'bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-xs' => $activeTab === 'overview',
+                    'text-slate-600 hover:bg-white/80 hover:text-slate-950' => $activeTab !== 'overview',
                 ])
             >
                 Overview
@@ -17,8 +17,8 @@
                 wire:click="setActiveTab('ledger')"
                 @class([
                     'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm',
-                    'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' => $activeTab === 'ledger',
-                    'text-slate-600 hover:bg-white/80 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white' => $activeTab !== 'ledger',
+                    'bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-xs' => $activeTab === 'ledger',
+                    'text-slate-600 hover:bg-white/80 hover:text-slate-950' => $activeTab !== 'ledger',
                 ])
             >
                 Fee ledger

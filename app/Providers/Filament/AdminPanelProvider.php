@@ -59,8 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Amber,
                 'gray' => Color::Slate,
             ])
-            ->darkMode(true)
-            ->defaultThemeMode(ThemeMode::Light)
+            ->darkMode(false)
             ->spa()
             ->sidebarCollapsibleOnDesktop()
             ->collapsibleNavigationGroups()

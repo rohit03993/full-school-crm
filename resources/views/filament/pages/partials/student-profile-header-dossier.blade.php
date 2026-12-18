@@ -249,8 +249,17 @@
     </div>
 
     {{-- Activity stats — tap a tile to open that tab --}}
+    @php
+        $statCount = count($items);
+        $desktopStatCols = match (true) {
+            $statCount <= 1 => 'sm:grid-cols-1',
+            $statCount === 2 => 'sm:grid-cols-2',
+            $statCount === 3 => 'sm:grid-cols-3',
+            default => 'sm:grid-cols-4',
+        };
+    @endphp
     <div class="bg-slate-50/80 px-3 py-2.5 dark:bg-white/[0.02] sm:px-5 sm:py-3">
-        <div class="fi-student-profile-dossier-stats grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <div class="fi-student-profile-dossier-stats grid grid-cols-2 gap-2 {{ $desktopStatCols }} sm:gap-3">
             @foreach ($items as $counter)
                 @php
                     $iconPath = $statIcons[$counter['label']] ?? 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z';
