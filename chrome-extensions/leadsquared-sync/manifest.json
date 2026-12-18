@@ -24,7 +24,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.leadsquared.com/*"
+        "https://*.leadsquared.com/LeadManagement*"
       ],
       "js": [
         "content.js"

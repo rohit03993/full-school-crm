@@ -1,6 +1,6 @@
 # LeadSquared to School CRM Chrome Extension
 
-Syncs leads from your logged-in LeadSquared Chrome tab (SIERA Lead Trend Analysis report or Manage Leads page) straight into your School CRM **Leads** section.
+Syncs leads from your logged-in LeadSquared **Manage Contacts** page (`https://in21.leadsquared.com/LeadManagement`) straight into your School CRM **Leads** section.
 
 ## Features
 

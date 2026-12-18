@@ -24,11 +24,11 @@ function renderLastSync(lastSync) {
   lastSyncCard.classList.remove('hidden');
   lastSyncMessage.textContent = lastSync.message || 'Sync complete.';
   const when = new Date(lastSync.at).toLocaleString();
-  lastSyncMeta.textContent = `${when} · New: ${lastSync.created || 0} · Already in CRM (noted): ${lastSync.existing_noted || 0} · Already synced: ${lastSync.already_synced || 0}`;
+  lastSyncMeta.textContent = `${when} · New: ${lastSync.created || 0} · Updated: ${lastSync.updated || 0} · Noted: ${lastSync.existing_noted || 0} · Already synced: ${lastSync.already_synced || 0}`;
 }
 
 async function notifyLeadSquaredTabs() {
-  const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/*' });
+  const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/LeadManagement*' });
   for (const tab of tabs) {
     if (!tab.id) continue;
     chrome.tabs.sendMessage(tab.id, { type: 'LSQ_CONFIG_UPDATED' }).catch(() => {});
@@ -85,8 +85,8 @@ syncBtn.addEventListener('click', async () => {
     await saveSettings();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab?.id || !tab.url || !tab.url.includes('leadsquared.com')) {
-      showStatus('Open your LeadSquared leads/report tab first, then click Sync.', 'err');
+    if (!tab?.id || !tab.url || !/leadsquared\.com\/LeadManagement/i.test(tab.url)) {
+      showStatus('Open LeadSquared → Manage Contacts (in21.leadsquared.com/LeadManagement) first, then click Sync.', 'err');
       return;
     }
 

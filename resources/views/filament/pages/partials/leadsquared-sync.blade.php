@@ -134,7 +134,7 @@
                         <li>Click <strong>Download Chrome Extension (.zip)</strong> and extract the folder on the office PC.</li>
                         <li>Open Chrome and go to <code>chrome://extensions</code>, then turn on <strong>Developer mode</strong> (top right).</li>
                         <li>Click <strong>Load unpacked</strong> and select the extracted <code>leadsquared-crm-sync</code> folder.</li>
-                        <li>Click the extension icon, paste the <strong>CRM URL</strong> and <strong>Sync API Key</strong> above, click <strong>Test Connection</strong>, and open your LeadSquared page — it will sync automatically or on 1 click.</li>
+                        <li>Click the extension icon, paste the <strong>CRM URL</strong> and <strong>Sync API Key</strong> above, click <strong>Save &amp; Test</strong>, and open LeadSquared <strong>Manage Contacts</strong> (<code>in21.leadsquared.com/LeadManagement</code>) — it will sync automatically or on 1 click.</li>
                     </ol>
                 </div>
                 <a

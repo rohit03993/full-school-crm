@@ -2,14 +2,19 @@
 
 namespace App\Services;
 
+use App\Enums\CourseStatus;
 use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use App\Models\Course;
 use App\Models\Enquiry;
 use App\Models\LeadSquaredSyncRun;
+use App\Models\LeadTag;
 use App\Models\Student;
 use App\Models\Visit;
 use App\Support\CrmCacheInvalidator;
+use App\Support\DefaultCourse;
 use App\Support\IndianMobileNumber;
 use Illuminate\Validation\ValidationException;
 
@@ -31,6 +36,7 @@ class LeadSquaredSyncService
      *     created: int,
      *     existing_noted: int,
      *     already_synced: int,
+     *     updated: int,
      *     enrolled_noted: int,
      *     invalid: int,
      *     samples: list<array<string, mixed>>,
@@ -46,6 +52,7 @@ class LeadSquaredSyncService
         $created = 0;
         $existingNoted = 0;
         $alreadySynced = 0;
+        $updated = 0;
         $enrolledNoted = 0;
         $invalid = 0;
         $samples = [];
@@ -63,12 +70,13 @@ class LeadSquaredSyncService
             match ($result['status']) {
                 'created' => $created++,
                 'existing_noted' => $existingNoted++,
+                'updated' => $updated++,
                 'already_synced' => $alreadySynced++,
                 'enrolled_noted' => $enrolledNoted++,
                 default => $invalid++,
             };
 
-            if (in_array($result['status'], ['created', 'existing_noted', 'enrolled_noted'], true)) {
+            if (in_array($result['status'], ['created', 'existing_noted', 'updated', 'enrolled_noted'], true)) {
                 $changedAny = true;
             }
 
@@ -93,7 +101,7 @@ class LeadSquaredSyncService
             'received_count' => count($rows),
             'created_count' => $created,
             'existing_noted_count' => $existingNoted,
-            'already_synced_count' => $alreadySynced,
+            'already_synced_count' => $alreadySynced + $updated,
             'enrolled_noted_count' => $enrolledNoted,
             'invalid_count' => $invalid,
             'sample_results' => $samples,
@@ -107,6 +115,7 @@ class LeadSquaredSyncService
             'created' => $created,
             'existing_noted' => $existingNoted,
             'already_synced' => $alreadySynced,
+            'updated' => $updated,
             'enrolled_noted' => $enrolledNoted,
             'invalid' => $invalid,
             'samples' => $samples,
@@ -116,7 +125,7 @@ class LeadSquaredSyncService
     /**
      * @param  array<string, mixed>  $raw
      * @return array{
-     *     status: 'created'|'existing_noted'|'already_synced'|'enrolled_noted'|'invalid',
+     *     status: 'created'|'existing_noted'|'updated'|'already_synced'|'enrolled_noted'|'invalid',
      *     name: ?string,
      *     mobile: ?string,
      *     enquiry_number: ?string,
@@ -143,18 +152,21 @@ class LeadSquaredSyncService
 
         if ($lead['prospect_id'] !== null) {
             $byProspect = Enquiry::query()
+                ->with('student')
                 ->where('leadsquared_prospect_id', $lead['prospect_id'])
                 ->first();
 
             if ($byProspect instanceof Enquiry) {
-                $this->refreshMeta($byProspect, $meta);
+                $didEnrich = $this->enrichLinkedEnquiry($byProspect, $lead, $prospectKey, $meta);
 
                 return [
-                    'status' => 'already_synced',
-                    'name' => $lead['student_name'],
+                    'status' => $didEnrich ? 'updated' : 'already_synced',
+                    'name' => $byProspect->student?->name ?? $lead['student_name'],
                     'mobile' => $mobile,
                     'enquiry_number' => $byProspect->enquiry_number,
-                    'reason' => 'Already synced from LeadSquared.',
+                    'reason' => $didEnrich
+                        ? 'Updated LeadSquared details on existing synced lead.'
+                        : 'Already synced from LeadSquared.',
                 ];
             }
         }
@@ -171,6 +183,10 @@ class LeadSquaredSyncService
                 'father_name' => $lead['father_name'],
                 'email' => $lead['email'],
                 'mobile' => $mobile,
+                'alternate_mobile' => $lead['alternate_mobile'],
+                'city' => $lead['city'],
+                'state' => $lead['state'],
+                'course_id' => $this->resolveCourseId($lead['course']),
                 'meeting_with_user_id' => null,
                 'visit_status' => VisitStatus::Interested->value,
                 'discussion_summary' => $this->newLeadSummary($lead),
@@ -191,6 +207,7 @@ class LeadSquaredSyncService
         $enquiry->forceFill([
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
+            'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
         ])->save();
 
         return [
@@ -203,10 +220,10 @@ class LeadSquaredSyncService
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
      * @param  array<string, mixed>  $meta
      * @return array{
-     *     status: 'created'|'existing_noted'|'already_synced'|'enrolled_noted'|'invalid',
+     *     status: 'created'|'existing_noted'|'updated'|'already_synced'|'enrolled_noted'|'invalid',
      *     name: ?string,
      *     mobile: ?string,
      *     enquiry_number: ?string,
@@ -278,6 +295,8 @@ class LeadSquaredSyncService
         }
 
         if ($existingEnquiry instanceof Enquiry) {
+            $existingEnquiry->setRelation('student', $student);
+
             $alreadyLinked = $existingEnquiry->lead_source === LeadSource::LeadSquared
                 || filled($existingEnquiry->leadsquared_prospect_id)
                 || $existingEnquiry->visits()
@@ -285,14 +304,16 @@ class LeadSquaredSyncService
                     ->exists();
 
             if ($alreadyLinked) {
-                $this->refreshMeta($existingEnquiry, $meta);
+                $didEnrich = $this->enrichLinkedEnquiry($existingEnquiry, $lead, $prospectKey, $meta);
 
                 return [
-                    'status' => 'already_synced',
-                    'name' => $student->name,
+                    'status' => $didEnrich ? 'updated' : 'already_synced',
+                    'name' => $student->fresh()?->name ?? $student->name,
                     'mobile' => $mobile,
                     'enquiry_number' => $existingEnquiry->enquiry_number,
-                    'reason' => 'Already in CRM and linked to LeadSquared.',
+                    'reason' => $didEnrich
+                        ? 'Updated LeadSquared details on existing synced lead.'
+                        : 'Already in CRM and linked to LeadSquared.',
                 ];
             }
 
@@ -308,10 +329,20 @@ class LeadSquaredSyncService
                 'status' => $existingEnquiry->latest_visit_status ?? VisitStatus::Interested,
             ]);
 
-            $existingEnquiry->forceFill([
+            $enquiryUpdates = [
                 'leadsquared_prospect_id' => $prospectKey,
                 'leadsquared_meta' => $meta,
-            ])->save();
+            ];
+
+            if ($existingEnquiry->lead_class_tag_id === null) {
+                $classTagId = $this->resolveClassTagId($lead['current_class']);
+
+                if ($classTagId !== null) {
+                    $enquiryUpdates['lead_class_tag_id'] = $classTagId;
+                }
+            }
+
+            $existingEnquiry->forceFill($enquiryUpdates)->save();
 
             return [
                 'status' => 'existing_noted',
@@ -326,10 +357,14 @@ class LeadSquaredSyncService
         $this->backfillMissingStudentFields($student, $lead);
 
         $enquiry = $this->enquiries->create([
-            'name' => $student->name ?: $lead['student_name'],
+            'name' => $this->bestStudentName($student->name, $lead['student_name']),
             'father_name' => $student->father_name ?: $lead['father_name'],
             'email' => $student->email ?: $lead['email'],
             'mobile' => $mobile,
+            'alternate_mobile' => $student->alternate_mobile ?: $lead['alternate_mobile'],
+            'city' => $student->city ?: $lead['city'],
+            'state' => $student->state ?: $lead['state'],
+            'course_id' => $this->resolveCourseId($lead['course']),
             'meeting_with_user_id' => null,
             'visit_status' => VisitStatus::Interested->value,
             'discussion_summary' => $this->newLeadSummary($lead),
@@ -339,15 +374,109 @@ class LeadSquaredSyncService
         $enquiry->forceFill([
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
+            'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
         ])->save();
 
         return [
             'status' => 'created',
-            'name' => $student->name,
+            'name' => $student->fresh()?->name ?? $lead['student_name'],
             'mobile' => $mobile,
             'enquiry_number' => $enquiry->enquiry_number,
             'reason' => 'Created as unassigned LeadSquared lead.',
         ];
+    }
+
+    /**
+     * Enrich an already-linked LeadSquared enquiry in place without creating duplicates.
+     *
+     * @param  array<string, mixed>  $lead
+     * @param  array<string, mixed>  $meta
+     */
+    protected function enrichLinkedEnquiry(
+        Enquiry $enquiry,
+        array $lead,
+        string $prospectKey,
+        array $meta,
+    ): bool {
+        $changed = false;
+        $student = $enquiry->relationLoaded('student') ? $enquiry->student : $enquiry->student()->first();
+
+        if ($student instanceof Student) {
+            $changed = $this->backfillMissingStudentFields($student, $lead) || $changed;
+        }
+
+        $updates = [];
+
+        if (
+            filled($lead['prospect_id'])
+            && (blank($enquiry->leadsquared_prospect_id)
+                || str_starts_with((string) $enquiry->leadsquared_prospect_id, 'mobile:'))
+        ) {
+            $updates['leadsquared_prospect_id'] = $prospectKey;
+        }
+
+        if ($enquiry->lead_class_tag_id === null) {
+            $classTagId = $this->resolveClassTagId($lead['current_class']);
+
+            if ($classTagId !== null) {
+                $updates['lead_class_tag_id'] = $classTagId;
+            }
+        }
+
+        if (filled($lead['course']) && $enquiry->course_id === DefaultCourse::undecided()->id) {
+            $resolvedCourseId = $this->resolveCourseId($lead['course']);
+
+            if ($resolvedCourseId !== $enquiry->course_id) {
+                $updates['course_id'] = $resolvedCourseId;
+            }
+        }
+
+        $existingMeta = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+        $incomingNonEmpty = array_filter($meta, fn ($v, $k): bool => $k !== 'last_seen_at' && $v !== null && $v !== '' && $v !== [], ARRAY_FILTER_USE_BOTH);
+        $mergedMeta = array_merge($existingMeta, $incomingNonEmpty);
+
+        $existingComparable = $existingMeta;
+        unset($existingComparable['last_seen_at']);
+        $mergedComparable = $mergedMeta;
+        unset($mergedComparable['last_seen_at']);
+
+        if ($existingComparable !== $mergedComparable) {
+            $changed = true;
+        }
+
+        $mergedMeta['last_seen_at'] = now()->toIso8601String();
+        $updates['leadsquared_meta'] = $mergedMeta;
+
+        if ($updates !== []) {
+            $enquiry->forceFill($updates)->save();
+            if (array_key_exists('leadsquared_prospect_id', $updates)
+                || array_key_exists('lead_class_tag_id', $updates)
+                || array_key_exists('course_id', $updates)
+            ) {
+                $changed = true;
+            }
+        }
+
+        // Update the existing LeadSquared Visit summary in-place when richer details arrive
+        if ($changed) {
+            $lsqVisit = $enquiry->visits()
+                ->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%')
+                ->latest('id')
+                ->first();
+
+            if ($lsqVisit instanceof Visit && $student instanceof Student && $this->recordGuard->allows($student, $lsqVisit->visit_date, true)) {
+                $mergedLead = $this->mergeLeadWithMeta($lead, $mergedMeta);
+                $newSummary = $enquiry->lead_source === LeadSource::LeadSquared
+                    ? $this->newLeadSummary($mergedLead)
+                    : $this->duplicateNoteSummary($mergedLead, false);
+
+                if ($newSummary !== $lsqVisit->discussion_summary) {
+                    $lsqVisit->update(['discussion_summary' => $newSummary]);
+                }
+            }
+        }
+
+        return $changed;
     }
 
     protected function findStudentByMobile(string $mobile): ?Student
@@ -378,15 +507,19 @@ class LeadSquaredSyncService
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
      */
-    protected function backfillMissingStudentFields(Student $student, array $lead): void
+    protected function backfillMissingStudentFields(Student $student, array $lead): bool
     {
         if (! $this->recordGuard->allows($student)) {
-            return;
+            return false;
         }
 
         $updates = [];
+
+        if ($this->isPlaceholderName($student->name) && ! $this->isPlaceholderName($lead['student_name'])) {
+            $updates['name'] = $lead['student_name'];
+        }
 
         if (blank($student->email) && filled($lead['email'])) {
             $updates['email'] = $lead['email'];
@@ -396,32 +529,60 @@ class LeadSquaredSyncService
             $updates['father_name'] = $lead['father_name'];
         }
 
+        if (blank($student->alternate_mobile) && filled($lead['alternate_mobile']) && $lead['alternate_mobile'] !== $student->mobile) {
+            $updates['alternate_mobile'] = $lead['alternate_mobile'];
+        }
+
+        if (blank($student->city) && filled($lead['city'])) {
+            $updates['city'] = $lead['city'];
+        }
+
+        if (blank($student->state) && filled($lead['state'])) {
+            $updates['state'] = $lead['state'];
+        }
+
         if ($updates !== []) {
             $student->update($updates);
+
+            return true;
         }
+
+        return false;
     }
 
-    /**
-     * @param  array<string, mixed>  $meta
-     */
-    protected function refreshMeta(Enquiry $enquiry, array $meta): void
+    protected function isPlaceholderName(?string $name): bool
     {
-        $existing = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
-        $merged = array_merge($existing, array_filter($meta, fn ($v): bool => $v !== null && $v !== ''));
-        $merged['last_seen_at'] = now()->toIso8601String();
+        $clean = mb_strtolower(trim((string) $name));
 
-        $enquiry->forceFill(['leadsquared_meta' => $merged])->save();
+        return $clean === '' || in_array($clean, ['leadsquared lead', 'student', 'unknown', 'na', 'n/a', '-'], true);
+    }
+
+    protected function bestStudentName(?string $existingName, ?string $incomingName): string
+    {
+        if (! $this->isPlaceholderName($existingName)) {
+            return (string) $existingName;
+        }
+
+        return filled($incomingName) ? (string) $incomingName : 'LeadSquared Lead';
     }
 
     /**
      * @param  array<string, mixed>  $raw
-     * @return array<string, ?string>
+     * @return array<string, mixed>
      */
     protected function normalizeRow(array $raw): array
     {
         $mobile = IndianMobileNumber::normalize(
             (string) ($raw['phone'] ?? $raw['mobile'] ?? $raw['student_phone'] ?? '')
         );
+
+        $alternateMobile = IndianMobileNumber::normalize(
+            (string) ($raw['alternate_mobile'] ?? $raw['alternate_phone'] ?? '')
+        );
+
+        if ($alternateMobile === $mobile) {
+            $alternateMobile = null;
+        }
 
         $studentName = $this->cleanText($raw['student_name'] ?? $raw['name'] ?? null);
 
@@ -434,55 +595,123 @@ class LeadSquaredSyncService
             ? mb_strtolower($emailRaw)
             : null;
 
+        $contactNumber = $this->truncate($this->cleanText($raw['contact_number'] ?? null), 60);
+        $prospectId = $this->truncate($this->cleanText($raw['prospect_id'] ?? null), 191);
+
+        if ($prospectId === null && $contactNumber !== null) {
+            $prospectId = 'lsq_contact:'.$contactNumber;
+        }
+
+        $city = $this->formatPlace($this->cleanText($raw['city'] ?? $raw['place'] ?? null));
+        $state = $this->formatPlace($this->cleanText($raw['state'] ?? null));
+
+        $recentNotes = [];
+
+        if (isset($raw['recent_notes']) && is_array($raw['recent_notes'])) {
+            foreach (array_slice($raw['recent_notes'], 0, 8) as $note) {
+                $cleanNote = $this->truncate($this->cleanText($note), 240);
+
+                if ($cleanNote !== null) {
+                    $recentNotes[] = $cleanNote;
+                }
+            }
+        }
+
         return [
-            'prospect_id' => $this->truncate($this->cleanText($raw['prospect_id'] ?? null), 191),
+            'prospect_id' => $prospectId,
+            'contact_number' => $contactNumber,
             'student_name' => $this->truncate($studentName, 160),
             'father_name' => $this->truncate($this->cleanText($raw['father_name'] ?? $raw['fathers_name'] ?? null), 160),
             'email' => $email,
             'mobile' => $mobile,
+            'alternate_mobile' => $alternateMobile,
+            'city' => $this->truncate($city, 120),
+            'state' => $this->truncate($state, 120),
+            'stream' => $this->truncate($this->cleanText($raw['stream'] ?? null), 80),
+            'current_class' => $this->truncate($this->cleanText($raw['current_class'] ?? $raw['class'] ?? null), 60),
+            'utm_source' => $this->truncate($this->cleanText($raw['utm_source'] ?? null), 120),
+            'course' => $this->truncate($this->cleanText($raw['course'] ?? null), 160),
             'contact_stage' => $this->truncate($this->cleanText($raw['contact_stage'] ?? $raw['stage'] ?? null), 120),
             'contact_score' => $this->truncate($this->cleanText($raw['contact_score'] ?? $raw['score'] ?? null), 40),
+            'contact_origin' => $this->truncate($this->cleanText($raw['contact_origin'] ?? null), 120),
+            'contact_source' => $this->truncate($this->cleanText($raw['contact_source'] ?? null), 120),
+            'intent' => $this->truncate($this->cleanText($raw['intent'] ?? null), 80),
+            'intent_score' => $this->truncate($this->cleanText($raw['intent_score'] ?? null), 40),
+            'call_quality_score' => $this->truncate($this->cleanText($raw['call_quality_score'] ?? null), 40),
+            'intent_justification' => $this->truncate($this->cleanText($raw['intent_justification'] ?? null), 1200),
+            'objection_concern' => $this->truncate($this->cleanText($raw['objection_concern'] ?? null), 400),
+            'scholarship' => $this->truncate($this->cleanText($raw['scholarship'] ?? null), 160),
             'owner' => $this->truncate($this->cleanText($raw['owner'] ?? null), 160),
             'created_on' => $this->truncate($this->cleanText($raw['created_on'] ?? null), 60),
+            'modified_on' => $this->truncate($this->cleanText($raw['modified_on'] ?? null), 60),
             'source_campaign' => $this->truncate($this->cleanText($raw['source_campaign'] ?? $raw['campaign'] ?? null), 160),
+            'recent_notes' => $recentNotes,
         ];
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
      * @return array<string, mixed>
      */
     protected function metaPayload(array $lead): array
     {
         return array_filter([
             'prospect_id' => $lead['prospect_id'],
+            'contact_number' => $lead['contact_number'],
             'student_name' => $lead['student_name'],
+            'stream' => $lead['stream'],
+            'current_class' => $lead['current_class'],
+            'utm_source' => $lead['utm_source'],
+            'course' => $lead['course'],
             'contact_stage' => $lead['contact_stage'],
             'contact_score' => $lead['contact_score'],
+            'contact_origin' => $lead['contact_origin'],
+            'contact_source' => $lead['contact_source'],
+            'intent' => $lead['intent'],
+            'intent_score' => $lead['intent_score'],
+            'call_quality_score' => $lead['call_quality_score'],
+            'intent_justification' => $lead['intent_justification'],
+            'objection_concern' => $lead['objection_concern'],
+            'scholarship' => $lead['scholarship'],
             'owner' => $lead['owner'],
             'created_on' => $lead['created_on'],
+            'modified_on' => $lead['modified_on'],
             'source_campaign' => $lead['source_campaign'],
+            'recent_notes' => $lead['recent_notes'] !== [] ? $lead['recent_notes'] : null,
             'last_seen_at' => now()->toIso8601String(),
-        ], fn ($value): bool => $value !== null && $value !== '');
+        ], fn ($value): bool => $value !== null && $value !== '' && $value !== []);
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
+     * @param  array<string, mixed>  $meta
+     * @return array<string, mixed>
+     */
+    protected function mergeLeadWithMeta(array $lead, array $meta): array
+    {
+        foreach ($meta as $key => $value) {
+            if ($key === 'last_seen_at') {
+                continue;
+            }
+
+            if (empty($lead[$key]) && ! empty($value)) {
+                $lead[$key] = $value;
+            }
+        }
+
+        return $lead;
+    }
+
+    /**
+     * @param  array<string, mixed>  $lead
      */
     protected function newLeadSummary(array $lead): string
     {
-        $lines = ['Synced from LeadSquared.'];
-        $details = $this->detailParts($lead);
-
-        if ($details !== []) {
-            $lines[] = implode(' · ', $details);
-        }
-
-        return implode("\n", $lines);
+        return $this->buildSummary('Synced from LeadSquared.', $lead);
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
      */
     protected function duplicateNoteSummary(array $lead, bool $isStudent): string
     {
@@ -490,9 +719,17 @@ class LeadSquaredSyncService
             ? 'Already in CRM (Student) and also on LeadSquared.'
             : 'Already in CRM and also on LeadSquared.';
 
+        return $this->buildSummary($header, $lead, includeName: true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $lead
+     */
+    protected function buildSummary(string $header, array $lead, bool $includeName = false): string
+    {
         $lines = [$header];
 
-        if (filled($lead['student_name']) && $lead['student_name'] !== 'LeadSquared Lead') {
+        if ($includeName && ! $this->isPlaceholderName($lead['student_name'] ?? null)) {
             $lines[] = 'LeadSquared Name: '.$lead['student_name'];
         }
 
@@ -502,42 +739,173 @@ class LeadSquaredSyncService
             $lines[] = implode(' · ', $details);
         }
 
+        $aiParts = [];
+
+        if (filled($lead['intent'] ?? null)) {
+            $aiParts[] = 'Intent: '.$lead['intent'];
+        }
+
+        if (filled($lead['intent_score'] ?? null)) {
+            $aiParts[] = 'Intent Score: '.$lead['intent_score'];
+        }
+
+        if (filled($lead['call_quality_score'] ?? null)) {
+            $aiParts[] = 'Call Quality: '.$lead['call_quality_score'];
+        }
+
+        if ($aiParts !== []) {
+            $lines[] = implode(' · ', $aiParts);
+        }
+
+        if (filled($lead['intent_justification'] ?? null)) {
+            $lines[] = 'Call Summary: '.$lead['intent_justification'];
+        }
+
+        if (filled($lead['objection_concern'] ?? null)) {
+            $lines[] = 'Objection/Concern: '.$lead['objection_concern'];
+        }
+
+        if (! empty($lead['recent_notes']) && is_array($lead['recent_notes'])) {
+            $lines[] = 'LeadSquared Activity: '.implode(' | ', array_slice($lead['recent_notes'], 0, 4));
+        }
+
         return implode("\n", $lines);
     }
 
     /**
-     * @param  array<string, ?string>  $lead
+     * @param  array<string, mixed>  $lead
      * @return list<string>
      */
     protected function detailParts(array $lead): array
     {
         $parts = [];
 
-        if (filled($lead['contact_stage'])) {
+        if (filled($lead['stream'] ?? null)) {
+            $parts[] = 'Stream: '.strtoupper((string) $lead['stream']);
+        }
+
+        if (filled($lead['current_class'] ?? null)) {
+            $parts[] = 'Class: '.$lead['current_class'];
+        }
+
+        if (filled($lead['course'] ?? null)) {
+            $parts[] = 'Course: '.$lead['course'];
+        }
+
+        if (filled($lead['contact_source'] ?? null)) {
+            $parts[] = 'Source: '.$lead['contact_source'];
+        } elseif (filled($lead['contact_origin'] ?? null)) {
+            $parts[] = 'Origin: '.$lead['contact_origin'];
+        }
+
+        if (filled($lead['utm_source'] ?? null)) {
+            $parts[] = 'UTM: '.$lead['utm_source'];
+        }
+
+        if (filled($lead['contact_stage'] ?? null)) {
             $parts[] = 'Stage: '.$lead['contact_stage'];
         }
 
-        if (filled($lead['contact_score'])) {
+        if (filled($lead['contact_score'] ?? null)) {
             $parts[] = 'Score: '.$lead['contact_score'];
         }
 
-        if (filled($lead['source_campaign'])) {
+        if (filled($lead['source_campaign'] ?? null)) {
             $parts[] = 'Campaign: '.$lead['source_campaign'];
         }
 
-        if (filled($lead['owner'])) {
+        if (filled($lead['owner'] ?? null)) {
             $parts[] = 'Owner: '.$lead['owner'];
         }
 
-        if (filled($lead['created_on'])) {
+        if (filled($lead['created_on'] ?? null)) {
             $parts[] = 'LeadSquared Created: '.$lead['created_on'];
         }
 
-        if (filled($lead['prospect_id'])) {
+        if (filled($lead['contact_number'] ?? null)) {
+            $parts[] = 'Contact #: '.$lead['contact_number'];
+        } elseif (filled($lead['prospect_id'] ?? null)) {
             $parts[] = 'Prospect ID: '.$lead['prospect_id'];
         }
 
         return $parts;
+    }
+
+    protected function resolveCourseId(?string $courseName): int
+    {
+        if (filled($courseName)) {
+            $course = Course::query()
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($courseName))])
+                ->where('status', CourseStatus::Active)
+                ->orderBy('id')
+                ->first();
+
+            if ($course instanceof Course) {
+                return $course->id;
+            }
+        }
+
+        return DefaultCourse::undecided()->id;
+    }
+
+    protected function resolveClassTagId(?string $rawClass): ?int
+    {
+        $display = $this->normalizeClassDisplay($rawClass);
+
+        if ($display === null) {
+            return null;
+        }
+
+        return LeadTag::query()->firstOrCreate(
+            [
+                'kind' => LeadTagKind::ClassName->value,
+                'name_key' => mb_strtolower($display),
+            ],
+            [
+                'name' => $display,
+            ],
+        )->id;
+    }
+
+    protected function normalizeClassDisplay(?string $raw): ?string
+    {
+        if (! filled($raw)) {
+            return null;
+        }
+
+        $value = preg_replace('/\s+/u', ' ', trim((string) $raw)) ?? '';
+        $value = trim($value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        $lower = mb_strtolower($value);
+        $lower = preg_replace('/^(class|std|standard|grade)\s+/u', '', $lower) ?? $lower;
+        $lower = preg_replace('/^0*(\d{1,2})(?:st|nd|rd|th)$/u', '$1', trim($lower)) ?? $lower;
+
+        if (preg_match('/^0*(\d{1,2})$/', trim($lower), $matches) === 1) {
+            $number = (int) $matches[1];
+
+            if ($number >= 1 && $number <= 12) {
+                return (string) $number;
+            }
+        }
+
+        return $value;
+    }
+
+    protected function formatPlace(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        // Turn "uttar_pradesh" into "Uttar Pradesh"
+        $normalized = str_replace('_', ' ', $raw);
+        $normalized = preg_replace('/\s+/u', ' ', trim($normalized)) ?? '';
+
+        return $normalized === '' ? null : ucwords(mb_strtolower($normalized));
     }
 
     protected function cleanText(mixed $value): ?string

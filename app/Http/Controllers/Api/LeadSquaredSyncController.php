@@ -54,6 +54,10 @@ class LeadSquaredSyncController extends Controller
             $parts[] = $summary['created'].' new';
         }
 
+        if (($summary['updated'] ?? 0) > 0) {
+            $parts[] = $summary['updated'].' updated with full details';
+        }
+
         if ($summary['existing_noted'] > 0) {
             $parts[] = $summary['existing_noted'].' already in CRM (note added)';
         }

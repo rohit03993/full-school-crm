@@ -103,6 +103,7 @@ async function syncLeadsToCrm(payload) {
       message: data.message || 'Sync complete.',
       received: summary.received || leads.length,
       created: summary.created || 0,
+      updated: summary.updated || 0,
       existing_noted: (summary.existing_noted || 0) + (summary.enrolled_noted || 0),
       already_synced: summary.already_synced || 0,
       invalid: summary.invalid || 0
@@ -110,7 +111,7 @@ async function syncLeadsToCrm(payload) {
 
     await chrome.storage.local.set({ lastSync });
 
-    const badgeCount = lastSync.created + lastSync.existing_noted;
+    const badgeCount = lastSync.created + lastSync.updated + lastSync.existing_noted;
     if (badgeCount > 0) {
       chrome.action.setBadgeText({ text: `+${badgeCount}` });
       chrome.action.setBadgeBackgroundColor({ color: '#16a34a' });

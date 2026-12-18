@@ -206,4 +206,104 @@ class LeadSquaredSyncTest extends TestCase
         $this->assertSame(1, $student->visits()->count());
         $this->assertStringContainsString('Already in CRM (Student) and also on LeadSquared.', (string) $student->visits()->first()->discussion_summary);
     }
+
+    public function test_manage_contacts_fields_map_class_tag_stream_utm_and_contact_number(): void
+    {
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        $this->postJson(route('api.leadsquared.sync'), [
+            'source_url' => 'https://in21.leadsquared.com/LeadManagement',
+            'synced_by' => 'Manage Contacts (Agra Center)',
+            'leads' => [
+                [
+                    'contact_number' => '10045852',
+                    'student_name' => 'Sumit yadav',
+                    'phone' => '+91-9580049057',
+                    'stream' => 'JEE',
+                    'current_class' => '11th',
+                    'utm_source' => 'facebook',
+                    'owner' => 'Agra Center',
+                    'created_on' => '12/12/2026 07:45 AM',
+                    'modified_on' => '12/12/2026 11:16 AM',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 1);
+
+        $enquiry = Enquiry::query()->where('leadsquared_prospect_id', 'lsq_contact:10045852')->first();
+
+        $this->assertNotNull($enquiry);
+        $this->assertSame('Sumit yadav', $enquiry->student->name);
+        $this->assertSame('9580049057', $enquiry->student->mobile);
+        $this->assertSame('11', $enquiry->classTag?->name);
+        $this->assertSame('JEE', $enquiry->leadsquared_meta['stream']);
+        $this->assertSame('facebook', $enquiry->leadsquared_meta['utm_source']);
+        $this->assertSame('10045852', $enquiry->leadsquared_meta['contact_number']);
+        $this->assertStringContainsString('Stream: JEE', (string) $enquiry->visits()->first()->discussion_summary);
+        $this->assertStringContainsString('UTM: facebook', (string) $enquiry->visits()->first()->discussion_summary);
+    }
+
+    public function test_already_synced_placeholder_lead_is_enriched_in_place_with_contact_details(): void
+    {
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        // First sync had placeholder name and only mobile
+        $this->postJson(route('api.leadsquared.sync'), [
+            'leads' => [
+                [
+                    'student_name' => 'LeadSquared Lead',
+                    'phone' => '+91-6396957657',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 1);
+
+        // Second sync brings full Contact Details (real name, email, state, class, ZipAI intent & notes)
+        $this->postJson(route('api.leadsquared.sync'), [
+            'leads' => [
+                [
+                    'prospect_id' => '511cbf7f-d117-493d-9034-817f90f33a4c',
+                    'contact_number' => '9973331',
+                    'student_name' => 'priyanshu',
+                    'email' => 'priyanshugarhouli123457789@gmail.com',
+                    'phone' => '+91-6396957657',
+                    'state' => 'uttar_pradesh',
+                    'stream' => 'jee',
+                    'current_class' => '11',
+                    'contact_stage' => 'Prospect',
+                    'contact_score' => '19',
+                    'contact_origin' => 'Lead Ads',
+                    'contact_source' => 'FB Lead Ads',
+                    'intent' => 'MODERATE',
+                    'intent_score' => '74',
+                    'call_quality_score' => '57',
+                    'intent_justification' => 'Customer explicitly stated they need to prepare for NIT.',
+                    'recent_notes' => ['11th // bio // hindi // bhadau // up //', 'First Call Done: Center enquiry Agra.'],
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 0)
+            ->assertJsonPath('summary.updated', 1);
+
+        $this->assertSame(1, Enquiry::query()->count());
+
+        $enquiry = Enquiry::query()->with(['student', 'classTag'])->first();
+        $this->assertNotNull($enquiry);
+        $this->assertSame('511cbf7f-d117-493d-9034-817f90f33a4c', $enquiry->leadsquared_prospect_id);
+        $this->assertSame('priyanshu', $enquiry->student->name);
+        $this->assertSame('priyanshugarhouli123457789@gmail.com', $enquiry->student->email);
+        $this->assertSame('Uttar Pradesh', $enquiry->student->state);
+        $this->assertSame('11', $enquiry->classTag?->name);
+        $this->assertSame(1, $enquiry->visits()->count());
+
+        $summary = (string) $enquiry->visits()->first()->discussion_summary;
+        $this->assertStringContainsString('Stream: JEE', $summary);
+        $this->assertStringContainsString('Intent: MODERATE', $summary);
+        $this->assertStringContainsString('Intent Score: 74', $summary);
+        $this->assertStringContainsString('Customer explicitly stated they need to prepare for NIT.', $summary);
+        $this->assertStringContainsString('First Call Done: Center enquiry Agra.', $summary);
+    }
 }
