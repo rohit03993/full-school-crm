@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Students;
 
 use App\Enums\CrmPermission;
+use App\Enums\LicenseFeature;
 use App\Enums\RoleName;
 use App\Enums\StudentStatus;
 use App\Filament\Concerns\RequiresCrmPermission;
@@ -23,6 +24,7 @@ use App\Support\ClassSectionLabel;
 use App\Support\CrmAccess;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
+use App\Support\FeatureGate;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -41,6 +43,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
@@ -84,7 +87,6 @@ class StudentResource extends Resource
             ->with([
                 'activeEnrollment.course',
                 'activeEnrollment.academicSession',
-                'activeEnrollment.feeStructure.installments',
                 'activeBatchStudent.batch.course',
                 'latestDrop.batch.course',
             ]);
@@ -133,10 +135,89 @@ class StudentResource extends Resource
                     })
                     ->sortable()
                     ->weight('semibold')
-                    ->description(fn (Student $record): string => static::directorySubtitle($record))
+                    ->description(function (Student $record): ?HtmlString {
+                        $mobileSubtitle = static::directorySubtitle($record);
+
+                        $desktopParts = [];
+                        if (filled($record->father_name)) {
+                            $desktopParts[] = 'Father: '.trim((string) $record->father_name);
+                        }
+
+                        $mobiles = app(StudentMobileService::class);
+                        if ($mobiles->numberIsShared($record->mobile) || $mobiles->numberIsShared($record->alternate_mobile)) {
+                            $desktopParts[] = 'Siblings';
+                        }
+
+                        $desktopSubtitle = implode(' · ', $desktopParts);
+
+                        if ($mobileSubtitle === '' && $desktopSubtitle === '') {
+                            return null;
+                        }
+
+                        $html = '';
+                        if ($mobileSubtitle !== '') {
+                            $html .= '<span class="lg:hidden">'.e($mobileSubtitle).'</span>';
+                        }
+                        if ($desktopSubtitle !== '') {
+                            $html .= '<span class="hidden lg:inline">'.e($desktopSubtitle).'</span>';
+                        }
+
+                        return new HtmlString($html);
+                    })
                     ->wrap()
                     ->url(fn (Student $record): string => StudentProfilePage::getUrl(['record' => $record->id]))
                     ->color('primary'),
+                TextColumn::make('activeEnrollment.enrollment_number')
+                    ->label('Roll No.')
+                    ->placeholder('—')
+                    ->fontFamily('mono')
+                    ->badge()
+                    ->color('gray')
+                    ->visibleFrom('lg'),
+                TextColumn::make('class_display')
+                    ->label('Class')
+                    ->state(function (Student $record): string {
+                        $batch = $record->activeBatchStudent?->batch ?? $record->latestDrop?->batch;
+
+                        return $batch?->course?->name
+                            ?? $record->activeEnrollment?->course?->name
+                            ?? '—';
+                    })
+                    ->weight('medium')
+                    ->visibleFrom('lg'),
+                TextColumn::make('section_display')
+                    ->label('Section')
+                    ->state(function (Student $record): string {
+                        $batch = $record->activeBatchStudent?->batch ?? $record->latestDrop?->batch;
+
+                        if (! $batch) {
+                            return 'Not assigned';
+                        }
+
+                        $parts = array_filter([
+                            filled($batch->section) ? 'Section '.trim((string) $batch->section) : trim((string) $batch->name),
+                            $batch->shift?->label(),
+                        ]);
+
+                        return implode(' · ', $parts) ?: 'Not assigned';
+                    })
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'Not assigned' ? 'gray' : 'info')
+                    ->visibleFrom('lg'),
+                TextColumn::make('activeEnrollment.academicSession.name')
+                    ->label('Session')
+                    ->placeholder('—')
+                    ->visibleFrom('xl'),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (StudentStatus $state): string => $state->label())
+                    ->color(fn (StudentStatus $state): string => match ($state) {
+                        StudentStatus::Enrolled => 'success',
+                        StudentStatus::Dropped => 'danger',
+                        default => 'gray',
+                    })
+                    ->visibleFrom('lg'),
             ])
             ->defaultSort('name')
             ->filters([

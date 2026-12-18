@@ -39,21 +39,21 @@
 
             <form wire:submit="applyPeriodFilters" class="flex flex-wrap items-end gap-3">
                 <div>
-                    <label class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" for="fees-from">From</label>
+                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="fees-from">From</label>
                     <input
                         id="fees-from"
                         type="date"
                         wire:model="fromDate"
-                        class="mt-1 block rounded-lg border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-white"
+                        class="fi-crm-input mt-1 block text-sm"
                     />
                 </div>
                 <div>
-                    <label class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" for="fees-to">To</label>
+                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="fees-to">To</label>
                     <input
                         id="fees-to"
                         type="date"
                         wire:model="toDate"
-                        class="mt-1 block rounded-lg border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-white"
+                        class="fi-crm-input mt-1 block text-sm"
                     />
                 </div>
                 <x-filament::button type="submit" size="sm">Apply</x-filament::button>
@@ -64,50 +64,56 @@
         </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Collected in period</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">₹{{ number_format((float) ($summary['collection_range'] ?? 0), 2) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ (int) ($summary['receipt_count'] ?? 0) }} receipt(s)</p>
+    <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-6">
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-emerald-500"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Collected in period</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-emerald-600 sm:text-2xl dark:text-emerald-400">₹{{ number_format((float) ($summary['collection_range'] ?? 0), 2) }}</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ (int) ($summary['receipt_count'] ?? 0) }} receipt(s)</p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Average receipt</p>
-            <p class="mt-1 text-2xl font-bold text-primary-600 dark:text-primary-400">₹{{ number_format((float) ($summary['average_receipt'] ?? 0), 2) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Today ₹{{ number_format((float) ($summary['collection_today'] ?? 0), 0) }} · Month ₹{{ number_format((float) ($summary['collection_month'] ?? 0), 0) }}</p>
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-amber-500"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Average receipt</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white">₹{{ number_format((float) ($summary['average_receipt'] ?? 0), 2) }}</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Today ₹{{ number_format((float) ($summary['collection_today'] ?? 0), 0) }} · Month ₹{{ number_format((float) ($summary['collection_month'] ?? 0), 0) }}</p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Discounts given</p>
-            <p class="mt-1 text-2xl font-bold text-violet-700 dark:text-violet-300">₹{{ number_format((float) ($discounts['combined_total'] ?? 0), 2) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-violet-500"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Discounts given</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-violet-700 sm:text-2xl dark:text-violet-300">₹{{ number_format((float) ($discounts['combined_total'] ?? 0), 2) }}</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {{ (int) ($discounts['combined_count'] ?? 0) }} approved
                 @if ($canSeeAdjustments)
                     · <a href="{{ MiscChargeAdjustmentRequestsPage::getUrl() }}" class="font-semibold text-primary-600 hover:underline dark:text-primary-400">History</a>
                 @endif
             </p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Cancelled in period</p>
-            <p class="mt-1 text-2xl font-bold text-rose-700 dark:text-rose-300">₹{{ number_format((float) ($summary['cancelled_total'] ?? 0), 2) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-rose-500"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cancelled in period</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-rose-700 sm:text-2xl dark:text-rose-300">₹{{ number_format((float) ($summary['cancelled_total'] ?? 0), 2) }}</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {{ (int) ($summary['cancelled_count'] ?? 0) }} receipt(s)
                 @if ($canSeeCancels)
                     · <a href="{{ PaymentCancellationRequestsPage::getUrl() }}" class="font-semibold text-primary-600 hover:underline dark:text-primary-400">Queue</a>
                 @endif
             </p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pending fees</p>
-            <p class="mt-1 text-2xl font-bold text-amber-700 dark:text-amber-400">₹{{ number_format((float) ($summary['pending_fees_total'] ?? 0), 2) }}</p>
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-amber-500"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pending fees</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-amber-700 sm:text-2xl dark:text-amber-400">₹{{ number_format((float) ($summary['pending_fees_total'] ?? 0), 2) }}</p>
             @if ((float) ($summary['pending_penalties_total'] ?? 0) > 0)
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">+ ₹{{ number_format((float) $summary['pending_penalties_total'], 2) }} late fees</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">+ ₹{{ number_format((float) $summary['pending_penalties_total'], 2) }} late fees</p>
             @else
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">As of now</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">As of now</p>
             @endif
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Overdue</p>
-            <p class="mt-1 text-2xl font-bold text-red-700 dark:text-red-400">₹{{ number_format((float) ($summary['overdue_amount'] ?? 0), 2) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ (int) ($summary['overdue_students_count'] ?? 0) }} student(s) · {{ (int) ($summary['overdue_installment_count'] ?? 0) }} installment(s)</p>
+        <div class="fi-section relative overflow-hidden rounded-2xl px-4 py-4 shadow-xs ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:px-5">
+            <span class="pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-full bg-red-600"></span>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Overdue</p>
+            <p class="mt-1.5 truncate text-lg font-bold tabular-nums text-red-700 sm:text-2xl dark:text-red-400">₹{{ number_format((float) ($summary['overdue_amount'] ?? 0), 2) }}</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ (int) ($summary['overdue_students_count'] ?? 0) }} student(s) · {{ (int) ($summary['overdue_installment_count'] ?? 0) }} installment(s)</p>
         </div>
     </div>
 
@@ -117,24 +123,25 @@
                 <h2 class="text-base font-semibold text-gray-950 dark:text-white">Last 7 days</h2>
                 <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Active collections only</p>
             </div>
-            <div class="flex items-end gap-2 px-4 py-5 sm:px-6" style="min-height: 10rem;">
+            <div class="flex items-end gap-2 px-4 py-5 sm:px-6" style="min-height: 10.5rem;">
                 @forelse ($sevenDay as $col)
-                    <div class="flex flex-1 flex-col items-center gap-1.5">
-                        <span class="text-[10px] font-semibold text-gray-500 dark:text-gray-400">{{ $col['display'] }}</span>
-                        <div class="flex h-28 w-full items-end justify-center rounded-md bg-gray-50 dark:bg-white/5">
+                    <div class="group flex flex-1 flex-col items-center gap-1.5">
+                        <span class="text-[10px] font-bold tabular-nums text-slate-600 dark:text-slate-300">{{ $col['display'] }}</span>
+                        <div class="flex h-28 w-full items-end justify-center rounded-lg bg-slate-100/80 p-1 dark:bg-white/5">
                             <span
                                 @class([
-                                    'w-3/5 max-w-[1.75rem] rounded-t-md bg-emerald-500/80 dark:bg-emerald-400/70',
-                                    'ring-2 ring-primary-500 ring-offset-1 dark:ring-offset-gray-900' => ! empty($col['is_today']),
+                                    'w-3/4 max-w-[1.75rem] rounded-t-lg transition-all duration-300',
+                                    'bg-gradient-to-t from-amber-600 to-amber-400 shadow-xs' => ! empty($col['is_today']),
+                                    'bg-gradient-to-t from-emerald-600 to-emerald-400 opacity-85 group-hover:opacity-100' => empty($col['is_today']),
                                 ])
-                                style="height: {{ max(4, (float) ($col['height'] ?? 0)) }}%"
+                                style="height: {{ max(6, (float) ($col['height'] ?? 0)) }}%"
                                 title="₹{{ number_format((float) $col['amount'], 2) }}"
                             ></span>
                         </div>
                         <span @class([
-                            'text-[11px] font-semibold',
-                            'text-primary-600 dark:text-primary-400' => ! empty($col['is_today']),
-                            'text-gray-500 dark:text-gray-400' => empty($col['is_today']),
+                            'text-[11px] font-bold',
+                            'text-amber-700 dark:text-amber-300' => ! empty($col['is_today']),
+                            'text-slate-500 dark:text-slate-400' => empty($col['is_today']),
                         ])>{{ $col['day'] }}</span>
                     </div>
                 @empty

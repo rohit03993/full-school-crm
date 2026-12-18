@@ -32,10 +32,10 @@
     ];
 @endphp
 
-<div class="fi-student-profile-dossier overflow-visible rounded-xl bg-white shadow-md ring-1 ring-gray-950/5 sm:rounded-2xl dark:bg-gray-900 dark:ring-white/10">
+<div class="fi-student-profile-dossier overflow-visible rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/[0.06] dark:bg-slate-900 dark:ring-white/10">
     {{-- Identity row — larger photo + readable name on phones --}}
-    <div class="relative overflow-visible border-b border-gray-100 dark:border-white/10">
-        <div class="pointer-events-none absolute inset-0 rounded-t-xl bg-gradient-to-br from-primary-500/[0.07] via-transparent to-emerald-500/[0.05] dark:from-primary-500/10 dark:to-emerald-500/5 sm:rounded-t-2xl"></div>
+    <div class="relative overflow-visible border-b border-slate-100 dark:border-white/10">
+        <div class="pointer-events-none absolute inset-0 rounded-t-2xl bg-gradient-to-br from-amber-500/[0.05] via-transparent to-slate-900/[0.03] dark:from-amber-500/10 dark:to-sky-500/5"></div>
 
         <div class="fi-student-profile-identity relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 p-3 sm:flex sm:flex-row sm:gap-4 sm:p-5 lg:gap-5">
             {{-- Passport-size frame (35×45mm / 7:9). object-contain so the file is not cropped. --}}
@@ -43,7 +43,7 @@
                 @if ($photo && $photo->isImage() && $photo->fileExistsOnDisk())
                     <button
                         type="button"
-                        class="js-media-preview-trigger relative flex h-36 w-28 cursor-zoom-in items-center justify-center overflow-hidden rounded-md bg-white shadow-md ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-gray-700 sm:h-48 sm:w-36 sm:shadow-lg"
+                        class="js-media-preview-trigger group relative flex h-36 w-28 cursor-zoom-in items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:ring-amber-400 dark:bg-slate-950 dark:ring-slate-700 sm:h-48 sm:w-36 sm:shadow-md"
                         data-preview-url="{{ $photo->previewUrl() }}"
                         data-preview-title="{{ $record->name }} — photo"
                         data-preview-pdf="0"
@@ -54,6 +54,9 @@
                             class="max-h-full max-w-full object-contain"
                             style="object-fit: contain; max-height: 100%; max-width: 100%;"
                         />
+                        <span class="pointer-events-none absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/70 text-white opacity-0 backdrop-blur-xs transition group-hover:opacity-100">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM10.5 7.5v6m3-3h-6" /></svg>
+                        </span>
                     </button>
                 @else
                     <div class="flex h-36 w-28 flex-col items-center justify-center rounded-md border border-dashed border-primary-200/80 bg-white/80 shadow-sm dark:border-primary-500/25 dark:bg-white/5 sm:h-48 sm:w-36">
@@ -125,9 +128,10 @@
                     @endif
                 </div>
 
-                {{-- Mobile: contact inline (desktop uses Contact card below) --}}
-                <div class="mt-1.5 flex flex-wrap items-center gap-2 sm:hidden">
-                    <x-crm.student-mobile :mobile="$record->mobile" class="text-sm font-semibold tabular-nums" />
+                {{-- Mobile: contact + 1-tap call inline (desktop uses Contact card below) --}}
+                <div class="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+                    <x-crm.student-mobile :mobile="$record->mobile" class="text-sm font-bold tabular-nums text-slate-900 dark:text-white" />
+                    @include('filament.pages.partials.student-call-button', ['record' => $record])
                 </div>
 
                 <div class="fi-student-profile-dossier-banners">
@@ -245,8 +249,8 @@
     </div>
 
     {{-- Activity stats — tap a tile to open that tab --}}
-    <div class="bg-gray-50/80 px-3 py-2 dark:bg-white/[0.02] sm:px-4 sm:py-2.5">
-        <div class="fi-student-profile-dossier-stats grid grid-cols-2 gap-2 sm:gap-2">
+    <div class="bg-slate-50/80 px-3 py-2.5 dark:bg-white/[0.02] sm:px-5 sm:py-3">
+        <div class="fi-student-profile-dossier-stats grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             @foreach ($items as $counter)
                 @php
                     $iconPath = $statIcons[$counter['label']] ?? 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z';

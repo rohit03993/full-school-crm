@@ -58,19 +58,21 @@
             </div>
         </div>
     @else
-        {{-- Healthy licence is reference information, so it stays a quiet strip --}}
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[11px] text-gray-500 dark:text-gray-400">
-            <x-filament::icon icon="heroicon-m-shield-check" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-            <span class="font-semibold uppercase tracking-[0.08em]">Licence active</span>
-            <span aria-hidden="true">·</span>
-            <span>
-                Valid till {{ $expires_at_label ?? '—' }}
-                @if ($days_remaining !== null)
-                    ({{ $days_remaining }} {{ str('day')->plural($days_remaining) }} left)
-                @endif
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{{ $plan_label }}</span>
+        {{-- Healthy licence pill bar --}}
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-3 py-1 text-[11px] text-emerald-900 shadow-2xs dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                <span class="flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                <span class="font-bold uppercase tracking-[0.08em]">Licence active</span>
+                <span class="opacity-40" aria-hidden="true">·</span>
+                <span class="font-medium">
+                    Valid till {{ $expires_at_label ?? '—' }}
+                    @if ($days_remaining !== null)
+                        ({{ $days_remaining }} {{ str('day')->plural($days_remaining) }} left)
+                    @endif
+                </span>
+                <span class="hidden opacity-40 sm:inline" aria-hidden="true">·</span>
+                <span class="hidden font-medium sm:inline">{{ $plan_label }}</span>
+            </div>
         </div>
     @endif
 </x-filament-widgets::widget>

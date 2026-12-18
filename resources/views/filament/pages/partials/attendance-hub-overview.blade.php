@@ -1,17 +1,25 @@
 {{-- Attendance hub: overview + class-wise + unified feed + desk cards --}}
+@php
+    $studentAttPct = ((int) ($overview['students_expected'] ?? 0)) > 0
+        ? min(100, (int) round(((int) ($overview['students_present'] ?? 0) / (int) $overview['students_expected']) * 100))
+        : 0;
+    $staffAttPct = ((int) ($overview['staff_expected'] ?? 0)) > 0
+        ? min(100, (int) round(((int) ($overview['staff_present'] ?? 0) / (int) $overview['staff_expected']) * 100))
+        : 0;
+@endphp
 <div class="space-y-5">
     {{-- Totals: Students present + Staff present only --}}
-    <div class="crm-att-hub-overview overflow-visible rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
-        <div class="flex flex-col gap-2.5 border-b border-gray-100 px-3 py-2.5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+    <div class="crm-att-hub-overview overflow-visible rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900">
+        <div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
-                <h3 class="text-sm font-bold text-gray-950 dark:text-white">
+                <h3 class="text-sm font-bold text-slate-950 dark:text-white">
                     @if (($overview['date'] ?? '') === now()->toDateString())
                         Today’s overview
                     @else
                         Overview for {{ $overview['date_label'] }}
                     @endif
                 </h3>
-                <p class="text-xs text-gray-500">manual + machine</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Biometric &amp; manual attendance combined</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <input
@@ -19,17 +27,17 @@
                     wire:model.live="overviewDate"
                     x-on:click="$el.showPicker && $el.showPicker()"
                     aria-label="Overview date"
-                    class="h-8 w-[9.75rem] cursor-pointer rounded-full border-0 bg-gray-100 px-2.5 text-xs font-semibold text-gray-800 ring-1 ring-gray-950/10 dark:bg-white/10 dark:text-gray-100 dark:ring-white/15"
+                    class="h-9 w-[10rem] cursor-pointer rounded-xl border-0 bg-slate-100 px-3 text-xs font-semibold text-slate-800 ring-1 ring-slate-900/10 focus:ring-2 focus:ring-amber-500 dark:bg-white/10 dark:text-slate-100 dark:ring-white/15"
                 />
-                <div class="inline-flex rounded-full bg-gray-100 p-0.5 ring-1 ring-gray-950/10 dark:bg-white/10 dark:ring-white/15" role="group" aria-label="Who to show">
+                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 ring-1 ring-slate-900/[0.06] dark:bg-white/10 dark:ring-white/15" role="group" aria-label="Who to show">
                     @foreach (['all' => 'All', 'student' => 'Students', 'staff' => 'Staff'] as $value => $label)
                         <button
                             type="button"
                             wire:click="setFeedType('{{ $value }}')"
                             @class([
-                                'rounded-full px-2.5 py-1 text-xs font-semibold transition',
-                                'bg-white text-gray-950 shadow-sm dark:bg-gray-800 dark:text-white' => $feedType === $value,
-                                'text-gray-600 dark:text-gray-300' => $feedType !== $value,
+                                'min-h-8 touch-manipulation rounded-lg px-3 py-1 text-xs font-semibold transition',
+                                'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white' => $feedType === $value,
+                                'text-slate-600 hover:text-slate-900 dark:text-slate-300' => $feedType !== $value,
                             ])
                         >{{ $label }}</button>
                     @endforeach
@@ -37,49 +45,69 @@
             </div>
         </div>
         <div @class([
-            'grid divide-x divide-gray-100 dark:divide-white/10',
-            'grid-cols-2' => $feedType === 'all',
+            'grid divide-y divide-slate-100 dark:divide-white/10 sm:divide-x sm:divide-y-0',
+            'grid-cols-1 sm:grid-cols-2' => $feedType === 'all',
             'grid-cols-1' => $feedType !== 'all',
         ])>
             @if ($feedType !== 'staff')
-            <div class="crm-att-hub-overview__cell px-3 py-2.5 sm:px-4 sm:py-3">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Students present</p>
-                <p class="mt-0.5 text-xl font-bold tabular-nums text-gray-950 sm:text-2xl dark:text-white">
+            <div class="crm-att-hub-overview__cell px-4 py-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Students present</p>
+                    <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300">{{ $studentAttPct }}%</span>
+                </div>
+                <p class="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">
                     {{ $overview['students_present'] }}
-                    <span class="text-sm font-medium text-gray-500">/ {{ $overview['students_expected'] }}</span>
+                    <span class="text-sm font-medium text-slate-400">/ {{ $overview['students_expected'] }}</span>
                 </p>
-                <p class="mt-0.5 text-[11px] leading-snug text-gray-500">
-                    Abs {{ $overview['students_absent'] }}
-                    ·
+                <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                    <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-300" style="width: {{ $studentAttPct }}%"></div>
+                </div>
+                <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span class="inline-flex items-center rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                        Absent {{ $overview['students_absent'] }}
+                    </span>
                     <button
                         type="button"
                         wire:click="openOverviewList('leave')"
-                        class="font-semibold text-amber-700 underline-offset-2 hover:underline disabled:cursor-default disabled:no-underline disabled:opacity-70 dark:text-amber-300"
+                        class="inline-flex touch-manipulation items-center rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-default disabled:opacity-65 dark:bg-amber-500/15 dark:text-amber-300"
                         @disabled($overview['students_leave'] < 1)
                     >Leave {{ $overview['students_leave'] }}</button>
-                    · Auto marked {{ $overview['students_auto_marked'] }}
-                    ·
+                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                        Auto {{ $overview['students_auto_marked'] }}
+                    </span>
                     <button
                         type="button"
                         wire:click="openOverviewList('manual')"
-                        class="font-semibold text-gray-700 underline-offset-2 hover:underline disabled:cursor-default disabled:no-underline disabled:opacity-70 dark:text-gray-300"
+                        class="inline-flex touch-manipulation items-center rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 transition hover:bg-slate-200 disabled:cursor-default disabled:opacity-65 dark:bg-white/10 dark:text-slate-200"
                         @disabled($overview['students_manual_marked'] < 1)
-                    >Manually marked {{ $overview['students_manual_marked'] }}</button>
-                </p>
+                    >Manual {{ $overview['students_manual_marked'] }}</button>
+                </div>
             </div>
             @endif
             @if ($feedType !== 'student')
-            <div class="crm-att-hub-overview__cell px-3 py-2.5 sm:px-4 sm:py-3">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Staff present</p>
-                <p class="mt-0.5 text-xl font-bold tabular-nums text-gray-950 sm:text-2xl dark:text-white">
+            <div class="crm-att-hub-overview__cell px-4 py-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Staff present</p>
+                    <span class="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 ring-1 ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300">{{ $staffAttPct }}%</span>
+                </div>
+                <p class="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">
                     {{ $overview['staff_present'] }}
-                    <span class="text-sm font-medium text-gray-500">/ {{ $overview['staff_expected'] }}</span>
+                    <span class="text-sm font-medium text-slate-400">/ {{ $overview['staff_expected'] }}</span>
                 </p>
-                <p class="mt-0.5 text-[11px] leading-snug text-gray-500">
-                    Abs {{ $overview['staff_absent'] }}
-                    · Leave {{ $overview['staff_leave'] }}
-                    · Unmk {{ $overview['staff_unmarked'] }}
-                </p>
+                <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                    <div class="h-full rounded-full bg-gradient-to-r from-sky-500 to-sky-400 transition-all duration-300" style="width: {{ $staffAttPct }}%"></div>
+                </div>
+                <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span class="inline-flex items-center rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                        Absent {{ $overview['staff_absent'] }}
+                    </span>
+                    <span class="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        Leave {{ $overview['staff_leave'] }}
+                    </span>
+                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                        Unmarked {{ $overview['staff_unmarked'] }}
+                    </span>
+                </div>
             </div>
             @endif
         </div>

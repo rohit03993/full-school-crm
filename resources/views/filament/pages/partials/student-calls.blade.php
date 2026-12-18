@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-4xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     <div class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/20">
         Service calls for enrolled students (fees, attendance, documents, etc.). Lead telecalling stays under <strong>Calls → Call Queue / Call Report</strong>.
     </div>
@@ -8,44 +8,57 @@
         <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ $stats['total'] ?? 0 }}</p>
     </div>
 
-    <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-        <div class="fi-crm-form grid gap-3 sm:grid-cols-2">
-            <input
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search student name or mobile…"
-                class="fi-crm-input block w-full sm:col-span-2"
-            />
-
-            <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">From</label>
-                <input type="date" wire:model.live="dateFrom" class="fi-crm-input mt-1 block w-full" />
+    <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:p-4 dark:border-white/10 dark:bg-slate-900">
+        <div class="fi-crm-form grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+            <div class="relative sm:col-span-2 lg:col-span-2">
+                <label class="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search</label>
+                <div class="relative">
+                    <svg class="pointer-events-none absolute inset-y-0 start-3.5 my-auto h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.2-5.2m2.2-5.3a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z" />
+                    </svg>
+                    <input
+                        type="search"
+                        wire:model.live.debounce.300ms="search"
+                        placeholder="Student name or mobile…"
+                        class="fi-crm-input block w-full ps-10"
+                    />
+                </div>
             </div>
 
             <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">To</label>
-                <input type="date" wire:model.live="dateTo" class="fi-crm-input mt-1 block w-full" />
+                <label class="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">From</label>
+                <input type="date" wire:model.live="dateFrom" class="fi-crm-input block w-full" />
             </div>
 
-            <x-crm.select wire:model.live="purposeFilter" class="w-full">
-                <option value="">All purposes</option>
-                @foreach ($purposeOptions as $value => $label)
-                    <option value="{{ $value }}">{{ $label }}</option>
-                @endforeach
-            </x-crm.select>
-
-            <x-crm.select wire:model.live="staffFilter" class="w-full">
-                <option value="">All staff</option>
-                @foreach ($staffOptions as $id => $name)
-                    <option value="{{ $id }}">{{ $name }}</option>
-                @endforeach
-            </x-crm.select>
-
-            <div class="sm:col-span-2">
-                <button type="button" wire:click="resetFilters" class="text-sm font-semibold text-primary-600 hover:text-primary-500">
-                    Reset filters
-                </button>
+            <div>
+                <label class="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">To</label>
+                <input type="date" wire:model.live="dateTo" class="fi-crm-input block w-full" />
             </div>
+
+            <div>
+                <label class="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Purpose</label>
+                <x-crm.select wire:model.live="purposeFilter" class="w-full">
+                    <option value="">All purposes</option>
+                    @foreach ($purposeOptions as $value => $label)
+                        <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
+                </x-crm.select>
+            </div>
+
+            <div>
+                <label class="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Staff</label>
+                <x-crm.select wire:model.live="staffFilter" class="w-full">
+                    <option value="">All staff</option>
+                    @foreach ($staffOptions as $id => $name)
+                        <option value="{{ $id }}">{{ $name }}</option>
+                    @endforeach
+                </x-crm.select>
+            </div>
+        </div>
+        <div class="mt-2.5 flex justify-end border-t border-slate-100 pt-2.5 dark:border-white/10">
+            <button type="button" wire:click="resetFilters" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-amber-700 transition hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10">
+                Reset filters
+            </button>
         </div>
     </div>
 

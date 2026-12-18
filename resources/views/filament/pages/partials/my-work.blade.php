@@ -2,21 +2,25 @@
     use App\Filament\Pages\MyLeadsPage;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-4xl lg:pb-6">
-  <div class="flex flex-wrap gap-2">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
+  <div class="inline-flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1 dark:border-white/10 dark:bg-white/[0.06]">
     @if ($canAllCasesTab)
       <button
         type="button"
         wire:click="switchWorkTab('all_cases')"
         @class([
-          'rounded-full px-3 py-1.5 text-xs font-semibold transition touch-manipulation',
-          'bg-primary-600 text-white shadow-sm' => $workTab === 'all_cases',
-          'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300 dark:hover:bg-white/15' => $workTab !== 'all_cases',
+          'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition touch-manipulation',
+          'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' => $workTab === 'all_cases',
+          'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10' => $workTab !== 'all_cases',
         ])
       >
         All cases
         @if (($allCaseStats['open'] ?? 0) > 0)
-          <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">{{ $allCaseStats['open'] }}</span>
+          <span @class([
+            'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums',
+            'bg-amber-400 text-slate-950 dark:bg-slate-950/20 dark:text-slate-950' => $workTab === 'all_cases',
+            'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200' => $workTab !== 'all_cases',
+          ])>{{ $allCaseStats['open'] }}</span>
         @endif
       </button>
     @endif
@@ -26,14 +30,18 @@
       type="button"
       wire:click="switchWorkTab('meetings')"
       @class([
-        'rounded-full px-3 py-1.5 text-xs font-semibold transition touch-manipulation',
-        'bg-primary-600 text-white shadow-sm' => $workTab === 'meetings',
-        'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300 dark:hover:bg-white/15' => $workTab !== 'meetings',
+        'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition touch-manipulation',
+        'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' => $workTab === 'meetings',
+        'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10' => $workTab !== 'meetings',
       ])
     >
       My meetings
       @if (($stats['open'] ?? 0) > 0)
-        <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">{{ $stats['open'] }}</span>
+        <span @class([
+          'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums',
+          'bg-amber-400 text-slate-950 dark:bg-slate-950/20 dark:text-slate-950' => $workTab === 'meetings',
+          'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200' => $workTab !== 'meetings',
+        ])>{{ $stats['open'] }}</span>
       @endif
     </button>
     @endif
@@ -43,14 +51,18 @@
         type="button"
         wire:click="switchWorkTab('my_cases')"
         @class([
-          'rounded-full px-3 py-1.5 text-xs font-semibold transition touch-manipulation',
-          'bg-primary-600 text-white shadow-sm' => $workTab === 'my_cases',
-          'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300 dark:hover:bg-white/15' => $workTab !== 'my_cases',
+          'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition touch-manipulation',
+          'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' => $workTab === 'my_cases',
+          'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10' => $workTab !== 'my_cases',
         ])
       >
         My cases
         @if (($caseStats['open'] ?? 0) > 0)
-          <span class="ml-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">{{ $caseStats['open'] }}</span>
+          <span @class([
+            'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums',
+            'bg-amber-400 text-slate-950 dark:bg-slate-950/20 dark:text-slate-950' => $workTab === 'my_cases',
+            'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200' => $workTab !== 'my_cases',
+          ])>{{ $caseStats['open'] }}</span>
         @endif
       </button>
     @endif

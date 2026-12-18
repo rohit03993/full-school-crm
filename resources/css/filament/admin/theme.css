@@ -122,33 +122,33 @@
         }
     }
 
-    /* ── Back to previous page (render hook on every panel page) ── */
-    /* The chip takes over the page's top padding, so the heading below tightens up */
+    /* ── Compact 1-row page header bar (Back + inline Title + right Info tooltip) ── */
+    /* Eliminates ~120px of wasted vertical chrome across every inner page on desktop & mobile */
     .fi-crm-back {
-        @apply flex flex-col pt-2 sm:pt-8;
+        @apply flex flex-col pt-3 pb-1 sm:pt-4 sm:pb-1.5;
     }
 
     .fi-page:has(> .fi-crm-back) .fi-page-header-main-ctn {
-        @apply pt-1 sm:pt-4;
+        @apply gap-y-3 pt-1 sm:gap-y-4 sm:pt-2;
     }
 
     .fi-crm-back__row {
-        @apply flex min-w-0 items-center gap-2;
+        @apply flex min-w-0 items-center justify-between gap-2.5;
     }
 
     .fi-crm-back__link {
-        @apply inline-flex max-w-full shrink-0 items-center gap-2 rounded-full bg-white/80 py-1.5 pe-3.5 ps-2 text-xs font-semibold text-gray-600 ring-1 ring-gray-950/[0.07] backdrop-blur transition duration-150;
-        @apply hover:bg-white hover:text-gray-900 hover:ring-primary-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500;
-        @apply dark:bg-white/[0.06] dark:text-gray-300 dark:ring-white/10 dark:hover:bg-white/[0.1] dark:hover:text-white;
+        @apply inline-flex min-h-8 max-w-full shrink-0 touch-manipulation items-center gap-1.5 rounded-full border border-slate-200/90 bg-white py-1 pe-3 ps-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition duration-150;
+        @apply hover:border-amber-400/60 hover:bg-amber-50/40 hover:text-slate-950 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500;
+        @apply dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white;
     }
 
     .fi-crm-back__icon {
-        @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition duration-150;
-        @apply dark:bg-white/10 dark:text-gray-300;
+        @apply flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition duration-150;
+        @apply dark:bg-white/10 dark:text-slate-300;
     }
 
     .fi-crm-back__link:hover .fi-crm-back__icon {
-        @apply -translate-x-0.5 bg-primary-500/15 text-primary-600 dark:text-primary-400;
+        @apply -translate-x-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300;
     }
 
     .fi-crm-back__text {
@@ -156,287 +156,329 @@
     }
 
     .fi-crm-back__target {
-        @apply hidden font-normal text-gray-400 sm:inline dark:text-gray-500;
+        @apply hidden font-normal text-slate-400 md:inline dark:text-slate-500;
     }
 
-    .fi-crm-back__title,
-    .fi-crm-back__hint {
+    .fi-crm-back__title {
+        @apply min-w-0 truncate text-lg font-extrabold leading-tight tracking-tight text-slate-950 sm:text-xl dark:text-white;
+    }
+
+    /* Hide Filament's duplicate breadcrumbs + heading + subheading when our 1-row bar is active */
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header-heading,
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header-subheading,
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header .fi-breadcrumbs {
         @apply hidden;
     }
 
-    /* Thumb-friendly on phones — the sidebar is closed there, so this is the main way up */
+    /* Hide Filament's header entirely when it has no action buttons */
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header:not(:has(.fi-header-actions-ctn)) {
+        @apply hidden;
+    }
+
+    /* When header DOES have action buttons (+ New Enquiry / + Add Student), keep it ultra-tight & right-aligned */
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header:has(.fi-header-actions-ctn) {
+        @apply mt-0 py-0 justify-end;
+    }
+
+    .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header:has(.fi-header-actions-ctn) > div:first-child {
+        @apply hidden;
+    }
+
     @media (max-width: 639px) {
         .fi-crm-back {
-            @apply gap-0.5 pt-1;
+            @apply pt-2 pb-1;
         }
 
         .fi-crm-back__link {
-            @apply min-h-8 touch-manipulation py-1 pe-2.5 text-xs active:scale-[0.98];
+            @apply py-1 pe-2.5 ps-1.5 text-xs;
         }
 
-        .fi-crm-back__icon {
-            @apply h-5 w-5;
-        }
-
-        .fi-crm-back--with-title .fi-crm-back__row {
-            @apply flex-wrap;
-        }
-
-        .fi-crm-back--with-title .fi-crm-back__title {
-            @apply mt-2 block w-full min-w-0 flex-none truncate text-start text-xl font-bold leading-tight text-gray-950 dark:text-white;
-        }
-
-        .fi-crm-back--with-title .fi-crm-back__hint {
-            @apply mt-1 line-clamp-2 text-sm leading-snug text-gray-500 dark:text-gray-400;
-        }
-
-        /* Compact title lives in the Back row — do not also show Filament's H1. Student profile keeps its own header. */
-        .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header-heading,
-        .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header-subheading {
-            @apply hidden;
-        }
-
-        .fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-page-header:not(:has(.fi-btn)):not(:has(.fi-dropdown-trigger)) {
-            @apply mb-0 hidden;
+        .fi-crm-back__title {
+            @apply text-base font-extrabold;
         }
     }
 
-    /* ── Admin sidebar: section hierarchy & brand warmth ── */
-    .fi-main-sidebar.fi-sidebar.fi-sidebar-open {
-        @apply lg:border-e lg:border-gray-200/80 lg:bg-gradient-to-b lg:from-slate-50 lg:via-white lg:to-amber-50/50;
-        @apply dark:lg:border-white/10 dark:lg:from-gray-950 dark:lg:via-gray-900 dark:lg:to-gray-900;
+    /* ── Admin sidebar: executive Deep Navy rail with crisp white brand header ── */
+    .fi-main-sidebar.fi-sidebar {
+        @apply bg-[#0f172a] text-slate-200;
+        @apply lg:border-e lg:border-slate-800/80;
+    }
+
+    .fi-main-sidebar.fi-sidebar .fi-sidebar-header {
+        @apply border-b border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-950;
+    }
+
+    .fi-main-sidebar.fi-sidebar .fi-sidebar-header .fi-logo,
+    .fi-main-sidebar.fi-sidebar .fi-sidebar-header .fi-icon-btn {
+        @apply text-slate-900 dark:text-white;
     }
 
     .fi-sidebar-nav {
-        @apply gap-y-4 px-4 py-6;
+        @apply gap-y-3 bg-[#0f172a] px-3 py-5;
     }
 
     .fi-sidebar-nav-groups {
-        @apply -mx-0.5 gap-y-5;
+        @apply mx-0 gap-y-3.5;
     }
 
-    /* Ungrouped items (e.g. Dashboard) */
+    /* Ungrouped items (e.g. Dashboard, My work, Special days) */
     .fi-sidebar-nav-groups > .fi-sidebar-group:not(.fi-collapsible) {
-        @apply mb-1 border-b border-gray-200/70 pb-3 dark:border-white/10;
+        @apply mb-0.5 border-b border-white/10 pb-3.5;
     }
 
     .fi-sidebar-nav-groups > .fi-sidebar-group:not(.fi-collapsible) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-        @apply bg-primary-50 ring-1 ring-primary-500/20 dark:bg-primary-500/10 dark:ring-primary-500/25;
+        @apply bg-amber-500/15 ring-1 ring-amber-400/30;
     }
 
-    /* Section headings */
+    /* Section headings: clear amber icons + crisp uppercase labels on Deep Navy */
     .fi-sidebar-nav-groups > .fi-sidebar-group.fi-collapsible + .fi-sidebar-group.fi-collapsible {
-        @apply border-t border-gray-200/60 pt-4 dark:border-white/10;
+        @apply border-t border-white/[0.07] pt-3;
     }
 
     .fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn {
-        @apply mx-0 mb-1.5 rounded-lg border-s-[3px] border-primary-500 bg-white/90 px-2.5 py-2 shadow-sm ring-1 ring-gray-950/[0.04] transition duration-150;
-        @apply hover:bg-white hover:ring-primary-500/15;
-        @apply dark:border-primary-400 dark:bg-white/[0.05] dark:ring-white/10 dark:hover:bg-white/[0.08];
+        @apply mx-0 mb-1 rounded-xl bg-transparent px-2.5 py-2 shadow-none ring-0 transition duration-150;
+        @apply hover:bg-white/[0.06];
     }
 
     .fi-sidebar-group-label {
-        @apply text-[11px] font-bold uppercase tracking-[0.07em] text-slate-800;
-        @apply dark:text-gray-100;
+        @apply text-[11px] font-bold uppercase tracking-[0.09em] text-slate-300;
     }
 
     .fi-sidebar-group-btn > .fi-icon {
-        @apply shrink-0 text-primary-600 dark:text-primary-400;
+        @apply h-4 w-4 shrink-0 text-amber-400 transition duration-150;
+    }
+
+    .fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn:hover .fi-sidebar-group-label {
+        @apply text-white;
     }
 
     .fi-sidebar-group-collapse-btn {
-        @apply text-slate-400 hover:text-slate-600 dark:text-gray-500 dark:hover:text-gray-300;
+        @apply text-slate-400 hover:text-white;
     }
 
     /* Menu links */
     .fi-sidebar-item-btn {
-        @apply rounded-lg px-2.5 py-2;
+        @apply rounded-xl px-2.5 py-2 transition duration-150;
     }
 
     .fi-sidebar-item-label {
-        @apply text-[13px] font-medium text-slate-600 dark:text-gray-300;
+        @apply text-[13.5px] font-medium text-slate-200;
     }
 
     .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover {
-        @apply bg-white/95 shadow-sm ring-1 ring-gray-950/[0.04];
-        @apply dark:bg-white/[0.06] dark:ring-white/10;
+        @apply bg-white/[0.08] shadow-none ring-0;
+    }
+
+    .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover > .fi-sidebar-item-label {
+        @apply text-white;
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-        @apply border-s-2 border-primary-500 bg-primary-50/95 ps-[calc(0.625rem-2px)] shadow-sm ring-1 ring-primary-500/15;
-        @apply dark:border-primary-400 dark:bg-primary-500/10 dark:ring-primary-500/20;
+        @apply relative bg-amber-500/15 shadow-none ring-1 ring-amber-400/30;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+        content: '';
+        @apply absolute inset-y-2 start-0.5 w-[3px] rounded-full bg-amber-400;
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
-        @apply font-semibold text-primary-900 dark:text-primary-300;
+        @apply font-semibold text-amber-300;
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
-        @apply text-primary-600 dark:text-primary-400;
+        @apply text-amber-400;
     }
 
     .fi-sidebar-item-btn > .fi-icon {
-        @apply text-slate-400 dark:text-gray-500;
+        @apply text-slate-400;
     }
 
     .fi-sidebar-item.fi-sidebar-item-has-url:hover > .fi-sidebar-item-btn > .fi-icon {
-        @apply text-slate-600 dark:text-gray-300;
+        @apply text-amber-300;
+    }
+
+    /* Sub-item connector line & dot on Deep Navy */
+    .fi-sidebar-item-grouped-border-part-not-first,
+    .fi-sidebar-item-grouped-border-part-not-last {
+        @apply bg-white/15;
+    }
+
+    .fi-sidebar-item-grouped-border-part {
+        @apply bg-slate-500;
+    }
+
+    .fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part {
+        @apply bg-amber-400;
+    }
+
+    /* Sidebar badges pop cleanly on Deep Navy */
+    .fi-sidebar .fi-badge {
+        @apply bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30;
     }
 
     .fi-dashboard-hero-widget .fi-wi-widget {
         @apply overflow-visible;
     }
 
-    /* ── Dashboard hero ── */
+    /* ── Executive Dashboard Hero (Deep Navy + Warm Saffron accents) ── */
     .crm-hero {
-        @apply relative overflow-hidden rounded-3xl bg-white p-4 shadow-sm ring-1 ring-gray-950/[0.06] sm:p-6;
-        @apply dark:bg-gray-900 dark:ring-white/10;
+        @apply relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0f172a] via-[#162544] to-[#0f172a] p-4 text-white shadow-lg shadow-slate-900/15 ring-1 ring-slate-800 sm:rounded-3xl sm:p-6;
     }
 
     .crm-hero::before {
         content: '';
-        @apply pointer-events-none absolute -end-24 -top-28 h-72 w-72 rounded-full bg-primary-500/10 blur-3xl;
+        @apply pointer-events-none absolute -end-16 -top-20 h-72 w-72 rounded-full bg-amber-400/20 blur-3xl;
     }
 
-    /* Brand line instead of a saturated banner */
     .crm-hero::after {
         content: '';
-        @apply pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-primary-500 via-primary-400/60 to-transparent;
+        @apply pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-400 via-amber-500 to-orange-400;
     }
 
     .crm-hero__avatar {
-        @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-500/10 text-sm font-bold uppercase text-primary-700;
-        @apply ring-1 ring-primary-500/20 dark:bg-primary-500/15 dark:text-primary-300 dark:ring-primary-500/25;
+        @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-sm font-extrabold uppercase text-slate-950 shadow-md shadow-amber-500/25;
     }
 
     .crm-hero__eyebrow {
-        @apply truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-600 dark:text-primary-400;
+        @apply truncate text-[10.5px] font-bold uppercase tracking-[0.16em] text-amber-400;
     }
 
     .crm-hero__title {
-        @apply mt-0.5 truncate text-lg font-semibold tracking-tight text-gray-950 dark:text-white sm:text-2xl;
+        @apply mt-0.5 truncate text-lg font-bold tracking-tight text-white sm:text-2xl;
     }
 
     .crm-hero__meta {
-        @apply mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400 sm:text-sm;
+        @apply mt-0.5 truncate text-xs text-slate-300 sm:text-sm;
     }
 
     .crm-hero__scope {
-        @apply inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-semibold text-gray-600;
-        @apply dark:bg-white/[0.08] dark:text-gray-300;
+        @apply inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-slate-200 ring-1 ring-white/15 backdrop-blur-xs;
     }
 
     .crm-hero__scope--active {
-        @apply bg-primary-500/10 text-primary-700 ring-1 ring-primary-500/20 dark:bg-primary-500/15 dark:text-primary-300;
+        @apply bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/35;
     }
 
+    /* Dynamic auto-fit KPI grid: 2, 3, 4, or 6 metrics ALWAYS fill 100% width with zero blank gap */
     .crm-hero__kpis {
-        @apply relative mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6;
+        @apply relative mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3;
+    }
+
+    @media (min-width: 768px) {
+        .crm-hero__kpis {
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        }
     }
 
     .crm-hero__kpi {
-        @apply relative flex flex-col overflow-hidden rounded-2xl bg-gray-50/90 py-2.5 pe-3 ps-3.5 transition duration-150;
-        @apply dark:bg-white/[0.04];
+        @apply relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.07] py-3.5 pe-3.5 ps-4 backdrop-blur-xs transition duration-150;
     }
 
     a.crm-hero__kpi {
-        @apply touch-manipulation hover:bg-gray-100 active:scale-[0.99] dark:hover:bg-white/[0.08];
+        @apply touch-manipulation hover:-translate-y-0.5 hover:border-amber-400/45 hover:bg-white/[0.12] hover:shadow-lg hover:shadow-black/20 active:scale-[0.99];
     }
 
     .crm-hero__kpi::before {
         content: '';
-        @apply absolute inset-y-2.5 start-0 w-[3px] rounded-full bg-gray-300 dark:bg-white/20;
+        @apply absolute inset-y-3 start-0 w-[3.5px] rounded-full bg-slate-400;
     }
 
     .crm-hero__kpi--primary::before {
-        @apply bg-primary-500;
+        @apply bg-amber-400;
     }
 
     .crm-hero__kpi--success::before {
-        @apply bg-emerald-500;
+        @apply bg-emerald-400;
     }
 
     .crm-hero__kpi--warning::before {
-        @apply bg-amber-500;
+        @apply bg-amber-400;
     }
 
     .crm-hero__kpi--danger::before {
-        @apply bg-danger-500;
+        @apply bg-rose-400;
     }
 
     .crm-hero__kpi--info::before {
-        @apply bg-sky-500;
+        @apply bg-sky-400;
     }
 
     .crm-hero__kpi-label {
-        @apply flex items-center gap-1.5 text-[10px] font-semibold uppercase leading-tight tracking-[0.06em] text-gray-500;
-        @apply dark:text-gray-400;
+        @apply flex items-center gap-1.5 text-[10.5px] font-bold uppercase leading-tight tracking-[0.07em] text-slate-300;
     }
 
     .crm-hero__kpi-value {
-        @apply mt-1 text-xl font-semibold leading-none tracking-tight text-gray-950 dark:text-white sm:text-2xl;
+        @apply mt-2 text-2xl font-extrabold leading-none tracking-tight text-white sm:text-[1.75rem];
         font-variant-numeric: tabular-nums;
     }
 
     .crm-hero__kpi-meta {
-        @apply mt-1 truncate text-[11px] leading-tight text-gray-500 dark:text-gray-400;
+        @apply mt-1.5 truncate text-[11.5px] leading-tight text-slate-300/90;
     }
 
     .crm-hero__actions {
-        @apply relative mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4 dark:border-white/10;
+        @apply relative mt-4 flex flex-nowrap gap-2 overflow-x-auto border-t border-white/10 pt-3.5 pb-0.5 sm:flex-wrap sm:overflow-visible sm:pt-4;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    .crm-hero__actions::-webkit-scrollbar {
+        display: none;
     }
 
     .crm-hero__action {
-        @apply inline-flex min-h-10 touch-manipulation items-center gap-2 rounded-xl bg-white px-3 text-[13px] font-semibold text-gray-700 ring-1 ring-gray-950/[0.06] transition duration-150;
-        @apply hover:bg-gray-50 hover:text-gray-950 hover:ring-primary-500/30 active:scale-[0.98];
-        @apply dark:bg-white/[0.04] dark:text-gray-200 dark:ring-white/10 dark:hover:bg-white/[0.08] dark:hover:text-white;
+        @apply inline-flex min-h-10 shrink-0 touch-manipulation items-center gap-2 rounded-xl border border-white/15 bg-white/[0.08] px-3.5 text-[13px] font-semibold text-white transition duration-150;
+        @apply hover:border-amber-400 hover:bg-amber-400 hover:text-slate-950 active:scale-[0.98];
     }
 
     .crm-hero__action-icon {
-        @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-600;
-        @apply dark:bg-primary-500/15 dark:text-primary-400;
+        @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-400/20 text-amber-300 transition duration-150;
     }
 
-    /* ── Dashboard ops strips (Needs attention / Today) ── */
+    .crm-hero__action:hover .crm-hero__action-icon {
+        @apply bg-slate-950/15 text-slate-950;
+    }
+
+    /* ── Dashboard ops strips (Needs attention / Today) — crisp 4-col desktop / 2-col mobile ── */
     .crm-ops-strip {
-        @apply rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-gray-950/[0.06] sm:p-4;
-        @apply dark:bg-gray-900 dark:ring-white/10;
+        @apply rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5;
+        @apply dark:border-white/10 dark:bg-slate-900;
     }
 
     .crm-ops-strip__head {
-        @apply mb-2.5 flex items-end justify-between gap-3;
+        @apply mb-3.5 flex items-center justify-between gap-3;
     }
 
     .crm-ops-strip__heading {
-        @apply text-[11px] font-bold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400;
+        @apply text-xs font-extrabold uppercase tracking-[0.1em] text-slate-800 dark:text-slate-200;
     }
 
     .crm-ops-strip__sub {
-        @apply mt-0.5 text-xs text-gray-400 dark:text-gray-500;
+        @apply mt-0.5 text-xs text-slate-500 dark:text-slate-400;
     }
 
     .crm-ops-strip__grid {
-        @apply grid gap-2;
-        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+        @apply grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4;
     }
 
     .crm-ops-stat {
-        @apply relative flex flex-col gap-0.5 overflow-hidden rounded-2xl border border-gray-200/80 bg-white px-3.5 py-3 transition duration-150;
+        @apply relative flex flex-col justify-between gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/55 p-3.5 transition duration-150;
         @apply dark:border-white/10 dark:bg-white/[0.03];
     }
 
     a.crm-ops-stat {
-        @apply touch-manipulation hover:border-primary-500/35 hover:bg-primary-50/40 hover:shadow-sm active:scale-[0.99];
-        @apply dark:hover:border-primary-400/40 dark:hover:bg-primary-500/10;
+        @apply touch-manipulation hover:-translate-y-0.5 hover:border-amber-500/40 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.05] active:scale-[0.99];
+        @apply dark:hover:border-amber-400/40 dark:hover:bg-white/[0.06];
     }
 
     .crm-ops-stat::before {
         content: '';
-        @apply absolute inset-y-2.5 start-0 w-[3px] rounded-full bg-gray-300 dark:bg-white/20;
+        @apply absolute inset-x-4 top-0 h-[2.5px] rounded-b-full bg-slate-300 dark:bg-white/15;
     }
 
     .crm-ops-stat--primary::before {
-        @apply bg-primary-500;
+        @apply bg-amber-500;
     }
 
     .crm-ops-stat--success::before {
@@ -448,15 +490,43 @@
     }
 
     .crm-ops-stat--danger::before {
-        @apply bg-danger-500;
+        @apply bg-rose-500;
     }
 
     .crm-ops-stat--info::before {
         @apply bg-sky-500;
     }
 
+    .crm-ops-stat__top {
+        @apply flex items-center justify-between gap-2;
+    }
+
+    .crm-ops-stat__icon {
+        @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 text-slate-700 dark:bg-white/10 dark:text-slate-200;
+    }
+
+    .crm-ops-stat--primary .crm-ops-stat__icon {
+        @apply bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
+    }
+
+    .crm-ops-stat--success .crm-ops-stat__icon {
+        @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300;
+    }
+
+    .crm-ops-stat--warning .crm-ops-stat__icon {
+        @apply bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
+    }
+
+    .crm-ops-stat--danger .crm-ops-stat__icon {
+        @apply bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300;
+    }
+
+    .crm-ops-stat--info .crm-ops-stat__icon {
+        @apply bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300;
+    }
+
     .crm-ops-stat__value {
-        @apply text-[1.25rem] font-bold leading-none tracking-tight text-primary-700 dark:text-primary-300;
+        @apply text-2xl font-extrabold leading-none tracking-tight text-slate-950 dark:text-white;
         font-variant-numeric: tabular-nums;
     }
 
@@ -465,7 +535,7 @@
     }
 
     .crm-ops-stat--danger .crm-ops-stat__value {
-        @apply text-danger-600 dark:text-danger-400;
+        @apply text-rose-600 dark:text-rose-400;
     }
 
     .crm-ops-stat--success .crm-ops-stat__value {
@@ -477,11 +547,11 @@
     }
 
     .crm-ops-stat__label {
-        @apply text-[0.78rem] font-semibold leading-tight text-gray-600 dark:text-gray-300;
+        @apply text-[0.82rem] font-bold leading-snug text-slate-800 dark:text-slate-200;
     }
 
     .crm-ops-stat__meta {
-        @apply truncate text-[11px] leading-tight text-gray-400 dark:text-gray-500;
+        @apply truncate text-[11.5px] leading-tight text-slate-500 dark:text-slate-400;
     }
 
     /* ── Hideable analytics panel (ops console style) ── */
@@ -1311,38 +1381,43 @@
     }
 
     .fi-crm-select {
-        @apply block min-h-11 w-full cursor-pointer appearance-none rounded-lg border border-gray-200 bg-white bg-no-repeat px-3 py-2.5 pr-10 text-sm leading-normal text-gray-950 shadow-sm transition duration-75;
-        @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
-        @apply disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60;
-        @apply dark:border-white/10 dark:bg-white/5 dark:text-white dark:disabled:bg-white/[0.02];
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+        @apply block min-h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-300 bg-slate-50/90 bg-no-repeat px-3.5 py-2.5 pr-10 text-sm font-medium leading-normal text-slate-900 shadow-2xs transition duration-150;
+        @apply hover:border-slate-400 hover:bg-white focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/25;
+        @apply disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60;
+        @apply dark:border-slate-700 dark:bg-slate-900/90 dark:text-white dark:hover:border-slate-500 dark:focus:border-amber-400 dark:disabled:bg-white/[0.02];
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23334155' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
         background-position: right 0.75rem center;
-        background-size: 1.25rem;
+        background-size: 1.15rem;
+    }
+
+    html.dark .fi-crm-select {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23cbd5e1' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
     }
 
     .fi-crm-input {
-        @apply block min-h-11 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm leading-normal text-gray-950 shadow-sm transition duration-75;
-        @apply placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
-        @apply disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60;
-        @apply dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-gray-500 dark:disabled:bg-white/[0.02];
+        @apply block min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50/90 px-3.5 py-2.5 text-sm font-medium leading-normal text-slate-900 shadow-2xs transition duration-150;
+        @apply placeholder:font-normal placeholder:text-slate-400 hover:border-slate-400 hover:bg-white focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/25;
+        @apply disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60;
+        @apply dark:border-slate-700 dark:bg-slate-900/90 dark:text-white dark:placeholder:text-slate-500 dark:hover:border-slate-500 dark:focus:border-amber-400 dark:disabled:bg-white/[0.02];
     }
 
-    .fi-crm-form select.fi-input,
-    .fi-crm-form input.fi-input:not([type='file']):not([type='checkbox']):not([type='radio']),
-    .fi-page select.fi-input,
-    .fi-page input.fi-input:not([type='file']):not([type='checkbox']):not([type='radio']) {
-        @apply min-h-11 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm leading-normal text-gray-950 shadow-sm transition duration-75;
-        @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
-        @apply disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60;
-        @apply dark:border-white/10 dark:bg-white/5 dark:text-white dark:disabled:bg-white/[0.02];
+    /* Only style standalone .fi-input fields that are NOT wrapped inside Filament's .fi-input-wrp */
+    .fi-crm-form > select.fi-input,
+    .fi-crm-form > input.fi-input:not([type='file']):not([type='checkbox']):not([type='radio']) {
+        @apply min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50/90 px-3.5 py-2.5 text-sm font-medium leading-normal text-slate-900 shadow-2xs transition duration-150;
+        @apply hover:border-slate-400 hover:bg-white focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/25;
+        @apply disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60;
+        @apply dark:border-slate-700 dark:bg-slate-900/90 dark:text-white dark:hover:border-slate-500 dark:disabled:bg-white/[0.02];
     }
 
-    .fi-crm-form select.fi-input,
-    .fi-page select.fi-input {
-        @apply cursor-pointer appearance-none bg-no-repeat pr-10;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
-        background-position: right 0.75rem center;
-        background-size: 1.25rem;
+    /* Prevent double-boxed borders on Filament native inputs inside .fi-input-wrp */
+    .fi-input-wrp input.fi-input,
+    .fi-input-wrp select.fi-input,
+    .fi-input-wrp textarea.fi-input {
+        border: 0 !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        min-height: 0 !important;
     }
 
     .fi-crm-form label:not(.sr-only):not(.fi-fo-field-wrp-label):not(.group) {
@@ -1432,21 +1507,21 @@
         @apply mt-1;
     }
 
-    /* Desktop / tablet+: wrapped chip grid. Phones override to a single swipe row below. */
+    /* Desktop / tablet+: clean unified pill strip without double rings */
     .fi-student-profile-tabs > .fi-tabs {
-        @apply flex-wrap gap-1.5 overflow-x-hidden rounded-2xl border border-gray-200/80 bg-gradient-to-b from-gray-50 to-gray-100/80 p-1.5 shadow-sm dark:border-white/10 dark:from-gray-900 dark:to-gray-950/80;
+        @apply flex-wrap gap-1 overflow-x-hidden rounded-2xl border border-slate-200 bg-slate-100/90 p-1.5 shadow-none ring-0 dark:border-white/10 dark:bg-slate-900/80;
     }
 
     .fi-student-profile-tabs .fi-tabs-item {
-        @apply relative min-w-0 shrink-0 basis-auto flex-row items-center gap-2 whitespace-nowrap rounded-xl border border-transparent px-3 py-2.5 text-xs font-semibold normal-case tracking-normal;
+        @apply relative min-w-0 shrink-0 basis-auto flex-row items-center gap-1.5 whitespace-nowrap rounded-xl border-0 px-3 py-2 text-xs font-semibold text-slate-600 normal-case tracking-normal transition duration-150 dark:text-slate-300;
     }
 
     .fi-student-profile-tabs .fi-tabs-item .fi-icon {
-        @apply h-4 w-4 shrink-0 opacity-70 transition-opacity;
+        @apply h-4 w-4 shrink-0 opacity-75 transition-opacity;
     }
 
     .fi-student-profile-tabs .fi-tabs-item:hover {
-        @apply border-gray-200/60 bg-white/60 text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200;
+        @apply bg-white/80 text-slate-950 dark:bg-white/10 dark:text-white;
     }
 
     .fi-student-profile-tabs .fi-tabs-item:hover .fi-icon {
@@ -1454,20 +1529,19 @@
     }
 
     .fi-student-profile-tabs .fi-tabs-item.fi-active {
-        @apply border-primary-200/80 bg-white text-primary-700 shadow-md ring-1 ring-primary-500/10 dark:border-primary-500/30 dark:bg-gray-900 dark:text-primary-400 dark:ring-primary-400/20;
+        @apply bg-slate-900 text-white shadow-xs ring-0 dark:bg-amber-400 dark:text-slate-950;
     }
 
     .fi-student-profile-tabs .fi-tabs-item.fi-active::before {
-        content: '';
-        @apply absolute inset-x-2 top-0 h-0.5 rounded-full bg-primary-500 dark:bg-primary-400;
+        content: none;
     }
 
     .fi-student-profile-tabs .fi-tabs-item.fi-active .fi-icon {
-        @apply text-primary-600 opacity-100 dark:text-primary-400;
+        @apply text-amber-400 opacity-100 dark:text-slate-950;
     }
 
     .fi-student-profile-tabs .fi-sc-tabs-tab.fi-active {
-        @apply mt-4 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-gray-900/50;
+        @apply mt-3 border-0 bg-transparent p-0 shadow-none ring-0;
     }
 
     /* Student profile — sticky mobile call bar (above bottom nav).
@@ -2166,43 +2240,41 @@
         }
 
         .crm-wa-global-inbox__list-head {
-            @apply border-b-0 px-4 py-1.5;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.25rem 0.5rem;
+            @apply px-4 py-3;
+            gap: 0.5rem;
         }
 
         .crm-wa-global-inbox__filters {
-            flex-wrap: wrap;
-            justify-content: flex-end;
+            flex-wrap: nowrap;
+            justify-content: flex-start;
         }
 
         .crm-wa-global-inbox__list-title {
-            @apply text-xl leading-tight;
+            @apply text-lg leading-tight;
         }
 
         .crm-wa-global-inbox__list-sub {
-            @apply hidden;
+            @apply text-[11px];
         }
 
         .crm-wa-global-inbox__search {
-            @apply border-b-0 px-4 py-1.5;
+            @apply border-b border-slate-100 px-3 py-2 dark:border-white/10;
         }
 
         .crm-wa-global-inbox__search-icon {
-            left: 1.75rem;
+            left: 1.5rem;
         }
 
         .crm-wa-global-inbox__search-input {
-            @apply rounded-full border-0 bg-gray-100 py-2 shadow-none dark:bg-white/10;
+            @apply rounded-xl border border-slate-200/80 bg-white py-2 shadow-none dark:border-white/10 dark:bg-slate-900;
         }
 
         .crm-wa-global-inbox__filter {
-            @apply px-2 py-1;
+            @apply px-2.5 py-1;
         }
 
         .crm-wa-global-inbox__filter--active {
-            @apply bg-gray-100 shadow-none ring-0 dark:bg-white/10;
+            @apply border-amber-400 bg-amber-400 text-slate-950;
         }
 
         .crm-wa-global-inbox__item {
@@ -2268,52 +2340,48 @@
         .crm-wa-global-inbox__back {
             display: none !important;
         }
-
-        .crm-wa-global-inbox__chat-avatar {
-            display: none !important;
-        }
     }
 
     .crm-wa-global-inbox__list {
-        @apply flex min-h-0 flex-col overflow-hidden border-b border-gray-200/80 bg-gray-50/70 dark:border-white/10 dark:bg-gray-900/40 lg:border-b-0 lg:border-r;
+        @apply flex min-h-0 flex-col overflow-hidden border-b border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-950 lg:border-b-0 lg:border-r;
     }
 
     @media (max-width: 1023px) {
         .crm-wa-global-inbox__list {
-            @apply border-b-0 bg-white dark:bg-gray-950;
+            @apply border-b-0 bg-white dark:bg-slate-950;
         }
     }
 
     .crm-wa-global-inbox__list-head {
-        @apply flex shrink-0 flex-col items-stretch gap-2 border-b border-gray-200/70 px-4 py-3 dark:border-white/10;
+        @apply flex shrink-0 flex-col items-stretch gap-2.5 border-b border-slate-200/80 bg-gradient-to-br from-[#0f172a] via-[#15243e] to-[#0f172a] px-4 py-3.5 text-white;
     }
 
     .crm-wa-global-inbox__list-copy {
-        @apply min-w-0;
+        @apply flex items-baseline justify-between gap-2 min-w-0;
     }
 
     .crm-wa-global-inbox__list-title {
-        @apply text-base font-bold text-gray-950 dark:text-white;
+        @apply text-base font-extrabold tracking-tight text-white;
     }
 
     .crm-wa-global-inbox__list-sub {
-        @apply mt-0.5 text-xs text-gray-500 dark:text-gray-400;
+        @apply truncate text-xs font-medium text-slate-300;
     }
 
     .crm-wa-global-inbox__search {
-        @apply relative shrink-0 border-b border-gray-200/70 px-3 py-2.5 dark:border-white/10;
+        @apply relative shrink-0 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-slate-900/60;
     }
 
     .crm-wa-global-inbox__search-icon {
-        @apply pointer-events-none absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400;
+        @apply pointer-events-none absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400;
     }
 
     .crm-wa-global-inbox__search-input {
-        @apply w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-white/10 dark:bg-gray-950 dark:text-white;
+        @apply w-full rounded-xl border border-slate-200/90 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 shadow-2xs transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-white/10 dark:bg-slate-950 dark:text-white;
     }
 
     .crm-wa-global-inbox__filters {
-        @apply flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto dark:border-white/10;
+        @apply flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5;
         scrollbar-width: none;
     }
 
@@ -2322,37 +2390,41 @@
     }
 
     .crm-wa-global-inbox__filter {
-        @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-gray-600 transition hover:bg-white hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white;
+        @apply inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-white/15 hover:text-white;
     }
 
     .crm-wa-global-inbox__filter--active {
-        @apply bg-white text-gray-950 shadow-sm ring-1 ring-gray-200/80 dark:bg-white/10 dark:text-white dark:ring-white/15;
+        @apply border-amber-400 bg-amber-400 text-slate-950 shadow-xs hover:bg-amber-300 hover:text-slate-950;
     }
 
     .crm-wa-global-inbox__filter-count {
-        @apply inline-flex min-w-4 items-center justify-center rounded-full bg-primary-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white;
+        @apply inline-flex min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white;
+    }
+
+    .crm-wa-global-inbox__filter--active .crm-wa-global-inbox__filter-count {
+        @apply bg-slate-950/15 text-slate-950;
     }
 
     .crm-wa-global-inbox__filter-count--failed {
-        @apply bg-rose-600;
+        @apply bg-rose-500 text-white;
     }
 
     .crm-wa-global-inbox__items {
-        @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
+        @apply min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white dark:bg-slate-950;
         -webkit-overflow-scrolling: touch;
     }
 
     .crm-wa-global-inbox__item {
-        @apply flex w-full gap-3 border-b border-gray-200/60 px-4 py-3 text-left transition hover:bg-white dark:border-white/5 dark:hover:bg-white/5;
+        @apply flex w-full touch-manipulation gap-3 border-b border-slate-100 px-4 py-3 text-left transition hover:bg-slate-50/90 dark:border-white/[0.06] dark:hover:bg-white/[0.04];
     }
 
     .crm-wa-global-inbox__item--active {
-        @apply bg-white ring-1 ring-inset ring-primary-200 dark:bg-primary-500/10 dark:ring-primary-500/30;
+        @apply bg-amber-50/75 ring-1 ring-inset ring-amber-300/60 dark:bg-amber-500/12 dark:ring-amber-400/30;
     }
 
     .crm-wa-global-inbox__avatar,
     .crm-wa-global-inbox__chat-avatar {
-        @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300;
+        @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm font-extrabold text-amber-300 shadow-2xs dark:bg-amber-500/15 dark:text-amber-300;
     }
 
     .crm-wa-global-inbox__chat-avatar {
@@ -2365,11 +2437,11 @@
 
     .crm-wa-global-inbox__item-top,
     .crm-wa-global-inbox__item-bottom {
-        @apply flex items-start justify-between gap-2;
+        @apply flex items-center justify-between gap-2;
     }
 
     .crm-wa-global-inbox__item-name {
-        @apply flex min-w-0 flex-1 items-center text-sm font-semibold text-gray-950 dark:text-white;
+        @apply flex min-w-0 flex-1 items-center text-sm font-bold text-slate-950 dark:text-white;
     }
 
     .crm-wa-global-inbox__item-name-text {
@@ -2381,11 +2453,11 @@
     }
 
     .crm-wa-global-inbox__item-new {
-        @apply ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-bold uppercase text-amber-800 dark:text-amber-200;
+        @apply ml-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800 dark:text-amber-200;
     }
 
     .crm-wa-contact-tag {
-        @apply inline-flex shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide;
+        @apply inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide;
     }
 
     .crm-wa-contact-tag--staff {
@@ -2401,19 +2473,19 @@
     }
 
     .crm-wa-global-inbox__item-time {
-        @apply shrink-0 text-[11px] text-gray-400;
+        @apply shrink-0 text-[11px] font-medium tabular-nums text-slate-400;
     }
 
     .crm-wa-global-inbox__item-preview {
-        @apply mt-1 line-clamp-1 text-xs text-gray-600 dark:text-gray-400;
+        @apply mt-1 line-clamp-1 text-xs text-slate-600 dark:text-slate-400;
     }
 
     .crm-wa-global-inbox__item-you {
-        @apply font-semibold text-sky-700 dark:text-sky-300;
+        @apply font-semibold text-emerald-700 dark:text-emerald-400;
     }
 
     .crm-wa-global-inbox__item-phone {
-        @apply mt-1 block text-[11px] text-gray-400;
+        @apply mt-1 block text-[11px] text-slate-400;
     }
 
     .crm-wa-global-inbox__seen {
@@ -2421,23 +2493,23 @@
     }
 
     .crm-wa-global-inbox__badge {
-        @apply shrink-0 rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-700 dark:bg-primary-500/15 dark:text-primary-300;
+        @apply shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-2xs;
     }
 
     .crm-wa-global-inbox__badge--open {
-        @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300;
+        @apply bg-emerald-50 text-emerald-700 shadow-none ring-1 ring-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300;
     }
 
     .crm-wa-global-inbox__badge--failed {
-        @apply bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200;
+        @apply bg-rose-600 text-white;
     }
 
     .crm-wa-global-inbox__empty {
-        @apply px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400;
+        @apply px-5 py-12 text-center text-sm text-slate-500 dark:text-slate-400;
     }
 
     .crm-wa-global-inbox__chat {
-        @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-gray-950;
+        @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#f4f6f9] dark:bg-slate-950;
     }
 
     .crm-wa-global-inbox__chat > .crm-wa-inbox--compact {
@@ -2445,11 +2517,11 @@
     }
 
     .crm-wa-global-inbox__chat-head {
-        @apply flex shrink-0 items-center gap-2 border-b border-gray-200/80 px-3 py-2.5 dark:border-white/10 sm:gap-3 sm:px-4 sm:py-3;
+        @apply flex shrink-0 items-center gap-2.5 border-b border-slate-200/80 bg-white px-3.5 py-3 shadow-2xs dark:border-white/10 dark:bg-slate-900 sm:gap-3 sm:px-5;
     }
 
     .crm-wa-global-inbox__back {
-        @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-700 transition hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10 lg:hidden;
+        @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10 lg:hidden;
     }
 
     .crm-wa-global-inbox__chat-head-main {
@@ -2461,7 +2533,7 @@
     }
 
     .crm-wa-global-inbox__chat-name {
-        @apply flex min-w-0 items-center gap-1 text-sm font-semibold text-gray-950 dark:text-white;
+        @apply flex min-w-0 items-center gap-1.5 text-sm font-extrabold text-slate-950 dark:text-white;
     }
 
     .crm-wa-global-inbox__chat-name-text {
@@ -2469,11 +2541,11 @@
     }
 
     .crm-wa-global-inbox__chat-phone {
-        @apply truncate text-xs text-gray-500 dark:text-gray-400;
+        @apply truncate text-xs text-slate-500 dark:text-slate-400;
     }
 
     .crm-wa-global-inbox__profile-link {
-        @apply shrink-0 rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 ring-1 ring-gray-200 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200 dark:ring-white/10;
+        @apply inline-flex min-h-9 shrink-0 items-center rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300;
     }
 
     .crm-wa-global-inbox__profile-link--muted {
@@ -2650,21 +2722,21 @@
     /* ── Mobile page chrome (stat tiles, chips, segmented control, avatar, badge) ──
        Shared so every list screen can look like one app instead of many pages. */
     .crm-stat-grid {
-        @apply grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6;
+        @apply grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6;
     }
 
     .crm-stat {
-        @apply relative overflow-hidden rounded-2xl bg-white py-2.5 pe-3 ps-4 ring-1 ring-gray-950/[0.06];
-        @apply dark:bg-gray-900 dark:ring-white/10;
+        @apply relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white py-3 pe-3.5 ps-4 shadow-2xs transition duration-150;
+        @apply dark:border-white/10 dark:bg-slate-900;
     }
 
     .crm-stat::before {
         content: '';
-        @apply absolute inset-y-0 start-0 w-1 bg-gray-200 dark:bg-white/10;
+        @apply absolute inset-y-2.5 start-0 w-[3.5px] rounded-full bg-slate-200 dark:bg-white/10;
     }
 
     .crm-stat--primary::before {
-        @apply bg-primary-500;
+        @apply bg-amber-500;
     }
 
     .crm-stat--info::before {
@@ -2680,39 +2752,40 @@
     }
 
     .crm-stat__value {
-        @apply text-xl font-bold leading-none text-gray-950 sm:text-2xl dark:text-white;
+        @apply text-xl font-extrabold leading-none text-slate-950 sm:text-2xl dark:text-white;
+        font-variant-numeric: tabular-nums;
     }
 
     .crm-stat__label {
-        @apply mt-1.5 text-[10px] font-semibold uppercase leading-tight tracking-[0.06em] text-gray-500 dark:text-gray-400;
+        @apply mt-1.5 text-[10.5px] font-bold uppercase leading-tight tracking-[0.07em] text-slate-500 dark:text-slate-400;
     }
 
     .crm-seg {
-        @apply flex w-full rounded-xl bg-gray-100 p-1 dark:bg-white/[0.06] sm:w-auto;
+        @apply flex w-full rounded-xl bg-slate-100 p-1 ring-1 ring-slate-900/[0.05] dark:bg-white/[0.06] sm:w-auto;
     }
 
     .crm-seg__btn {
-        @apply min-h-9 flex-1 touch-manipulation rounded-lg px-3 text-xs font-semibold text-gray-600 transition;
-        @apply hover:text-gray-900 dark:text-gray-300 dark:hover:text-white sm:flex-none;
+        @apply min-h-9 flex-1 touch-manipulation rounded-lg px-3 text-xs font-semibold text-slate-600 transition;
+        @apply hover:text-slate-900 dark:text-slate-300 dark:hover:text-white sm:flex-none;
     }
 
     .crm-seg__btn--active {
-        @apply bg-white text-gray-950 shadow-sm ring-1 ring-gray-950/[0.05];
-        @apply dark:bg-white/10 dark:text-white dark:ring-white/10;
+        @apply bg-white text-slate-950 shadow-xs ring-1 ring-slate-900/[0.06];
+        @apply dark:bg-slate-800 dark:text-white dark:ring-white/10;
     }
 
     .crm-chip {
-        @apply inline-flex min-h-9 touch-manipulation items-center rounded-full bg-gray-100 px-3.5 text-xs font-semibold text-gray-700;
-        @apply transition active:scale-[0.98] hover:bg-gray-200 dark:bg-white/[0.06] dark:text-gray-300 dark:hover:bg-white/10;
+        @apply inline-flex min-h-9 touch-manipulation items-center rounded-full border border-slate-200/80 bg-white px-3.5 text-xs font-semibold text-slate-700;
+        @apply transition active:scale-[0.98] hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10;
     }
 
     .crm-chip--active {
-        @apply bg-primary-600 text-white shadow-sm hover:bg-primary-500 dark:bg-primary-500 dark:text-white;
+        @apply border-slate-900 bg-slate-900 text-white shadow-xs hover:bg-slate-800 dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950;
     }
 
     .crm-avatar {
-        @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-50 text-sm font-bold uppercase text-primary-700;
-        @apply ring-1 ring-primary-500/15 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-500/25;
+        @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm font-bold uppercase text-amber-300;
+        @apply shadow-2xs ring-1 ring-slate-900/10 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25;
     }
 
     .crm-badge {
@@ -3404,17 +3477,17 @@ body.fi-body:has(.fi-student-profile-page) .fi-page-content {
 }
 
 /*
- * Light glass. The page is a pale colour. Cards are frosted white.
- * Words on those cards stay dark. Coloured buttons are not frosted,
- * so a light word stays on a dark button and a dark word stays on a light button.
- * Dark mode is left alone.
+ * Modern Crisp SaaS Surface System
+ * Replaces heavy fixed radial gradients & excessive per-card blur (which hurt
+ * mobile scroll FPS and contrast) with a clean neutral slate canvas, elevated
+ * solid white surfaces, hairline borders, and smooth dark mode support.
  */
 html:not(.dark) body.fi-body {
-    background-color: #e7eef6;
+    background-color: #f6f8fb;
     background-image:
-        radial-gradient(680px 420px at 100% 0%, rgba(253, 224, 71, 0.7), transparent 70%),
-        radial-gradient(640px 460px at 0% 100%, rgba(125, 211, 252, 0.75), transparent 72%);
-    background-attachment: fixed;
+        radial-gradient(900px 360px at 100% -8%, rgba(245, 158, 11, 0.08), transparent 65%),
+        radial-gradient(760px 340px at 0% -10%, rgba(15, 23, 42, 0.045), transparent 65%);
+    background-repeat: no-repeat;
     color: #0f172a;
 }
 
@@ -3423,25 +3496,403 @@ html:not(.dark) .fi-main-ctn {
     background: transparent;
 }
 
-html:not(.dark) .fi-topbar,
-html:not(.dark) .fi-sidebar.fi-main-sidebar,
-html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp,
-html:not(.dark) .fi-crm-back__link,
+/* Frosted sticky topbar */
+html:not(.dark) .fi-topbar {
+    background-color: rgba(255, 255, 255, 0.88);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+html.dark .fi-topbar {
+    background-color: rgba(2, 6, 23, 0.85);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
+}
+
+/* Crisp global search field */
+html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp {
+    background-color: #f8fafc;
+    border-radius: 0.75rem;
+    box-shadow: inset 0 0 0 1px #cbd5e1;
+    transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp:hover {
+    background-color: #ffffff;
+    box-shadow: inset 0 0 0 1px #94a3b8;
+}
+
+html:not(.dark) .fi-topbar .fi-global-search .fi-input-wrp:focus-within {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25), inset 0 0 0 1.5px #d97706;
+}
+
+/* Clean elevated white surfaces — single crisp border (never double border + ring) */
+html:not(.dark) .fi-section,
+html:not(.dark) .fi-ta-ctn,
 html:not(.dark) .fi-modal-window,
 html:not(.dark) .fi-dropdown-panel,
-html:not(.dark) .fi-student-profile-card,
-html:not(.dark) .fi-student-profile-shell > .rounded-2xl,
-html:not(.dark) .fi-student-profile-page .grid > .overflow-hidden.rounded-2xl,
-html:not(.dark) .fi-ta-table-stacked-on-mobile > tbody > tr {
-    background-color: rgba(255, 255, 255, 0.72);
-    border-color: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(18px);
+html:not(.dark) .fi-ta-table-stacked-on-mobile > tbody > tr,
+html:not(.dark) .fi-my-lead-card,
+html:not(.dark) .fi-my-lead-panel {
+    background-color: #ffffff;
+    --tw-ring-color: #d5dde7;
+    backdrop-filter: none;
 }
 
 html:not(.dark) .fi-section,
 html:not(.dark) .fi-ta-ctn {
-    background-color: rgba(255, 255, 255, 0.9);
-    backdrop-filter: none;
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 20px -16px rgba(15, 23, 42, 0.16);
+}
+
+/* Clearly defined card/row dividers & borders on light surfaces */
+html:not(.dark) .fi-page .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html:not(.dark) .fi-page .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #e2e8f0;
+}
+
+html:not(.dark) .fi-page .ring-gray-950\/5,
+html:not(.dark) .fi-page .ring-gray-950\/\[0\.06\] {
+    --tw-ring-color: #d5dde7;
+}
+
+html:not(.dark) .fi-page .border-gray-100,
+html:not(.dark) .fi-page .border-slate-100 {
+    border-color: #e2e8f0;
+}
+
+html:not(.dark) .fi-page .border-gray-200,
+html:not(.dark) .fi-page .border-slate-200\/80 {
+    border-color: #d5dde7;
+}
+
+/* ── Zero visible scrollbars everywhere (smooth wheel/touch scrolling preserved) ── */
+html,
+body,
+.fi-sidebar,
+.fi-sidebar-nav,
+.fi-main-sidebar,
+.fi-tabs,
+.fi-ta-content-ctn,
+.fi-modal-content,
+.fi-dropdown-panel,
+.crm-wa-global-inbox__items,
+.crm-wa-thread__messages,
+.crm-hero__actions,
+.overflow-x-auto,
+.overflow-y-auto {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.fi-sidebar::-webkit-scrollbar,
+.fi-sidebar-nav::-webkit-scrollbar,
+.fi-main-sidebar::-webkit-scrollbar,
+.fi-tabs::-webkit-scrollbar,
+.fi-ta-content-ctn::-webkit-scrollbar,
+.fi-modal-content::-webkit-scrollbar,
+.fi-dropdown-panel::-webkit-scrollbar,
+.crm-wa-global-inbox__items::-webkit-scrollbar,
+.crm-wa-thread__messages::-webkit-scrollbar,
+.crm-hero__actions::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar,
+.overflow-y-auto::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+/* ── Global Filament Pages, Headers, Tabs, Tables, Forms & Modals Upgrade ── */
+/* Tighten top vertical spacing between our 1-row Back+Title bar, action buttons & main content (unlayered so Filament py-8/gap-y-8 never win) */
+.fi-page > .fi-crm-back {
+    padding-top: 0.75rem !important;
+    padding-bottom: 0.25rem !important;
+}
+
+.fi-page:has(> .fi-crm-back) .fi-page-header-main-ctn {
+    padding-top: 0.25rem !important;
+    padding-bottom: 1.5rem !important;
+    row-gap: 0.75rem !important;
+}
+
+.fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header:has(.fi-header-actions-ctn) {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    min-height: 0 !important;
+}
+
+.fi-page:has(> .fi-crm-back--with-title):not(:has(.fi-student-profile-shell)) .fi-header-actions-ctn {
+    margin-top: 0 !important;
+}
+
+.fi-header-heading {
+    @apply tracking-tight font-extrabold text-slate-950 dark:text-white;
+}
+
+.fi-header-subheading {
+    @apply text-slate-500 dark:text-slate-400;
+}
+
+/* Modern pill tabs across all resource & custom pages */
+html:not(.dark) .fi-tabs {
+    @apply rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 shadow-none ring-0;
+}
+
+html:not(.dark) .fi-tabs-item {
+    @apply rounded-xl font-semibold text-slate-600 transition duration-150;
+}
+
+html:not(.dark) .fi-tabs-item:hover {
+    @apply bg-white/70 text-slate-900;
+}
+
+html:not(.dark) .fi-tabs-item.fi-active {
+    @apply bg-white text-slate-950 shadow-xs ring-1 ring-slate-900/[0.06];
+}
+
+html:not(.dark) .fi-tabs-item.fi-active .fi-tabs-item-icon {
+    @apply text-amber-600;
+}
+
+/* Student Profile unified Navy active tab & clean frameless tab panel (no card-inside-card) */
+html:not(.dark) .fi-student-profile-tabs > .fi-tabs {
+    @apply flex-wrap gap-1 rounded-2xl border border-slate-200 bg-slate-100/90 p-1.5 shadow-none ring-0;
+}
+
+html:not(.dark) .fi-student-profile-tabs .fi-tabs-item.fi-active {
+    background-color: #0f172a;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    --tw-ring-color: transparent;
+}
+
+html:not(.dark) .fi-student-profile-tabs .fi-tabs-item.fi-active .fi-icon,
+html:not(.dark) .fi-student-profile-tabs .fi-tabs-item.fi-active .fi-tabs-item-icon {
+    color: #fbbf24;
+}
+
+html:not(.dark) .fi-student-profile-tabs .fi-sc-tabs-tab.fi-active {
+    margin-top: 0.75rem;
+    border: 0;
+    background-color: transparent;
+    padding: 0;
+    box-shadow: none;
+    --tw-ring-color: transparent;
+}
+
+/* Crisp Filament resource tables: generous cell breathing room so text never touches borders, clean header & dividers */
+html:not(.dark) .fi-ta-header-toolbar {
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.875rem 1.25rem !important;
+    gap: 0.75rem !important;
+}
+
+html:not(.dark) .fi-ta-table thead tr {
+    background-color: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+}
+
+html:not(.dark) .fi-ta-header-cell,
+html:not(.dark) .fi-ta-selection-cell {
+    background-color: transparent;
+    border-inline: 0 !important;
+}
+
+@media (min-width: 640px) {
+    .fi-ta-table thead th.fi-ta-header-cell {
+        padding: 0.8rem 1rem !important;
+        white-space: nowrap;
+    }
+
+    .fi-ta-table tbody td.fi-ta-cell {
+        padding: 0.85rem 1rem !important;
+        vertical-align: middle;
+    }
+
+    .fi-ta-table th.fi-ta-selection-cell,
+    .fi-ta-table td.fi-ta-selection-cell {
+        padding-inline-start: 1.25rem !important;
+        padding-inline-end: 0.5rem !important;
+    }
+
+    .fi-ta-table thead th:first-child:not(.fi-ta-selection-cell),
+    .fi-ta-table tbody td:first-child:not(.fi-ta-selection-cell) {
+        padding-inline-start: 1.25rem !important;
+    }
+
+    .fi-ta-table thead th:last-child,
+    .fi-ta-table tbody td:last-child,
+    .fi-ta-table td.fi-ta-actions-cell {
+        padding-inline-end: 1.25rem !important;
+    }
+}
+
+.fi-ta-actions {
+    gap: 0.75rem !important;
+}
+
+.fi-ta-pagination {
+    padding: 0.875rem 1.25rem !important;
+}
+
+/* Remove inner padding collision on Filament cell text wrappers */
+.fi-ta-text {
+    padding-inline: 0 !important;
+    padding-block: 0 !important;
+}
+
+html:not(.dark) .fi-ta-table tbody tr {
+    border-bottom: 1px solid #e2e8f0;
+    transition: background-color 120ms ease;
+}
+
+html:not(.dark) .fi-ta-table tbody tr:last-child {
+    border-bottom: 0;
+}
+
+html:not(.dark) .fi-ta-table tbody tr:hover {
+    background-color: rgba(254, 243, 199, 0.28);
+}
+
+html:not(.dark) .fi-ta-header-cell-label {
+    @apply text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600;
+}
+
+html:not(.dark) .fi-ta-cell {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Consistent header & divider styling for custom Blade tables across the CRM */
+html:not(.dark) .fi-page table:not(.fi-ta-table) thead {
+    background-color: #f1f5f9;
+}
+
+html:not(.dark) .fi-page table:not(.fi-ta-table) thead th {
+    color: #475569;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+html:not(.dark) .fi-page table:not(.fi-ta-table) tbody tr {
+    transition: background-color 120ms ease;
+}
+
+html:not(.dark) .fi-page table:not(.fi-ta-table) tbody tr:hover {
+    background-color: rgba(254, 243, 199, 0.24);
+}
+
+/* Keep filter trigger badge neatly positioned without clipping */
+.fi-ta-filters-trigger-action-ctn .fi-btn {
+    overflow: visible;
+}
+
+/* Comfortable padding on standalone native date/month/search inputs in custom pages */
+html:not(.dark) .fi-page input[type="date"]:not(.fi-input),
+html:not(.dark) .fi-page input[type="month"]:not(.fi-input) {
+    border: 1px solid #cbd5e1;
+    background-color: #f8fafc;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    color: #0f172a;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+html:not(.dark) .fi-page input[type="date"]:not(.fi-input):focus,
+html:not(.dark) .fi-page input[type="month"]:not(.fi-input):focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: #d97706;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+/* Crisp Filament form inputs, selects & search fields across ALL resource & custom pages */
+html:not(.dark) .fi-input-wrp {
+    background-color: #f8fafc;
+    border-radius: 0.75rem;
+    box-shadow: inset 0 0 0 1px #cbd5e1;
+    transition: box-shadow 150ms ease, background-color 150ms ease;
+}
+
+html:not(.dark) .fi-input-wrp:hover {
+    background-color: #ffffff;
+    box-shadow: inset 0 0 0 1px #94a3b8;
+}
+
+html:not(.dark) .fi-input-wrp:focus-within {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22), inset 0 0 0 1.5px #d97706;
+}
+
+/* Executive Student Search hero card */
+html:not(.dark) .fi-student-search-hero {
+    @apply relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0f172a] via-[#162544] to-[#0f172a] p-5 text-white shadow-md ring-1 ring-slate-800;
+}
+
+html:not(.dark) .fi-student-search-hero-icon {
+    @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/30;
+}
+
+html:not(.dark) .fi-student-search-hero-icon svg {
+    @apply text-amber-300;
+}
+
+html:not(.dark) .fi-student-search-hero-title {
+    @apply text-lg font-extrabold tracking-tight text-white;
+}
+
+html:not(.dark) .fi-student-search-hero-subtitle {
+    @apply mt-0.5 text-xs text-slate-300 sm:text-sm;
+}
+
+/* Keep comfortable readable max-width on ultra-wide screens while preserving full width on laptops */
+@media (min-width: 1680px) {
+    .fi-main {
+        max-width: 1600px;
+        margin-inline: auto;
+    }
+}
+
+/* Sleek unified Admin Login (/admin/login) matching Staff OTP & Student Portal aesthetic */
+html:not(.dark) .fi-simple-layout {
+    background-color: #0a1929;
+    background-image:
+        radial-gradient(640px 420px at 12% 10%, rgba(245, 158, 11, 0.16), transparent 65%),
+        radial-gradient(620px 420px at 88% 90%, rgba(56, 189, 248, 0.12), transparent 65%);
+}
+
+html:not(.dark) .fi-simple-main-ctn .fi-simple-main {
+    background-color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 1.5rem;
+    box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.45);
+}
+
+/* Reusable shimmer skeleton loader */
+@keyframes crm-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.crm-skeleton {
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+    background-size: 200% 100%;
+    animation: crm-shimmer 1.4s ease-in-out infinite;
+    border-radius: 0.625rem;
+}
+
+html.dark .crm-skeleton {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(255, 255, 255, 0.11) 50%, rgba(255, 255, 255, 0.05) 75%);
+    background-size: 200% 100%;
 }
 
 .fi-dropdown-panel,
@@ -3450,7 +3901,7 @@ html:not(.dark) .fi-ta-ctn {
 }
 
 html:not(.dark) .fi-student-profile-page .bg-slate-50 {
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: #f8fafc;
     color: #0f172a;
 }
 
@@ -3459,11 +3910,44 @@ html:not(.dark) .bg-amber-400.text-white {
     color: #111827;
 }
 
-html:not(.dark) .fi-my-lead-card,
-html:not(.dark) .fi-my-lead-panel,
-html:not(.dark) .crm-stat {
-    background-color: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(18px);
+/* Mobile-first phone ergonomics: crisp cards, zero iOS input zoom, clean modals & topbar */
+@media (max-width: 639px) {
+    .crm-ops-strip__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .fi-page-content {
+        padding-bottom: 1.25rem;
+    }
+
+    .fi-topbar {
+        padding-inline: 0.75rem !important;
+        gap: 0.5rem !important;
+    }
+
+    .fi-input,
+    input[type="text"],
+    input[type="tel"],
+    input[type="email"],
+    input[type="search"],
+    input[type="number"],
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+    .fi-modal-window {
+        border-radius: 1.5rem 1.5rem 0 0 !important;
+    }
+
+    .fi-ta-table-stacked-on-mobile > tbody > tr {
+        @apply rounded-2xl border border-slate-200/80 p-4 shadow-xs;
+    }
+
+    .fi-ta-table-stacked-on-mobile .fi-ta-actions .fi-btn,
+    .fi-ta-table-stacked-on-mobile .fi-ta-actions a {
+        @apply min-h-10 rounded-xl;
+    }
 }
 
 @media (max-width: 1023px) {

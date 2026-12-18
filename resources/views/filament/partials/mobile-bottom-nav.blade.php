@@ -12,32 +12,33 @@
         <div class="fi-mobile-bottom-nav__spacer" aria-hidden="true"></div>
 
         <nav
-            class="fi-mobile-bottom-nav__bar fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur-md dark:border-white/10 dark:bg-gray-900/95"
+            class="fi-mobile-bottom-nav__bar fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-md dark:border-white/10 dark:bg-slate-950/95"
             aria-label="Quick navigation"
         >
-            <div class="fi-mobile-bottom-nav__row flex w-full items-stretch justify-around px-1">
+            <div class="fi-mobile-bottom-nav__row flex w-full items-stretch justify-around gap-0.5 px-1.5 pt-1">
                 @foreach ($tabs as $tab)
                     <a
                         href="{{ $tab['url'] }}"
                         wire:navigate
                         @class([
-                            'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 transition touch-manipulation active:scale-95',
-                            'text-primary-600 dark:text-primary-400' => $tab['active'],
-                            'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' => ! $tab['active'],
+                            'relative flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition duration-150 touch-manipulation active:scale-95',
+                            'text-amber-700 dark:text-amber-400' => $tab['active'],
+                            'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' => ! $tab['active'],
                         ])
+                        @if ($tab['active']) aria-current="page" @endif
                     >
                         <span @class([
-                            'rounded-xl p-1.5 transition',
-                            'bg-primary-500/10 ring-1 ring-primary-500/20' => $tab['active'],
+                            'relative flex items-center justify-center rounded-full px-3 py-1 transition duration-150',
+                            'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300' => $tab['active'],
                         ])>
                             <x-filament::icon :icon="$tab['icon']" class="h-5 w-5" />
+                            @if (($tab['badge'] ?? null) > 0)
+                                <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-950">
+                                    {{ $tab['badge'] > 9 ? '9+' : $tab['badge'] }}
+                                </span>
+                            @endif
                         </span>
-                        <span class="flex h-7 w-full items-center justify-center text-center font-semibold leading-[1.05] {{ $labelSize }}">{{ $tab['label'] }}</span>
-                        @if (($tab['badge'] ?? null) > 0)
-                            <span class="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning-500 px-1 text-[9px] font-bold text-white">
-                                {{ $tab['badge'] > 9 ? '9+' : $tab['badge'] }}
-                            </span>
-                        @endif
+                        <span class="flex w-full items-center justify-center truncate text-center leading-tight {{ $labelSize }} {{ $tab['active'] ? 'font-bold' : 'font-medium' }}">{{ $tab['label'] }}</span>
                     </a>
                 @endforeach
 
@@ -46,9 +47,9 @@
                     <button
                         type="button"
                         onclick="window.Livewire && window.Livewire.dispatch('ask-crm-toggle')"
-                        class="relative flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-amber-600 transition active:scale-95 dark:text-amber-400"
+                        class="relative flex min-h-[3.25rem] min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-amber-700 transition active:scale-95 dark:text-amber-400"
                     >
-                        <span class="rounded-xl bg-amber-500/10 p-1.5 ring-1 ring-amber-500/20">
+                        <span class="flex items-center justify-center rounded-full bg-amber-500/15 px-3 py-1">
                             <x-filament::icon icon="heroicon-o-sparkles" class="h-5 w-5" />
                         </span>
                         <span class="w-full truncate text-center font-semibold leading-tight {{ $labelSize }}">Ask CRM</span>

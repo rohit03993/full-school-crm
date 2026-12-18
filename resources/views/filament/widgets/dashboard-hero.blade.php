@@ -41,9 +41,14 @@
                         @if (filled($metric['url'])) href="{{ $metric['url'] }}" wire:navigate @endif
                         @if (filled($metric['meta'])) title="{{ $metric['meta'] }}" @endif
                     >
-                        <span class="crm-hero__kpi-label">
-                            <x-filament::icon :icon="$metric['icon']" class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">{{ $metric['label'] }}</span>
+                        <span class="crm-hero__kpi-label justify-between">
+                            <span class="flex min-w-0 items-center gap-1.5">
+                                <x-filament::icon :icon="$metric['icon']" class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">{{ $metric['label'] }}</span>
+                            </span>
+                            @if (filled($metric['url']))
+                                <x-filament::icon icon="heroicon-m-arrow-up-right" class="h-3 w-3 shrink-0 opacity-45" />
+                            @endif
                         </span>
                         <span class="crm-hero__kpi-value">{{ $metric['value'] }}</span>
                         @if (filled($metric['meta']))

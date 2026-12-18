@@ -2,81 +2,87 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-3 pb-24 lg:max-w-6xl lg:space-y-4 lg:pb-6">
-  <div class="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-950/[0.06] sm:p-4 dark:bg-gray-900 dark:ring-white/10">
-    <div class="crm-seg" role="group" aria-label="Period">
-      <button
-        type="button"
-        wire:click="setPeriodToday"
-        @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'today'])
-      >
-        Today
-      </button>
-      <button
-        type="button"
-        wire:click="setPeriodThisWeek"
-        @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'week'])
-      >
-        This week
-      </button>
-      <button
-        type="button"
-        wire:click="setPeriodThisMonth"
-        @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'month'])
-      >
-        This month
-      </button>
-    </div>
+<div class="w-full space-y-4 pb-24 lg:pb-6">
+  <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-4 dark:border-white/10 dark:bg-slate-900">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="crm-seg" role="group" aria-label="Period">
+          <button
+            type="button"
+            wire:click="setPeriodToday"
+            @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'today'])
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            wire:click="setPeriodThisWeek"
+            @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'week'])
+          >
+            This week
+          </button>
+          <button
+            type="button"
+            wire:click="setPeriodThisMonth"
+            @class(['crm-seg__btn', 'crm-seg__btn--active' => $periodPreset === 'month'])
+          >
+            This month
+          </button>
+        </div>
 
-    <div class="relative mt-3">
-      <svg class="pointer-events-none absolute inset-y-0 start-3 my-auto h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.2-5.2m2.2-5.3a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z" />
-      </svg>
-      <input
-        type="search"
-        wire:model.live.debounce.300ms="search"
-        placeholder="Search student, mobile, enquiry no., staff"
-        aria-label="Search visits"
-        class="fi-crm-input block min-h-11 w-full ps-10"
-      />
-    </div>
-
-    <div class="mt-3 flex flex-wrap gap-2">
-      @foreach (['all' => 'All visits', 'prospect' => 'Lead visits', 'enrolled' => 'Student visits'] as $value => $label)
-        <button
-          type="button"
-          wire:click="$set('enrollmentFilter', '{{ $value }}')"
-          @class(['crm-chip', 'crm-chip--active' => $enrollmentFilter === $value])
-        >
-          {{ $label }}
-        </button>
-      @endforeach
-    </div>
-
-    <details class="group mt-3" @if ($periodPreset === 'custom') open @endif>
-      <summary class="flex min-h-9 cursor-pointer touch-manipulation list-none items-center justify-between gap-2 rounded-lg text-xs font-semibold text-gray-600 [&::-webkit-details-marker]:hidden dark:text-gray-300">
-        <span>Custom date range</span>
-        <svg class="h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-        </svg>
-      </summary>
-
-      <div class="mt-2 grid gap-3 sm:grid-cols-2">
-        <label class="block">
-          <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-gray-500 dark:text-gray-400">From</span>
-          <input type="date" wire:model.live="dateFrom" class="fi-crm-input mt-1 block min-h-11 w-full" />
-        </label>
-        <label class="block">
-          <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-gray-500 dark:text-gray-400">To</span>
-          <input type="date" wire:model.live="dateTo" class="fi-crm-input mt-1 block min-h-11 w-full" />
-        </label>
+        <div class="flex flex-wrap items-center gap-1.5">
+          @foreach (['all' => 'All visits', 'prospect' => 'Lead visits', 'enrolled' => 'Student visits'] as $value => $label)
+            <button
+              type="button"
+              wire:click="$set('enrollmentFilter', '{{ $value }}')"
+              @class(['crm-chip', 'crm-chip--active' => $enrollmentFilter === $value])
+            >
+              {{ $label }}
+            </button>
+          @endforeach
+        </div>
       </div>
-    </details>
 
-    <p class="mt-3 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary-500" aria-hidden="true"></span>
-      <span>Showing <strong class="font-semibold text-gray-700 dark:text-gray-200">{{ $periodLabel }}</strong></span>
-    </p>
+      <div class="relative w-full lg:w-80 lg:shrink-0">
+        <svg class="pointer-events-none absolute inset-y-0 start-3 my-auto h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.2-5.2m2.2-5.3a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z" />
+        </svg>
+        <input
+          type="search"
+          wire:model.live.debounce.300ms="search"
+          placeholder="Search student, mobile, enquiry no., staff"
+          aria-label="Search visits"
+          class="fi-crm-input block min-h-10 w-full ps-9 text-sm"
+        />
+      </div>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-white/10">
+      <p class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
+        <span>Showing <strong class="font-semibold text-slate-800 dark:text-slate-200">{{ $periodLabel }}</strong></span>
+      </p>
+
+      <details class="group w-full sm:w-auto" @if ($periodPreset === 'custom') open @endif>
+        <summary class="inline-flex min-h-8 cursor-pointer touch-manipulation list-none items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 [&::-webkit-details-marker]:hidden dark:text-slate-300 dark:hover:bg-white/10">
+          <span>Custom date range</span>
+          <svg class="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+          </svg>
+        </summary>
+
+        <div class="mt-2 grid gap-3 sm:grid-cols-2">
+          <label class="block">
+            <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">From</span>
+            <input type="date" wire:model.live="dateFrom" class="fi-crm-input mt-1 block min-h-10 w-full" />
+          </label>
+          <label class="block">
+            <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">To</span>
+            <input type="date" wire:model.live="dateTo" class="fi-crm-input mt-1 block min-h-10 w-full" />
+          </label>
+        </div>
+      </details>
+    </div>
   </div>
 
   <x-crm.stat-tiles :stats="[

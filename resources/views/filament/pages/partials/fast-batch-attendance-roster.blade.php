@@ -96,13 +96,18 @@
     }"
     class="space-y-3"
 >
-    <div class="fi-section space-y-3 rounded-2xl bg-white/95 px-3 py-3 shadow-sm ring-1 ring-gray-950/5 backdrop-blur dark:bg-gray-900/95 dark:ring-white/10 sm:px-4 lg:sticky lg:top-0 lg:z-10">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <p class="text-sm font-bold text-gray-950 dark:text-white">
-                    Class attendance today
-                </p>
-                <p class="text-[11px] text-gray-500 dark:text-gray-400">
+    <div class="fi-section space-y-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-sm dark:border-white/10 dark:bg-slate-900 sm:px-5 lg:sticky lg:top-0 lg:z-10">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-sm font-extrabold text-slate-950 dark:text-white">
+                        Class attendance today
+                    </p>
+                    <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        {{ $percentage }}% present · {{ $present }}/{{ $enrolled }}
+                    </span>
+                </div>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     Present = IN today. For students who did not come: mark Absent or Leave (Leave asks for a reason). After checkout / 8:00 PM auto-out, OUT stays highlighted.
                 </p>
             </div>
@@ -112,8 +117,9 @@
                     wire:click="startBulkManualIn"
                     wire:loading.attr="disabled"
                     wire:target="confirmManualIn"
-                    class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+                    class="inline-flex min-h-10 shrink-0 touch-manipulation items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-60"
                 >
+                    <x-filament::icon icon="heroicon-m-check-circle" class="h-4 w-4" />
                     <span wire:loading.remove wire:target="confirmManualIn">Check in remaining ({{ $absent }})</span>
                     <span wire:loading wire:target="confirmManualIn">Checking in…</span>
                 </button>

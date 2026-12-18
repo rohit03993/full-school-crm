@@ -15,8 +15,8 @@
             \App\Enums\ExamWindowStatus::Approved => 'bg-emerald-500/15 text-emerald-800 ring-emerald-500/20 dark:text-emerald-300',
         };
     @endphp
-    <div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-4xl lg:pb-6">
-        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:p-5">
+    <div class="w-full space-y-4 pb-24 lg:pb-6">
+        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <span class="inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 {{ $statusBadge }}">

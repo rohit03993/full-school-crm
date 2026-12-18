@@ -10,11 +10,13 @@
     <div class="crm-analytics" @if (! empty($poll)) wire:poll.{{ $poll }} @endif>
         <button
             type="button"
-            class="crm-analytics__toggle"
+            class="crm-analytics__toggle inline-flex items-center justify-center gap-2"
             wire:click="toggleAnalytics"
             aria-expanded="{{ $showAnalytics ? 'true' : 'false' }}"
         >
-            {{ $showAnalytics ? 'Hide analytics ▴' : 'Show analytics ▾' }}
+            <x-filament::icon icon="heroicon-m-chart-bar-square" class="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span>{{ $showAnalytics ? 'Hide analytics' : 'Show analytics' }}</span>
+            <x-filament::icon :icon="$showAnalytics ? 'heroicon-m-chevron-up' : 'heroicon-m-chevron-down'" class="h-3.5 w-3.5" />
         </button>
 
         @if ($showAnalytics)

@@ -16,17 +16,32 @@
 
             <div class="crm-ops-strip__grid">
                 @foreach ($tiles as $tile)
-                    @php $tag = filled($tile['url'] ?? null) ? 'a' : 'div'; @endphp
+                    @php
+                        $tag = filled($tile['url'] ?? null) ? 'a' : 'div';
+                        $icon = $tile['icon'] ?? null;
+                    @endphp
                     <{{ $tag }}
                         class="crm-ops-stat crm-ops-stat--{{ $tile['tone'] ?? 'neutral' }}"
                         @if (filled($tile['url'] ?? null)) href="{{ $tile['url'] }}" wire:navigate @endif
                         @if (filled($tile['meta'] ?? null)) title="{{ $tile['meta'] }}" @endif
                     >
-                        <span class="crm-ops-stat__value">{{ $tile['value'] }}</span>
-                        <span class="crm-ops-stat__label">{{ $tile['label'] }}</span>
-                        @if (filled($tile['meta'] ?? null))
-                            <span class="crm-ops-stat__meta">{{ $tile['meta'] }}</span>
-                        @endif
+                        <div class="crm-ops-stat__top">
+                            @if (filled($icon))
+                                <span class="crm-ops-stat__icon">
+                                    <x-filament::icon :icon="$icon" class="h-4 w-4" />
+                                </span>
+                            @endif
+                            @if (filled($tile['url'] ?? null))
+                                <x-filament::icon icon="heroicon-m-arrow-up-right" class="ms-auto h-3.5 w-3.5 text-slate-400" />
+                            @endif
+                        </div>
+                        <div class="min-w-0">
+                            <span class="crm-ops-stat__value block">{{ $tile['value'] }}</span>
+                            <span class="crm-ops-stat__label mt-1 block">{{ $tile['label'] }}</span>
+                            @if (filled($tile['meta'] ?? null))
+                                <span class="crm-ops-stat__meta mt-0.5 block">{{ $tile['meta'] }}</span>
+                            @endif
+                        </div>
                     </{{ $tag }}>
                 @endforeach
             </div>

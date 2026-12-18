@@ -1,10 +1,11 @@
-<div class="space-y-5">
-    <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
+<div class="space-y-4">
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0f172a] via-[#162544] to-[#0f172a] p-5 text-white shadow-md ring-1 ring-slate-800">
         <div class="flex flex-col gap-1">
-            <h2 class="text-base font-bold text-gray-950 dark:text-white">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Homework workspace</p>
+            <h2 class="text-lg font-extrabold tracking-tight text-white">
                 {{ $canManage ? 'Today’s homework desk' : 'Submit today’s homework' }}
             </h2>
-            <p class="text-sm text-gray-600 dark:text-gray-300">
+            <p class="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-300 sm:text-sm">
                 @if ($canManage)
                     Review teacher submissions, approve the ready subjects, and send one combined message to parents. Super Admin does not need to repeat this.
                 @else

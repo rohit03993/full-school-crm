@@ -31,39 +31,45 @@
 
     <div class="space-y-4 p-4 sm:p-5">
         @if ($hasClassSummary)
-            <div class="flex items-center gap-4 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-100">
-                <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-bold text-white">
-                    {{ (int) round((float) $summary['percentage']) }}%
-                </div>
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Class attendance</p>
-                    <p class="mt-0.5 text-sm text-emerald-800">
-                        {{ (int) $summary['present_days'] }} present
-                        · {{ (int) $summary['absent_days'] }} absent
-                        @if ((int) ($summary['leave_days'] ?? 0) > 0)
-                            · {{ (int) $summary['leave_days'] }} leave
-                        @endif
-                        of {{ (int) $summary['expected_days'] }} school days
-                    </p>
+            @php $attPct = min(100, max(0, (int) round((float) $summary['percentage']))); @endphp
+            <div class="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 to-white p-4">
+                <div class="flex items-center gap-4">
+                    <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-extrabold tabular-nums text-white shadow-sm">
+                        {{ $attPct }}%
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Class attendance</p>
+                        <p class="mt-0.5 text-sm font-medium text-emerald-950">
+                            {{ (int) $summary['present_days'] }} present
+                            · {{ (int) $summary['absent_days'] }} absent
+                            @if ((int) ($summary['leave_days'] ?? 0) > 0)
+                                · {{ (int) $summary['leave_days'] }} leave
+                            @endif
+                            of {{ (int) $summary['expected_days'] }} school days
+                        </p>
+                        <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-emerald-100">
+                            <div class="h-full rounded-full bg-emerald-500" style="width: {{ $attPct }}%"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div class="rounded-xl bg-navy-50 px-3 py-3 text-center">
-                    <p class="text-lg font-bold text-navy-900">{{ (int) $summary['present_days'] }}</p>
-                    <p class="text-[11px] font-semibold uppercase tracking-wide text-navy-500">Present</p>
+            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div class="rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-3 text-center">
+                    <p class="text-lg font-extrabold tabular-nums text-emerald-800">{{ (int) $summary['present_days'] }}</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Present</p>
                 </div>
-                <div class="rounded-xl bg-navy-50 px-3 py-3 text-center">
-                    <p class="text-lg font-bold text-navy-900">{{ (int) $summary['absent_days'] }}</p>
-                    <p class="text-[11px] font-semibold uppercase tracking-wide text-navy-500">Absent</p>
+                <div class="rounded-xl border border-rose-100 bg-rose-50/50 px-3 py-3 text-center">
+                    <p class="text-lg font-extrabold tabular-nums text-rose-700">{{ (int) $summary['absent_days'] }}</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-rose-600">Absent</p>
                 </div>
-                <div class="rounded-xl bg-navy-50 px-3 py-3 text-center">
-                    <p class="text-lg font-bold text-navy-900">{{ (int) ($summary['leave_days'] ?? 0) }}</p>
-                    <p class="text-[11px] font-semibold uppercase tracking-wide text-navy-500">Leave</p>
+                <div class="rounded-xl border border-amber-100 bg-amber-50/50 px-3 py-3 text-center">
+                    <p class="text-lg font-extrabold tabular-nums text-amber-800">{{ (int) ($summary['leave_days'] ?? 0) }}</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-amber-700">Leave</p>
                 </div>
-                <div class="rounded-xl bg-navy-50 px-3 py-3 text-center">
-                    <p class="text-lg font-bold text-navy-900">{{ (int) $summary['expected_days'] }}</p>
-                    <p class="text-[11px] font-semibold uppercase tracking-wide text-navy-500">Expected</p>
+                <div class="rounded-xl border border-navy-100 bg-navy-50/70 px-3 py-3 text-center">
+                    <p class="text-lg font-extrabold tabular-nums text-navy-900">{{ (int) $summary['expected_days'] }}</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-navy-500">Expected</p>
                 </div>
             </div>
         @elseif ($enrollment)

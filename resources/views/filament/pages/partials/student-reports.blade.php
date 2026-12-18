@@ -12,7 +12,7 @@
     $saveAction = ($reportMode ?? 'one') === 'one' ? 'saveSingleReport' : 'sendBulkReport';
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-4xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     <div class="grid grid-cols-3 gap-2">
         @foreach ([
             'one' => 'One student',

@@ -2,7 +2,7 @@
     use App\Enums\BatchStaffRole;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-3xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     @if (($pendingMarkEntries ?? []) !== [])
         <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-primary-500/20 dark:bg-gray-900 dark:ring-primary-500/30 sm:p-5">
             <h2 class="text-sm font-bold text-gray-950 dark:text-white">Enter marks</h2>

@@ -10,14 +10,20 @@ use App\Filament\Pages\AllCasesPage;
 use App\Filament\Pages\AttendancePage;
 use App\Filament\Pages\CallQueuePage;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\FeesDashboardPage;
 use App\Filament\Pages\FollowUpsPage;
 use App\Filament\Pages\HomeworkCheckPage;
 use App\Filament\Pages\MyLeadsPage;
 use App\Filament\Pages\MyMeetingsPage;
+use App\Filament\Pages\ParentFeeNoticesPage;
 use App\Filament\Pages\StudentSearchPage;
 use App\Filament\Pages\SubmitHomeworkPage;
+use App\Filament\Pages\WhatsAppInboxPage;
+use App\Filament\Resources\Admissions\AdmissionResource;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Filament\Resources\HomeworkAssignments\HomeworkAssignmentResource;
+use App\Filament\Resources\Students\StudentResource;
+use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
 use App\Models\User;
 use App\Services\CallQueueService;
 use Illuminate\Support\Facades\Auth;
@@ -39,6 +45,9 @@ final class CrmMobileBottomNav
             'calling' => self::callingTabs($currentPath, $dueCount),
             'academic' => self::academicTabs($user, $currentPath),
             'hybrid' => self::hybridTabs($currentPath, $dueCount),
+            'finance' => self::financeTabs($user, $currentPath),
+            'messaging' => self::messagingTabs($user, $currentPath),
+            'admissions' => self::admissionsTabs($user, $currentPath),
             default => self::defaultTabs($user, $currentPath, $dueCount),
         };
 
@@ -71,6 +80,26 @@ final class CrmMobileBottomNav
             return 'academic';
         }
 
+        $finance = in_array(StaffJobRole::Accountant->value, $jobs, true)
+            || in_array(StaffJobRole::FeeAdjuster->value, $jobs, true);
+
+        if ($finance) {
+            return 'finance';
+        }
+
+        $messaging = count(array_intersect(
+            $jobs,
+            array_map(fn (StaffJobRole $role): string => $role->value, StaffJobRole::whatsappRoles()),
+        )) > 0;
+
+        if ($messaging) {
+            return 'messaging';
+        }
+
+        if (in_array(StaffJobRole::AdmissionOfficer->value, $jobs, true)) {
+            return 'admissions';
+        }
+
         return 'default';
     }
 
@@ -81,9 +110,62 @@ final class CrmMobileBottomNav
     {
         return [
             self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
-            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page'),
-            self::tab('Leads', EnquiryResource::getUrl('index'), 'heroicon-o-inbox-stack', $currentPath, 'enquiries', visible: FeatureGate::enabled(LicenseFeature::Enquiries)),
-            self::tab('Follow-ups', FollowUpsPage::getUrl(), 'heroicon-o-bell-alert', $currentPath, 'follow-ups-page', badge: $dueCount > 0 ? $dueCount : null, visible: FeatureGate::enabled(LicenseFeature::Enquiries)),
+            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            self::tab('Leads', EnquiryResource::getUrl('index'), 'heroicon-o-inbox-stack', $currentPath, 'enquiries', visible: FeatureGate::enabled(LicenseFeature::Enquiries) && EnquiryResource::canAccess()),
+            self::tab('Follow-ups', FollowUpsPage::getUrl(), 'heroicon-o-bell-alert', $currentPath, 'follow-ups-page', badge: $dueCount > 0 ? $dueCount : null, visible: FeatureGate::enabled(LicenseFeature::Enquiries) && FollowUpsPage::canAccess()),
+            self::callOrCasesTab($user, $currentPath),
+        ];
+    }
+
+    /**
+     * Mobile-first bottom bar for Accountants and Fee Adjusters.
+     *
+     * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
+     */
+    private static function financeTabs(User $user, string $currentPath): array
+    {
+        return [
+            self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
+            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            self::tab('Fees', FeesDashboardPage::getUrl(), 'heroicon-o-banknotes', $currentPath, 'fees-dashboard', visible: FeesDashboardPage::canAccess()),
+            self::tab('Students', StudentResource::getUrl('index'), 'heroicon-o-users', $currentPath, 'students', visible: StudentResource::canAccess()),
+            self::callOrCasesTab($user, $currentPath),
+        ];
+    }
+
+    /**
+     * Mobile-first bottom bar for WhatsApp & Messaging Coordinators.
+     *
+     * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
+     */
+    private static function messagingTabs(User $user, string $currentPath): array
+    {
+        $canNotices = ParentFeeNoticesPage::canAccess();
+        $canCampaigns = WhatsAppCampaignResource::canAccess();
+
+        return [
+            self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
+            self::tab('Inbox', WhatsAppInboxPage::getUrl(), 'heroicon-o-chat-bubble-left-right', $currentPath, 'whatsapp-inbox', visible: WhatsAppInboxPage::canAccess()),
+            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            $canNotices
+                ? self::tab('Notices', ParentFeeNoticesPage::getUrl(), 'heroicon-o-bell-alert', $currentPath, 'parent-fee-notices', visible: true)
+                : self::tab('Campaigns', WhatsAppCampaignResource::getUrl('index'), 'heroicon-o-megaphone', $currentPath, 'whats-app-campaigns', visible: $canCampaigns),
+            self::callOrCasesTab($user, $currentPath),
+        ];
+    }
+
+    /**
+     * Mobile-first bottom bar for Admission Officers.
+     *
+     * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
+     */
+    private static function admissionsTabs(User $user, string $currentPath): array
+    {
+        return [
+            self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
+            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            self::tab('Admissions', AdmissionResource::getUrl('index'), 'heroicon-o-clipboard-document-check', $currentPath, 'admissions', visible: AdmissionResource::canAccess()),
+            self::tab('Students', StudentResource::getUrl('index'), 'heroicon-o-users', $currentPath, 'students', visible: StudentResource::canAccess()),
             self::callOrCasesTab($user, $currentPath),
         ];
     }

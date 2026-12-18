@@ -88,22 +88,22 @@
             @endforelse
         </div>
 
-        <div class="hidden overflow-x-auto rounded-xl ring-1 ring-gray-200 md:block dark:ring-white/10">
+        <div class="hidden overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 md:block dark:bg-gray-900 dark:ring-white/10">
             <table class="min-w-full text-left text-sm">
-                <thead class="bg-gray-50 text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                <thead class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-400">
                     <tr>
                         @foreach ($report['columns'] as $column)
-                            <th class="px-4 py-2.5 whitespace-nowrap">{{ $column }}</th>
+                            <th class="px-5 py-3.5 whitespace-nowrap">{{ $column }}</th>
                         @endforeach
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-white/10">
+                <tbody class="divide-y divide-slate-200/80 dark:divide-white/10">
                     @forelse ($previewRows as $row)
                         <tr class="bg-white dark:bg-gray-900">
                             @foreach ($row as $colIndex => $cell)
                                 @php $tone = $percentTone($colIndex, $cell); @endphp
                                 <td @class([
-                                    'px-4 py-2.5',
+                                    'px-5 py-3.5',
                                     'text-gray-700 dark:text-gray-300' => $tone === null,
                                     'font-semibold text-red-600 dark:text-red-400' => $tone === 'low',
                                     'font-semibold text-amber-600 dark:text-amber-400' => $tone === 'mid',

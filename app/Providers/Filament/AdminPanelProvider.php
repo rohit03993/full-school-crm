@@ -14,6 +14,7 @@ use App\Http\Middleware\EnsureLicenseActive;
 use App\Http\Middleware\LogoutStaffAfterDailyCutoff;
 use App\Support\CrmNavigation;
 use App\Support\InstituteSettings;
+use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -53,10 +54,13 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn (): ?string => InstituteSettings::panelLogoUrl())
             ->brandLogoHeight(fn (): string => InstituteSettings::panelLogoHeight())
             ->favicon(fn (): ?string => InstituteSettings::panelFaviconUrl())
+            ->font('DM Sans')
             ->colors([
                 'primary' => Color::Amber,
+                'gray' => Color::Slate,
             ])
-            ->darkMode(false)
+            ->darkMode(true)
+            ->defaultThemeMode(ThemeMode::Light)
             ->spa()
             ->sidebarCollapsibleOnDesktop()
             ->collapsibleNavigationGroups()
@@ -108,7 +112,8 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
-                fn (): string => view('filament.partials.pwa-topbar-install')->render(),
+                fn (): string => view('filament.partials.topbar-quick-actions')->render()
+                    .view('filament.partials.pwa-topbar-install')->render(),
             )
             ->renderHook(
                 PanelsRenderHook::PAGE_START,

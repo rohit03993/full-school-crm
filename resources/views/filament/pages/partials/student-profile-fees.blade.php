@@ -35,13 +35,34 @@
 
 <div wire:init="loadFeesTab">
 @if (! $feesTabLoaded)
-    <div class="flex items-center justify-center py-12">
-        <div class="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400">
-            <svg class="h-5 w-5 animate-spin text-primary-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-            </svg>
-            Loading fees…
+    <div class="space-y-4" role="status" aria-live="polite">
+        <span class="sr-only">Loading fees…</span>
+        <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-slate-900">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="space-y-2.5">
+                    <div class="crm-skeleton h-3 w-40"></div>
+                    <div class="crm-skeleton h-8 w-52"></div>
+                    <div class="crm-skeleton h-3 w-64 max-w-full"></div>
+                </div>
+                <div class="flex gap-2">
+                    <div class="crm-skeleton h-10 w-28 rounded-xl"></div>
+                    <div class="crm-skeleton h-10 w-24 rounded-xl"></div>
+                </div>
+            </div>
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div class="crm-skeleton h-14 w-full rounded-xl"></div>
+                <div class="crm-skeleton h-14 w-full rounded-xl"></div>
+                <div class="crm-skeleton h-14 w-full rounded-xl"></div>
+                <div class="crm-skeleton h-14 w-full rounded-xl"></div>
+            </div>
+        </div>
+        <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-slate-900">
+            <div class="crm-skeleton mb-3 h-4 w-36"></div>
+            <div class="space-y-2.5">
+                <div class="crm-skeleton h-12 w-full rounded-xl"></div>
+                <div class="crm-skeleton h-12 w-full rounded-xl"></div>
+                <div class="crm-skeleton h-12 w-full rounded-xl"></div>
+            </div>
         </div>
     </div>
 @elseif (! $enrollment)

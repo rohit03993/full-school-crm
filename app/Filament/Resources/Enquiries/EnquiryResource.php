@@ -136,14 +136,12 @@ class EnquiryResource extends Resource
                     ->placeholder('—')
                     ->badge()
                     ->color('info')
-                    ->toggleable()
-                    ->visibleFrom('lg'),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('classTag.name')
                     ->label('Class')
                     ->placeholder('—')
                     ->badge()
-                    ->toggleable()
-                    ->visibleFrom('lg'),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('course.name')
                     ->label('Course')
                     ->placeholder('Not decided')
@@ -170,7 +168,7 @@ class EnquiryResource extends Resource
                     ->label('Meeting for')
                     ->badge()
                     ->color('info')
-                    ->visibleFrom('lg')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->formatStateUsing(fn (?string $state): string => MeetingForOptions::label($state))
                     ->description(fn (Enquiry $record): ?string => $record->lead_source?->value === 'walk_in'
                         ? 'Walk-in'
@@ -187,10 +185,10 @@ class EnquiryResource extends Resource
                     })
                     ->formatStateUsing(fn (?VisitStatus $state): string => $state?->label() ?? '—'),
                 TextColumn::make('meetingWith.name')
-                    ->label('Assigned for calling')
+                    ->label('Assigned to')
                     ->placeholder('Not assigned')
                     ->description(fn (Enquiry $record): ?string => $record->calling_assigned_at
-                        ? 'Assigned '.$record->calling_assigned_at->format('d M Y')
+                        ? $record->calling_assigned_at->format('d M Y')
                         : null),
                 TextColumn::make('created_at')
                     ->label('Submitted')
@@ -439,7 +437,8 @@ class EnquiryResource extends Resource
             ])
             ->recordActions([
                 Action::make('assignForCalling')
-                    ->label('Assign for calling')
+                    ->label('Assign')
+                    ->modalHeading('Assign for calling')
                     ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                     ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign))
                     ->form([

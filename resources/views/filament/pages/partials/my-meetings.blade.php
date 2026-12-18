@@ -4,7 +4,7 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-3xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     @if (($callStats['uncalled'] ?? 0) > 0 || ($callStats['due_call_followups'] ?? 0) > 0)
         <a
             href="{{ MyLeadsPage::getUrl() }}"

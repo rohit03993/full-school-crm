@@ -2,11 +2,11 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-6xl space-y-4 pb-24 lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     @if ($canIssue)
-        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-            <h2 class="text-sm font-semibold text-gray-950 dark:text-white">Issue certificate</h2>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Search an enrolled student, choose type, then issue a PDF.</p>
+        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <h2 class="text-sm font-bold text-slate-950 dark:text-white">Issue certificate</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Search an enrolled student, choose type, then issue a PDF.</p>
 
             <div class="fi-crm-form mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div class="relative sm:col-span-2">
@@ -67,7 +67,7 @@
                     <button
                         type="button"
                         wire:click="issueCertificate"
-                        class="w-full rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+                        class="min-h-10 w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
                     >
                         Issue PDF
                     </button>
@@ -76,7 +76,7 @@
         </div>
     @endif
 
-    <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+    <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:px-5">
         <div class="fi-crm-form grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
                 <label class="text-xs font-semibold text-gray-600 dark:text-gray-400">Type</label>

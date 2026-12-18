@@ -149,11 +149,11 @@ class BatchResource extends Resource
                 TextColumn::make('section')
                     ->label('Section')
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('shift')
                     ->label('Shift')
                     ->formatStateUsing(fn (?BatchShift $state): string => $state?->label() ?? '—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('academicSession.name')
                     ->label('Session')
                     ->placeholder('—')
@@ -161,11 +161,13 @@ class BatchResource extends Resource
                 TextColumn::make('course.name')
                     ->label('Programme')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('trainer.name')
                     ->label('Faculty')
                     ->placeholder('—')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('lead_teacher_name')
                     ->label('Lead teacher')
                     ->state(function (Batch $record): string {
@@ -182,12 +184,14 @@ class BatchResource extends Resource
                     ->label('Start')
                     ->date('d M Y')
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('end_date')
                     ->label('End')
                     ->date('d M Y')
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('active_students_count')
                     ->label('Students')
                     ->counts('activeStudents')

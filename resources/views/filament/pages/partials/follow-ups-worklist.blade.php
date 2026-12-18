@@ -2,11 +2,16 @@
     /** @var \App\Services\FollowUpWorklistService $worklist */
 @endphp
 
-<div class="space-y-6 pb-24 lg:pb-6">
+<div class="space-y-5 pb-24 lg:pb-6">
     @if ($canViewAllFollowUps ?? false)
-        <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
-            <p class="font-semibold">Institute-wide follow-ups</p>
-            <p class="mt-1 text-sky-800 dark:text-sky-200">These are pending with the staff shown in each row — follow up with them if needed.</p>
+        <div class="flex items-start gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/90 px-4 py-3.5 text-sm text-sky-900 shadow-2xs dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                <x-filament::icon icon="heroicon-o-bell-alert" class="h-4 w-4" />
+            </span>
+            <div>
+                <p class="font-bold">Institute-wide follow-ups</p>
+                <p class="mt-0.5 text-xs leading-relaxed text-sky-800 dark:text-sky-200">These are pending with the staff shown in each row — follow up with them if needed.</p>
+            </div>
         </div>
     @endif
 

@@ -136,7 +136,21 @@
 
             <div class="crm-wa-global-inbox__items">
                 @if (! $inboxLoaded)
-                    <p class="crm-wa-global-inbox__empty">Loading chats…</p>
+                    <div class="space-y-2 p-3" role="status" aria-live="polite">
+                        <span class="sr-only">Loading chats…</span>
+                        @for ($i = 0; $i < 6; $i++)
+                            <div class="flex items-center gap-3 rounded-xl p-2">
+                                <div class="crm-skeleton h-10 w-10 shrink-0 rounded-full"></div>
+                                <div class="min-w-0 flex-1 space-y-2">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="crm-skeleton h-3.5 w-28"></div>
+                                        <div class="crm-skeleton h-2.5 w-10"></div>
+                                    </div>
+                                    <div class="crm-skeleton h-3 w-4/5"></div>
+                                </div>
+                            </div>
+                        @endfor
+                    </div>
                 @elseif ($conversations === [])
                     <div class="crm-wa-global-inbox__empty">
                         @if (($listFilter ?? 'all') === 'pending')

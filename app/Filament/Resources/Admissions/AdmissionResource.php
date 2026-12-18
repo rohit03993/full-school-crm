@@ -145,8 +145,9 @@ class AdmissionResource extends Resource
                     ->icon(Heroicon::OutlinedEye)
                     ->url(fn (Admission $record): string => static::getUrl('view', ['record' => $record])),
                 Action::make('studentProfile')
-                    ->label('Student Profile')
+                    ->label('Profile')
                     ->icon(Heroicon::OutlinedUser)
+                    ->color('gray')
                     ->url(fn (Admission $record): string => StudentProfilePage::getUrl([
                         'record' => $record->student_id,
                     ]).'?tab=documents'),

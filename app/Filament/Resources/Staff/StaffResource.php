@@ -230,42 +230,71 @@ class StaffResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
+            ->searchPlaceholder('Name, mobile, or Staff ID…')
             ->columns([
                 TextColumn::make('name')
+                    ->label('Staff Member')
                     ->searchable()
                     ->sortable()
+                    ->weight('semibold')
+                    ->description(fn (User $record): ?string => filled($record->staffProfile?->designation)
+                        ? trim((string) $record->staffProfile->designation)
+                        : null)
                     ->url(fn (User $record): string => StaffActivityPage::urlFor($record))
                     ->color('primary'),
-                TextColumn::make('mobile')
-                    ->label('Mobile')
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('roles.name')
-                    ->label('Roles')
-                    ->badge()
-                    ->formatStateUsing(function (string $state): string {
-                        if ($state === RoleName::SuperAdmin->value) {
-                            return RoleName::SuperAdmin->label();
-                        }
-
-                        if ($state === RoleName::Staff->value) {
-                            return 'Legacy staff (full ops)';
-                        }
-
-                        return StaffJobRole::tryFrom($state)?->label() ?? $state;
-                    })
-                    ->listWithLineBreaks()
-                    ->limitList(4),
-                TextColumn::make('staffProfile.designation')
-                    ->label('Designation')
-                    ->placeholder('—'),
                 TextColumn::make('staffProfile.employee_code')
                     ->label('Staff ID')
                     ->searchable()
-                    ->placeholder('—'),
-                IconColumn::make('is_active')
-                    ->label('Active')
-                    ->boolean(),
+                    ->placeholder('—')
+                    ->fontFamily('mono')
+                    ->badge()
+                    ->color('gray'),
+                TextColumn::make('display_roles')
+                    ->label('Roles')
+                    ->badge()
+                    ->state(function (User $record): array {
+                        $roleNames = $record->roles->pluck('name')->all();
+                        $hasSpecificRole = in_array(RoleName::SuperAdmin->value, $roleNames, true)
+                            || count(array_intersect($roleNames, StaffJobRole::values())) > 0;
+
+                        $labels = [];
+                        foreach ($roleNames as $roleName) {
+                            if ($roleName === RoleName::Staff->value && $hasSpecificRole) {
+                                continue;
+                            }
+
+                            if ($roleName === RoleName::SuperAdmin->value) {
+                                $labels[] = RoleName::SuperAdmin->label();
+                            } elseif ($roleName === RoleName::Staff->value) {
+                                $labels[] = 'Legacy staff (full ops)';
+                            } else {
+                                $labels[] = StaffJobRole::tryFrom($roleName)?->label() ?? $roleName;
+                            }
+                        }
+
+                        return $labels !== [] ? $labels : ['—'];
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        RoleName::SuperAdmin->label() => 'warning',
+                        StaffJobRole::Teacher->label(), StaffJobRole::AdmissionOfficer->label() => 'info',
+                        StaffJobRole::Accountant->label(), StaffJobRole::FeeAdjuster->label(),
+                        StaffJobRole::MessagingCoordinator->label(), StaffJobRole::WhatsappInbox->label(),
+                        StaffJobRole::WhatsappBulkCampaigns->label(), StaffJobRole::WhatsappFeeNotices->label() => 'success',
+                        StaffJobRole::Counsellor->label() => 'warning',
+                        StaffJobRole::AcademicCoordinator->label() => 'primary',
+                        default => 'gray',
+                    })
+                    ->wrap(),
+                TextColumn::make('mobile')
+                    ->label('Mobile')
+                    ->searchable()
+                    ->sortable()
+                    ->fontFamily('mono'),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Active' : 'Inactive')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
                 TextColumn::make('updated_at')
                     ->label('Updated')
                     ->dateTime('d M Y')
@@ -310,59 +339,6 @@ class StaffResource extends Resource
                             Notification::make()
                                 ->title('Synced to Face API')
                                 ->body('Staff ID '.$record->staffProfile?->employee_code.' is ready for kiosk enrollment.')
-                                ->success()
-                                ->send();
-                        } catch (Throwable $exception) {
-                            Notification::make()
-                                ->title('Face API sync failed')
-                                ->body($exception->getMessage())
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-            ])
-            ->headerActions([
-                Action::make('assignMissingStaffIds')
-                    ->label('Assign missing Staff IDs')
-                    ->icon(Heroicon::OutlinedHashtag)
-                    ->color('gray')
-                    ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::StaffManage))
-                    ->requiresConfirmation()
-                    ->modalHeading('Assign missing Staff IDs')
-                    ->modalDescription('Staff without a Staff ID get the next free number from 1001 upward. Anyone who already has an ID (STF012, etc.) is left unchanged. They will then appear on Staff attendance and can sync to Face/RFID.')
-                    ->action(function (): void {
-                        $result = app(StaffEmployeeCodeService::class)->backfillMissing();
-
-                        Notification::make()
-                            ->title('Staff IDs updated')
-                            ->body($result['assigned'].' assigned · '.$result['skipped'].' already had an ID')
-                            ->success()
-                            ->send();
-                    }),
-                Action::make('importStaff')
-                    ->label('Import staff')
-                    ->icon(Heroicon::OutlinedArrowUpTray)
-                    ->url(BulkStaffImportPage::getUrl())
-                    ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::StaffManage)),
-                Action::make('syncAllFaceVerify')
-                    ->label('Sync all to Face API')
-                    ->icon(Heroicon::OutlinedArrowPath)
-                    ->visible(fn (): bool => (bool) config('face_verify.enabled', false)
-                        && (Auth::user()?->hasRole(RoleName::SuperAdmin->value) ?? false))
-                    ->requiresConfirmation()
-                    ->action(function (): void {
-                        $users = User::query()
-                            ->where('is_active', true)
-                            ->whereHas('staffProfile', fn (Builder $q) => $q->whereNotNull('employee_code')->where('employee_code', '!=', ''))
-                            ->with('staffProfile')
-                            ->get();
-
-                        try {
-                            $result = app(FaceVerifyGateService::class)->syncStaffMembers($users);
-
-                            Notification::make()
-                                ->title('Staff synced to Face API')
-                                ->body(($result['synced'] ?? 0).' staff member(s) synced.')
                                 ->success()
                                 ->send();
                         } catch (Throwable $exception) {

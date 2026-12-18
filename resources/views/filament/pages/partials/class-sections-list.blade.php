@@ -5,7 +5,7 @@
     $groupedSections = $sections->groupBy(fn ($batch) => $batch->course_id ?? 0);
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-5xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="grid flex-1 grid-cols-3 gap-3">
             @foreach ([

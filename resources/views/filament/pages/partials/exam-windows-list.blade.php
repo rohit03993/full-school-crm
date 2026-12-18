@@ -2,7 +2,7 @@
     use App\Enums\ExamWindowStatus;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-4 pb-24 lg:max-w-5xl lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex-1">
             <p class="text-sm text-gray-600 dark:text-gray-400">

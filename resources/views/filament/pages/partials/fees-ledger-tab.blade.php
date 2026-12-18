@@ -1,29 +1,29 @@
-<div class="space-y-6">
-    <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
+<div class="space-y-4">
+    <div class="fi-section rounded-2xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Period</p>
-                <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Period</p>
+                <p class="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     Same dates as Overview · {{ $summary['range_label'] ?? $this->periodLabel() }}
                 </p>
             </div>
-            <form wire:submit="applyLedgerFilters" class="flex flex-wrap items-end gap-4">
+            <form wire:submit="applyLedgerFilters" class="flex flex-wrap items-end gap-3">
                 <div>
-                    <label class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" for="ledger-from">From</label>
+                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="ledger-from">From</label>
                     <input
                         id="ledger-from"
                         type="date"
                         wire:model="fromDate"
-                        class="mt-1 block rounded-lg border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-white"
+                        class="fi-crm-input mt-1 block text-sm"
                     />
                 </div>
                 <div>
-                    <label class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" for="ledger-to">To</label>
+                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="ledger-to">To</label>
                     <input
                         id="ledger-to"
                         type="date"
                         wire:model="toDate"
-                        class="mt-1 block rounded-lg border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/10 dark:bg-gray-900 dark:text-white"
+                        class="fi-crm-input mt-1 block text-sm"
                     />
                 </div>
                 <x-filament::button type="submit" size="sm">Apply</x-filament::button>
@@ -31,22 +31,22 @@
         </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Journal entries</p>
-            <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ (int) ($ledgerSummary['entry_count'] ?? 0) }}</p>
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="fi-section rounded-2xl border-t-2 border-t-slate-400 px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Journal entries</p>
+            <p class="mt-1.5 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">{{ (int) ($ledgerSummary['entry_count'] ?? 0) }}</p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Total collected</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">₹{{ number_format((float) ($ledgerSummary['total_collected'] ?? 0), 2) }}</p>
+        <div class="fi-section rounded-2xl border-t-2 border-t-emerald-500 px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total collected</p>
+            <p class="mt-1.5 text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">₹{{ number_format((float) ($ledgerSummary['total_collected'] ?? 0), 2) }}</p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Cash collected</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">₹{{ number_format((float) ($ledgerSummary['cash_collected'] ?? 0), 2) }}</p>
+        <div class="fi-section rounded-2xl border-t-2 border-t-amber-500 px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash collected</p>
+            <p class="mt-1.5 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">₹{{ number_format((float) ($ledgerSummary['cash_collected'] ?? 0), 2) }}</p>
         </div>
-        <div class="fi-section rounded-xl px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Bank / UPI collected</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">₹{{ number_format((float) ($ledgerSummary['bank_collected'] ?? 0), 2) }}</p>
+        <div class="fi-section rounded-2xl border-t-2 border-t-sky-500 px-4 py-4 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 sm:px-5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bank / UPI collected</p>
+            <p class="mt-1.5 text-2xl font-extrabold tabular-nums text-sky-700 dark:text-sky-400">₹{{ number_format((float) ($ledgerSummary['bank_collected'] ?? 0), 2) }}</p>
         </div>
     </div>
 

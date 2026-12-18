@@ -2,7 +2,7 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-lg space-y-3 pb-24 lg:max-w-3xl lg:space-y-4 lg:pb-6">
+<div class="w-full space-y-3 pb-24 lg:space-y-4 lg:pb-6">
     <x-crm.stat-tiles :stats="[
         ['label' => 'Total', 'value' => $stats['total'] ?? 0, 'tone' => 'primary'],
         ['label' => 'Uncalled', 'value' => $stats['uncalled'] ?? 0, 'tone' => 'success'],

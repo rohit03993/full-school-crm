@@ -39,7 +39,7 @@
         </div>
     </div>
 
-    <div class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+    <div class="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
         {{-- Mobile cards --}}
         <div class="space-y-2 p-3 lg:hidden">
             @forelse ($rows as $row)
@@ -140,29 +140,29 @@
         {{-- Desktop table --}}
         <div class="hidden overflow-x-auto lg:block">
             <table class="w-full text-left text-sm">
-                <thead class="bg-gray-50 text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                <thead class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
                     <tr>
-                        <th class="px-4 py-3">Staff ID</th>
-                        <th class="px-4 py-3">Name</th>
-                        <th class="px-4 py-3">Designation</th>
-                        <th class="px-4 py-3">Mobile</th>
-                        <th class="px-4 py-3">IN</th>
-                        <th class="px-4 py-3">OUT</th>
-                        <th class="px-4 py-3">Status</th>
-                        <th class="px-4 py-3">Source</th>
-                        <th class="px-4 py-3 text-right">Mark</th>
+                        <th class="px-5 py-3.5">Staff ID</th>
+                        <th class="px-5 py-3.5">Name</th>
+                        <th class="px-5 py-3.5">Designation</th>
+                        <th class="px-5 py-3.5">Mobile</th>
+                        <th class="px-5 py-3.5">IN</th>
+                        <th class="px-5 py-3.5">OUT</th>
+                        <th class="px-5 py-3.5">Status</th>
+                        <th class="px-5 py-3.5">Source</th>
+                        <th class="px-5 py-3.5 text-right">Mark</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                <tbody class="divide-y divide-slate-200/80 dark:divide-gray-800">
                     @forelse ($rows as $row)
                         <tr wire:key="staff-att-{{ $row['id'] }}-{{ $date }}">
-                            <td class="px-4 py-3 font-mono text-xs">{{ $row['employee_code'] }}</td>
-                            <td class="px-4 py-3 font-medium">{{ $row['name'] }}</td>
-                            <td class="px-4 py-3 text-gray-600 dark:text-gray-300">{{ $row['designation'] ?: '—' }}</td>
-                            <td class="px-4 py-3">{{ $row['mobile'] ?: '—' }}</td>
-                            <td class="px-4 py-3 text-emerald-700 dark:text-emerald-300">{{ $row['checked_in_at'] ?: '—' }}</td>
-                            <td class="px-4 py-3 text-rose-700 dark:text-rose-300">{{ $row['checked_out_at'] ?: '—' }}</td>
-                            <td class="px-4 py-3">
+                            <td class="px-5 py-3.5 font-mono text-xs text-slate-600 dark:text-slate-300">{{ $row['employee_code'] }}</td>
+                            <td class="px-5 py-3.5 font-semibold text-slate-950 dark:text-white">{{ $row['name'] }}</td>
+                            <td class="px-5 py-3.5 text-slate-600 dark:text-gray-300">{{ $row['designation'] ?: '—' }}</td>
+                            <td class="px-5 py-3.5 tabular-nums text-slate-700 dark:text-slate-200">{{ $row['mobile'] ?: '—' }}</td>
+                            <td class="px-5 py-3.5 font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{{ $row['checked_in_at'] ?: '—' }}</td>
+                            <td class="px-5 py-3.5 font-semibold tabular-nums text-rose-700 dark:text-rose-300">{{ $row['checked_out_at'] ?: '—' }}</td>
+                            <td class="px-5 py-3.5">
                                 <span @class([
                                     'inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1',
                                     'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-200 dark:ring-emerald-500/30' => in_array($row['status_key'], ['inside', 'left'], true),
@@ -172,8 +172,8 @@
                                     {{ $row['status_label'] ?? '—' }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3 text-gray-500">{{ $row['source_label'] ?? ($row['punch_source'] ?: '—') }}</td>
-                            <td class="px-4 py-3">
+                            <td class="px-5 py-3.5 text-slate-500">{{ $row['source_label'] ?? ($row['punch_source'] ?: '—') }}</td>
+                            <td class="px-5 py-3.5">
                                 <div class="flex justify-end">
                                     @if ($canMarkToday)
                                         <div class="inline-flex overflow-hidden rounded-lg bg-gray-100 p-0.5 ring-1 ring-gray-200/80 dark:bg-white/5 dark:ring-white/10">

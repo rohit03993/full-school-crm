@@ -1,16 +1,27 @@
 <section class="crm-wa-global-inbox__chat" aria-label="Selected conversation" @if ($chatOpen) wire:poll.10s.visible="pollThread" @endif>
-    <div wire:loading.flex wire:target="openChatFromList,openChat" class="crm-wa-global-inbox__placeholder">
-        <p class="text-sm text-gray-500 dark:text-gray-400">Opening chat…</p>
+    <div wire:loading.flex wire:target="openChatFromList,openChat" class="flex min-h-0 flex-1 flex-col bg-[#f4f6f9] dark:bg-slate-950">
+        <div class="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-3 dark:border-white/10 dark:bg-slate-900">
+            <div class="crm-skeleton h-10 w-10 shrink-0 rounded-full"></div>
+            <div class="flex-1 space-y-2">
+                <div class="crm-skeleton h-3.5 w-36"></div>
+                <div class="crm-skeleton h-2.5 w-24"></div>
+            </div>
+        </div>
+        <div class="flex-1 space-y-3 p-5">
+            <div class="crm-skeleton h-14 w-3/5 rounded-2xl"></div>
+            <div class="crm-skeleton ms-auto h-12 w-1/2 rounded-2xl"></div>
+            <div class="crm-skeleton h-16 w-2/3 rounded-2xl"></div>
+        </div>
     </div>
 
     @if (! $chatOpen)
         <div wire:loading.remove wire:target="openChatFromList,openChat" class="crm-wa-global-inbox__placeholder crm-wa-global-inbox__placeholder--desktop">
-            <div class="crm-wa-global-inbox__placeholder-icon">
+            <div class="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/25 dark:text-emerald-300">
                 <x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="h-8 w-8" />
             </div>
-            <p class="text-base font-semibold text-gray-900 dark:text-white">Select a chat</p>
-            <p class="mt-2 max-w-sm text-sm text-gray-500 dark:text-gray-400">
-                Pick a conversation to read messages or reply within the 24-hour window.
+            <p class="mt-4 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">Select a chat</p>
+            <p class="mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                Pick a conversation from the left to read messages, view profile details, or reply within the 24-hour window.
             </p>
         </div>
     @else

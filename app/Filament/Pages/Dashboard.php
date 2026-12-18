@@ -54,10 +54,10 @@ class Dashboard extends BaseDashboard
             LicenseStatusWidget::class,
             DashboardHeroWidget::class,
             DashboardTodayPulseWidget::class,
-            DashboardSpecialDaysWidget::class,
-            HomeworkCheckReportWidget::class,
             CrmFinanceStatsWidget::class,
             CrmLeadStatsWidget::class,
+            DashboardSpecialDaysWidget::class,
+            HomeworkCheckReportWidget::class,
         ];
     }
 }

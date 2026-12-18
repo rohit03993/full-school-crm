@@ -2,18 +2,18 @@
     use App\Filament\Pages\StudentProfilePage;
 @endphp
 
-<div class="mx-auto max-w-6xl space-y-4 pb-24 lg:pb-6">
+<div class="w-full space-y-4 pb-24 lg:pb-6">
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         @foreach ([
-            ['label' => 'Total calls', 'value' => $summary['total'] ?? 0, 'tone' => ''],
-            ['label' => 'Connected', 'value' => $summary['connected'] ?? 0, 'tone' => 'text-emerald-700 dark:text-emerald-400'],
-            ['label' => 'Not connected', 'value' => $summary['not_connected'] ?? 0, 'tone' => 'text-danger-600 dark:text-danger-400'],
-            ['label' => 'New calls', 'value' => $summary['new_calls'] ?? 0, 'tone' => 'text-primary-700 dark:text-primary-400'],
-            ['label' => 'Follow-up calls', 'value' => $summary['followup_calls'] ?? 0, 'tone' => 'text-amber-700 dark:text-amber-400'],
+            ['label' => 'Total calls', 'value' => $summary['total'] ?? 0, 'tone' => '', 'accent' => 'border-t-slate-400'],
+            ['label' => 'Connected', 'value' => $summary['connected'] ?? 0, 'tone' => 'text-emerald-700 dark:text-emerald-400', 'accent' => 'border-t-emerald-500'],
+            ['label' => 'Not connected', 'value' => $summary['not_connected'] ?? 0, 'tone' => 'text-danger-600 dark:text-danger-400', 'accent' => 'border-t-rose-500'],
+            ['label' => 'New calls', 'value' => $summary['new_calls'] ?? 0, 'tone' => 'text-primary-700 dark:text-primary-400', 'accent' => 'border-t-sky-500'],
+            ['label' => 'Follow-up calls', 'value' => $summary['followup_calls'] ?? 0, 'tone' => 'text-amber-700 dark:text-amber-400', 'accent' => 'border-t-amber-500'],
         ] as $stat)
-            <div class="rounded-xl bg-white px-3 py-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $stat['label'] }}</p>
-                <p @class(['mt-1 text-2xl font-bold text-gray-950 dark:text-white', $stat['tone']])>{{ $stat['value'] }}</p>
+            <div @class(['rounded-2xl border-t-2 bg-white px-4 py-3.5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10', $stat['accent']])>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $stat['label'] }}</p>
+                <p @class(['mt-1.5 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white', $stat['tone']])>{{ $stat['value'] }}</p>
             </div>
         @endforeach
     </div>
