@@ -36,12 +36,27 @@
     }
     $questionCount = count($button['questions'] ?? []);
     $usedLeadFields = collect($button['questions'] ?? [])->pluck('saves_as')->all();
+    $kindClass = match ($action) {
+        'menu' => 'crm-map__kind--menu',
+        'handoff' => 'crm-map__kind--handoff',
+        default => 'crm-map__kind--questions',
+    };
+    $kindLabel = match ($action) {
+        'menu' => count($children).' '.(count($children) === 1 ? 'button' : 'buttons'),
+        'handoff' => 'Office reply',
+        default => $questionCount.' '.($questionCount === 1 ? 'question' : 'questions'),
+    };
+    $hasImage = trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear']);
+    $hasDoc = trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear']);
 @endphp
 <section class="crm-map__path {{ $open ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $wire }}">
     <button type="button" class="crm-map__acc" @if ($depth === 1) wire:click="previewChatButton({{ (int) $index }})" @else wire:click="previewNext('{{ $nestPath }}')" @endif>
         <span class="crm-map__no">{{ (int) $index + 1 }}</span>
         <span class="crm-map__acc-copy">
-            <strong>If they tap {{ $pathTitle }}</strong>
+            <span class="crm-map__acc-top">
+                <strong>If they tap {{ $pathTitle }}</strong>
+                <span class="crm-map__kind {{ $kindClass }}">{{ $kindLabel }}</span>
+            </span>
             <small>{{ $pathSummary }}</small>
         </span>
         <em>{{ $open ? 'Hide' : 'Open' }}</em>
@@ -65,23 +80,31 @@
                 </label>
             </div>
             <div class="crm-map__pair crm-map__files">
-                <div>
-                    <span class="crm-flow__label">Photo, JPG or PNG, up to 5 MB</span>
-                    @if (trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear']))
-                        <p class="crm-flow__locked">{{ $button['image_name'] }}</p>
-                        <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'image')">Remove photo</button>
+                <div class="crm-map__filebox {{ $hasImage ? 'has-file' : '' }}">
+                    <div class="crm-map__filehead">
+                        <span class="crm-flow__label" style="margin-bottom:0;">Photo, JPG or PNG, up to 5 MB</span>
+                        @if ($hasImage)
+                            <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'image')">Remove photo</button>
+                        @endif
+                    </div>
+                    @if ($hasImage)
+                        <span class="crm-map__filebadge">{{ $button['image_name'] }}</span>
                     @endif
-                    <input type="file" wire:model="chatButtons.{{ $wire }}.image_file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" class="crm-flow__field" />
-                    <span class="crm-flow__locked" wire:loading wire:target="chatButtons.{{ $wire }}.image_file">Adding photo…</span>
+                    <input type="file" wire:model="chatButtons.{{ $wire }}.image_file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" class="crm-map__fileinput" />
+                    <span class="crm-flow__locked" style="margin-top:0;" wire:loading wire:target="chatButtons.{{ $wire }}.image_file">Adding photo…</span>
                 </div>
-                <div>
-                    <span class="crm-flow__label">PDF, up to 12 MB</span>
-                    @if (trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear']))
-                        <p class="crm-flow__locked">{{ $button['document_name'] }}</p>
-                        <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'document')">Remove PDF</button>
+                <div class="crm-map__filebox {{ $hasDoc ? 'has-file' : '' }}">
+                    <div class="crm-map__filehead">
+                        <span class="crm-flow__label" style="margin-bottom:0;">PDF, up to 12 MB</span>
+                        @if ($hasDoc)
+                            <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'document')">Remove PDF</button>
+                        @endif
+                    </div>
+                    @if ($hasDoc)
+                        <span class="crm-map__filebadge">{{ $button['document_name'] }}</span>
                     @endif
-                    <input type="file" wire:model="chatButtons.{{ $wire }}.document_file" accept="application/pdf,.pdf" class="crm-flow__field" />
-                    <span class="crm-flow__locked" wire:loading wire:target="chatButtons.{{ $wire }}.document_file">Adding PDF…</span>
+                    <input type="file" wire:model="chatButtons.{{ $wire }}.document_file" accept="application/pdf,.pdf" class="crm-map__fileinput" />
+                    <span class="crm-flow__locked" style="margin-top:0;" wire:loading wire:target="chatButtons.{{ $wire }}.document_file">Adding PDF…</span>
                 </div>
             </div>
             @if ($action === 'handoff')

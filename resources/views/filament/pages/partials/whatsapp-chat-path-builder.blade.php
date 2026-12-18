@@ -77,7 +77,48 @@
     }
 @endphp
 
-<button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
+<div class="crm-flow__topbar">
+    <div class="crm-flow__topbar-left">
+        <button type="button" wire:click="builderBack" class="crm-flow__back">← Back</button>
+        <h2 class="crm-flow__topbar-title">{{ trim((string) ($flowName ?? '')) !== '' ? $flowName : 'New WhatsApp flow' }}</h2>
+        @if ($previewWord !== '')
+            <span class="crm-flow__chip">{{ $previewWord }}</span>
+        @endif
+    </div>
+    <div class="crm-flow__actions">
+        <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="crm-flow__ghost">
+            <span wire:loading.remove wire:target="save">Save here only</span>
+            <span wire:loading wire:target="save">Saving…</span>
+        </button>
+        <button type="button" wire:click="publish" wire:loading.attr="disabled" wire:target="publish" class="crm-flow__btn">
+            <span wire:loading.remove wire:target="publish">Put this on WhatsApp</span>
+            <span wire:loading wire:target="publish">Turning on…</span>
+        </button>
+    </div>
+</div>
+
+@if ($previewChain !== [])
+    <div class="crm-flow__crumbs" aria-label="Current editing path">
+        <span class="crm-flow__crumb-label">Editing path</span>
+        <span class="crm-flow__chip">{{ $previewWord !== '' ? $previewWord : 'word' }}</span>
+        @foreach ($previewChain as $chainIndex => $chainStep)
+            @php
+                $crumbTitle = trim((string) ($chainStep['node']['title'] ?? ''));
+                $crumbTitle = $crumbTitle !== '' ? $crumbTitle : 'Button';
+                $isCurrentCrumb = $chainIndex === array_key_last($previewChain);
+            @endphp
+            <span class="crm-flow__crumb-sep" aria-hidden="true">→</span>
+            @if ($isCurrentCrumb)
+                <span class="crm-flow__crumb-btn is-current">{{ $crumbTitle }}</span>
+            @elseif ($chainIndex === 0)
+                <button type="button" wire:click="previewChatButton({{ $previewIndex }})" class="crm-flow__crumb-btn">{{ $crumbTitle }}</button>
+            @else
+                <button type="button" wire:click="previewNext('{{ $chainStep['prefix'] }}')" class="crm-flow__crumb-btn">{{ $crumbTitle }}</button>
+            @endif
+        @endforeach
+    </div>
+@endif
+
 <div class="crm-flow__work">
     <div class="crm-map">
         <section class="crm-flow__step">
@@ -162,7 +203,7 @@
     <aside class="crm-flow__preview">
         <div class="crm-wa">
             <div class="crm-wa__top">
-                <span class="crm-wa__dot"></span>
+                <span class="crm-wa__dot">S</span>
                 <div>
                     <strong>School</strong>
                     <small>What the parent sees</small>
@@ -187,10 +228,10 @@
                         $menuText = trim((string) ($menuNode['menu_message'] ?? ''));
                     @endphp
                     @if (trim((string) ($menuNode['image_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $menuNode['image_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">Photo: {{ $menuNode['image_name'] }}</p>
                     @endif
                     @if (trim((string) ($menuNode['document_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $menuNode['document_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">PDF: {{ $menuNode['document_name'] }}</p>
                     @endif
                     <p class="crm-wa__msg crm-wa__msg--school">{{ $menuText !== '' ? $menuText : 'Choose one.' }}</p>
                     <div class="crm-wa__block">
@@ -210,19 +251,19 @@
                 @endforeach
                 @if ($previewAction === 'handoff')
                     @if (trim((string) ($preview['image_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $preview['image_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">Photo: {{ $preview['image_name'] }}</p>
                     @endif
                     @if (trim((string) ($preview['document_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $preview['document_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">PDF: {{ $preview['document_name'] }}</p>
                     @endif
                     <p class="crm-wa__msg crm-wa__msg--school">{{ trim((string) ($preview['handoff_message'] ?? '')) !== '' ? $preview['handoff_message'] : 'Please wait. The office will reply in this chat.' }}</p>
                     <p class="crm-wa__msg crm-wa__msg--school">Then the office gets a bell.</p>
                 @elseif ($previewAction === 'questions')
                     @if (trim((string) ($preview['image_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">Photo: {{ $preview['image_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">Photo: {{ $preview['image_name'] }}</p>
                     @endif
                     @if (trim((string) ($preview['document_name'] ?? '')) !== '')
-                        <p class="crm-wa__msg crm-wa__msg--school">PDF: {{ $preview['document_name'] }}</p>
+                        <p class="crm-wa__msg crm-wa__msg--school crm-wa__msg--media">PDF: {{ $preview['document_name'] }}</p>
                     @endif
                     @php $shownQuestion = false; @endphp
                     @foreach (is_array($preview['questions'] ?? null) ? $preview['questions'] : [] as $question)
