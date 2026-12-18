@@ -5,6 +5,7 @@ const intervalEl = document.getElementById('intervalMinutes');
 const autoRefreshEl = document.getElementById('autoClickRefresh');
 const saveBtn = document.getElementById('saveBtn');
 const syncBtn = document.getElementById('syncBtn');
+const syncAllBtn = document.getElementById('syncAllBtn');
 const statusBox = document.getElementById('statusBox');
 const lastSyncCard = document.getElementById('lastSyncCard');
 const lastSyncMessage = document.getElementById('lastSyncMessage');
@@ -102,6 +103,37 @@ syncBtn.addEventListener('click', async () => {
   } catch (err) {
     showStatus('Refresh your LeadSquared tab once and try again.', 'err');
   } finally {
+    syncBtn.disabled = false;
+  }
+});
+
+syncAllBtn.addEventListener('click', async () => {
+  syncAllBtn.disabled = true;
+  syncBtn.disabled = true;
+  showStatus('Syncing all pages from Manage Contacts...', 'info');
+
+  try {
+    await saveSettings();
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+    if (!tab?.id || !tab.url || !/leadsquared\.com\/LeadManagement/i.test(tab.url)) {
+      showStatus('Open LeadSquared → Manage Contacts first, then click Sync All Pages.', 'err');
+      return;
+    }
+
+    const res = await chrome.tabs.sendMessage(tab.id, { type: 'LSQ_TRIGGER_SYNC_ALL_PAGES' });
+
+    if (res?.success) {
+      showStatus(res.message || 'All pages synced to CRM.', 'ok');
+      const stored = await chrome.storage.local.get(['lastSync']);
+      renderLastSync(stored.lastSync);
+    } else {
+      showStatus(res?.message || 'Sync did not complete.', 'err');
+    }
+  } catch (err) {
+    showStatus('Refresh your LeadSquared tab once and try again.', 'err');
+  } finally {
+    syncAllBtn.disabled = false;
     syncBtn.disabled = false;
   }
 });

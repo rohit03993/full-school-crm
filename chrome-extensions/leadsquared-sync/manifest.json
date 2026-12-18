@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LeadSquared to School CRM Sync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Syncs leads from your logged-in LeadSquared Chrome tab into your School CRM Leads section automatically or in 1 click.",
   "permissions": [
     "storage",

@@ -2,10 +2,12 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
+  const EXT_VERSION = '1.1';
   const PHONE_REGEX = /(?:\+?91[\s\-]?)?([6-9]\d{9})/;
   const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v2:';
+  const DATE_LIKE_REGEX = /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/;
+  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v3:';
 
   let lastFingerprint = '';
   let autoTimer = null;
@@ -66,7 +68,20 @@
 
   function extractDetailAnchor(el) {
     if (!el) return null;
-    return el.querySelector('a[href*="LeadDetails" i], a[href*="LeadID=" i], a[href*="ProspectID=" i]');
+    const direct = el.querySelector('a[href*="LeadDetails" i], a[href*="LeadID=" i], a[href*="ProspectID=" i]');
+    if (direct) return direct;
+
+    // Fallback: LeadSquared sometimes uses onclick / data attributes / non-phone links in Contact Name column
+    const anchors = Array.from(el.querySelectorAll('a'));
+    for (const a of anchors) {
+      const txt = cleanName(a.getAttribute('title') || a.innerText || a.textContent || '');
+      if (!txt || txt.length < 2) continue;
+      if (extractIndianPhone(txt)) continue;
+      if (/^\d+$/.test(txt)) continue;
+      if (DATE_LIKE_REGEX.test(txt)) continue;
+      return a;
+    }
+    return null;
   }
 
   function mapHeaderToField(headerText) {
@@ -120,7 +135,7 @@
     if (!cell) return '';
 
     if (field === 'student_name') {
-      const anchor = extractDetailAnchor(cell) || cell.querySelector('a');
+      const anchor = extractDetailAnchor(cell);
       if (anchor) {
         const anchorText = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
         if (anchorText) return anchorText;
@@ -131,7 +146,7 @@
     if (field === 'prospect_id') {
       const anchor = extractDetailAnchor(cell);
       if (anchor) {
-        const id = extractLeadIdFromUrl(anchor.getAttribute('href') || '');
+        const id = extractLeadIdFromUrl(anchor.getAttribute('href') || anchor.getAttribute('onclick') || '');
         if (id) return id;
       }
     }
@@ -149,35 +164,62 @@
     return text;
   }
 
-  function findHeaderFieldsForTable(table) {
-    // 1. Standard thead inside same table
-    const ownHeaders = Array.from(table.querySelectorAll('thead th, thead td'));
-    if (ownHeaders.length >= 2) {
-      return ownHeaders.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
+  // ---- Visual X-Coordinate Header Map (immune to checkboxes, colspan, or split tables!) ----
+  function collectVisibleHeaderRects() {
+    const headerEls = Array.from(
+      document.querySelectorAll('th, [role="columnheader"], .ag-header-cell, .k-header')
+    );
+
+    const headers = [];
+    for (const el of headerEls) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 15 || rect.height < 10) continue;
+      const text = cleanText(el.getAttribute('aria-label') || el.innerText || el.textContent || '');
+      const field = mapHeaderToField(text);
+      if (!field) continue;
+      headers.push({
+        field,
+        left: rect.left,
+        right: rect.right,
+        center: (rect.left + rect.right) / 2,
+        top: rect.top
+      });
     }
 
-    // 2. First row th inside same table
-    const firstRowHeaders = Array.from(table.querySelectorAll('tr:first-child th'));
-    if (firstRowHeaders.length >= 2) {
-      return firstRowHeaders.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
-    }
+    return headers;
+  }
 
-    // 3. LeadSquared / Kendo / DataTables split-header layout (header table sibling above body table)
-    const bodyColCount = table.querySelector('tbody tr, tr')?.querySelectorAll('td').length || 0;
-    let ancestor = table.parentElement;
-    for (let depth = 0; depth < 4 && ancestor; depth++) {
-      const headerTables = Array.from(ancestor.querySelectorAll('table')).filter((t) => t !== table && t.querySelector('th'));
-      for (const ht of headerTables) {
-        const ths = Array.from(ht.querySelectorAll('thead th, tr:last-child th'));
-        if (ths.length >= 2 && (bodyColCount === 0 || Math.abs(ths.length - bodyColCount) <= 1)) {
-          const fields = ths.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
-          if (fields.some(Boolean)) return fields;
-        }
+  function matchFieldByRect(cell, visibleHeaders) {
+    if (!visibleHeaders || visibleHeaders.length === 0) return null;
+    const rect = cell.getBoundingClientRect();
+    if (rect.width < 5 || rect.height < 5) return null;
+    const center = (rect.left + rect.right) / 2;
+
+    // 1. Direct horizontal containment match
+    let best = null;
+    let bestOverlap = 0;
+    for (const h of visibleHeaders) {
+      const overlap = Math.min(rect.right, h.right) - Math.max(rect.left, h.left);
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        best = h;
       }
-      ancestor = ancestor.parentElement;
+    }
+    if (best && bestOverlap >= Math.min(rect.width, best.right - best.left) * 0.35) {
+      return best.field;
     }
 
-    return [];
+    // 2. Nearest header center within 60px
+    let nearest = null;
+    let minDist = 60;
+    for (const h of visibleHeaders) {
+      const d = Math.abs(center - h.center);
+      if (d < minDist) {
+        minDist = d;
+        nearest = h;
+      }
+    }
+    return nearest ? nearest.field : null;
   }
 
   function getBodyRows(table) {
@@ -186,104 +228,139 @@
     return Array.from(table.querySelectorAll('tr')).filter((tr) => !tr.querySelector('th') && tr.querySelectorAll('td').length > 0);
   }
 
-  // Handles BOTH single-table AND locked-column split-table (LeadSquared Manage Contacts!)
+  function mapCellsWithVisualHeaders(cells, visibleHeaders, mapped, rawTexts) {
+    for (const cell of cells) {
+      const raw = cleanText(cell.innerText || cell.textContent || '');
+      rawTexts.push(raw);
+      const field = matchFieldByRect(cell, visibleHeaders);
+      if (field && isEmptyDisplay(mapped[field])) {
+        const val = extractCellValue(cell, field);
+        if (!isEmptyDisplay(val)) {
+          mapped[field] = val;
+        }
+      }
+    }
+  }
+
   function extractFromManageContactsTables() {
+    const visibleHeaders = collectVisibleHeaderRects();
     const tables = Array.from(document.querySelectorAll('table'));
     const bodyTables = tables
       .map((table) => ({
         table,
-        rows: getBodyRows(table),
-        fields: findHeaderFieldsForTable(table)
+        rows: getBodyRows(table)
       }))
       .filter((t) => t.rows.length > 0);
 
-    // Find table with LeadDetails links (often the left locked column) and table with phones (often the main scrollable table)
-    const linkTable = bodyTables.find((t) =>
-      t.rows.some((tr) => Boolean(extractDetailAnchor(tr)))
-    );
+    // Find tables that contain phones and/or LeadDetails name links
     const phoneTable = bodyTables.find((t) =>
       t.rows.some((tr) => extractIndianPhone(tr.innerText || tr.textContent || ''))
     );
 
-    // Case 1: Split locked-left table (Contact Name) + scrollable main table (Created On, Owner, Phone, Stream, Class...)
-    if (linkTable && phoneTable && linkTable.table !== phoneTable.table && linkTable.rows.length === phoneTable.rows.length) {
-      const mergedLeads = [];
-
-      for (let i = 0; i < phoneTable.rows.length; i++) {
-        const leftRow = linkTable.rows[i];
-        const rightRow = phoneTable.rows[i];
-        const rightCells = Array.from(rightRow.querySelectorAll('td'));
-        const leftCells = Array.from(leftRow.querySelectorAll('td'));
-
-        const mapped = {};
-        const rawTexts = [];
-
-        rightCells.forEach((cell, idx) => {
-          const field = phoneTable.fields[idx] || null;
-          rawTexts.push(cleanText(cell.innerText || cell.textContent || ''));
-          if (field && !mapped[field]) {
-            mapped[field] = extractCellValue(cell, field);
-          }
-        });
-
-        leftCells.forEach((cell, idx) => {
-          const field = linkTable.fields[idx] || null;
-          rawTexts.push(cleanText(cell.innerText || cell.textContent || ''));
-          if (field && !mapped[field]) {
-            mapped[field] = extractCellValue(cell, field);
-          }
-        });
-
-        const anchor = extractDetailAnchor(leftRow) || extractDetailAnchor(rightRow);
-        if (anchor) {
-          const href = anchor.getAttribute('href') || '';
-          const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
-          const linkLeadId = extractLeadIdFromUrl(href);
-          if (linkName) mapped.student_name = linkName;
-          if (linkLeadId) mapped.prospect_id = linkLeadId;
-          if (href) mapped._detail_url = new URL(href, window.location.origin).toString();
-        }
-
-        const lead = finalizeLead(mapped, rawTexts);
-        if (lead) mergedLeads.push(lead);
-      }
-
-      if (mergedLeads.length > 0) return mergedLeads;
+    if (!phoneTable) {
+      return extractFromVisualGridRows(visibleHeaders);
     }
 
-    // Case 2: Single combined table (or generic table)
+    // Check if there is a separate locked-left table with same row count (for Contact Name)
+    const siblingLockedTable = bodyTables.find(
+      (t) =>
+        t.table !== phoneTable.table &&
+        t.rows.length === phoneTable.rows.length &&
+        t.rows.some((tr) => Boolean(extractDetailAnchor(tr)))
+    );
+
     const leads = [];
-    for (const entry of bodyTables) {
-      for (const tr of entry.rows) {
-        const cells = Array.from(tr.querySelectorAll('td'));
-        if (cells.length < 2) continue;
 
-        const mapped = {};
-        const rawTexts = [];
+    for (let i = 0; i < phoneTable.rows.length; i++) {
+      const rightRow = phoneTable.rows[i];
+      const leftRow = siblingLockedTable ? siblingLockedTable.rows[i] : null;
 
-        cells.forEach((cell, idx) => {
-          const field = entry.fields[idx] || null;
-          rawTexts.push(cleanText(cell.innerText || cell.textContent || ''));
-          if (field && !mapped[field]) {
-            mapped[field] = extractCellValue(cell, field);
-          }
-        });
+      const mapped = {};
+      const rawTexts = [];
 
-        // Always prefer the LeadDetails anchor for name + LeadID (immune to checkbox column offset!)
-        const anchor = extractDetailAnchor(tr);
-        if (anchor) {
-          const href = anchor.getAttribute('href') || '';
-          const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
-          const linkLeadId = extractLeadIdFromUrl(href);
-          if (linkName) mapped.student_name = linkName;
-          if (linkLeadId) mapped.prospect_id = linkLeadId;
-          if (href) mapped._detail_url = new URL(href, window.location.origin).toString();
-        }
-
-        const lead = finalizeLead(mapped, rawTexts);
-        if (lead) leads.push(lead);
+      if (leftRow) {
+        mapCellsWithVisualHeaders(Array.from(leftRow.querySelectorAll('td')), visibleHeaders, mapped, rawTexts);
       }
-      if (leads.length > 0) break;
+      mapCellsWithVisualHeaders(Array.from(rightRow.querySelectorAll('td')), visibleHeaders, mapped, rawTexts);
+
+      // Extract LeadDetails link (gives exact Contact Name + LeadID UUID + detail page URL)
+      const anchor = (leftRow && extractDetailAnchor(leftRow)) || extractDetailAnchor(rightRow);
+      if (anchor) {
+        const href = anchor.getAttribute('href') || '';
+        const onclick = anchor.getAttribute('onclick') || '';
+        const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
+        const linkLeadId = extractLeadIdFromUrl(href || onclick);
+        if (linkName && isEmptyDisplay(mapped.student_name)) {
+          mapped.student_name = linkName;
+        } else if (linkName && mapped.student_name === 'LeadSquared Lead') {
+          mapped.student_name = linkName;
+        }
+        if (linkLeadId) mapped.prospect_id = linkLeadId;
+        if (href && !href.startsWith('javascript:')) {
+          try {
+            mapped._detail_url = new URL(href, window.location.origin).toString();
+          } catch {
+            // ignore
+          }
+        } else if (linkLeadId) {
+          mapped._detail_url = `${window.location.origin}/LeadManagement/LeadDetails?LeadID=${encodeURIComponent(linkLeadId)}`;
+        }
+      }
+
+      // Final name fallback: check leftmost non-empty non-date non-phone cell if still missing
+      if (isEmptyDisplay(mapped.student_name)) {
+        const allCells = [
+          ...(leftRow ? Array.from(leftRow.querySelectorAll('td')) : []),
+          ...Array.from(rightRow.querySelectorAll('td'))
+        ];
+        for (const c of allCells) {
+          const txt = cleanName(c.innerText || c.textContent || '');
+          if (!txt || txt.length < 2 || txt.length > 80) continue;
+          if (extractIndianPhone(txt) || /^\d+$/.test(txt) || DATE_LIKE_REGEX.test(txt)) continue;
+          if (/^(agra center|jee|neet|direct|facebook|google|influencer|\d+(st|nd|rd|th)?(\s+pass)?)$/i.test(txt)) continue;
+          mapped.student_name = txt;
+          break;
+        }
+      }
+
+      const lead = finalizeLead(mapped, rawTexts);
+      if (lead) leads.push(lead);
+    }
+
+    return leads;
+  }
+
+  function extractFromVisualGridRows(visibleHeaders) {
+    const rowEls = Array.from(document.querySelectorAll('[role="row"], .ag-row'));
+    const leads = [];
+
+    for (const rowEl of rowEls) {
+      if (rowEl.querySelector('[role="columnheader"], .ag-header-cell')) continue;
+      const cells = Array.from(rowEl.querySelectorAll('[role="gridcell"], [role="cell"], .ag-cell'));
+      if (cells.length < 2) continue;
+
+      const mapped = {};
+      const rawTexts = [];
+      mapCellsWithVisualHeaders(cells, visibleHeaders, mapped, rawTexts);
+
+      const anchor = extractDetailAnchor(rowEl);
+      if (anchor) {
+        const href = anchor.getAttribute('href') || '';
+        const linkName = cleanName(anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '');
+        const linkLeadId = extractLeadIdFromUrl(href || anchor.getAttribute('onclick') || '');
+        if (linkName && isEmptyDisplay(mapped.student_name)) mapped.student_name = linkName;
+        if (linkLeadId) mapped.prospect_id = linkLeadId;
+        if (href && !href.startsWith('javascript:')) {
+          try {
+            mapped._detail_url = new URL(href, window.location.origin).toString();
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      const lead = finalizeLead(mapped, rawTexts);
+      if (lead) leads.push(lead);
     }
 
     return leads;
@@ -295,7 +372,6 @@
     const leadId = extractLeadIdFromUrl(pageUrl);
     if (leadId) mapped.prospect_id = leadId;
 
-    // 1. Parse all 2-column label/value rows (Contact Properties left panel + Contact Details right tab)
     const rows = Array.from(doc.querySelectorAll('tr, .property-row, .lead-property-row, [class*="detail-row"], [class*="field-row"]'));
     for (const row of rows) {
       const cells = row.matches('tr')
@@ -313,10 +389,8 @@
       }
     }
 
-    // 2. Parse LeadSquared dark header card (Name, Stage, Email, Phone, State, Contact Score)
     const bodyText = cleanText(doc.body?.innerText || '');
 
-    // Page title on Contact Details is "priyanshu - Contact..." (seen right in Chrome tab!)
     const docTitle = cleanText(doc.title || '');
     if (docTitle && docTitle.includes(' - ')) {
       const candidateName = cleanName(docTitle.split(' - ')[0]);
@@ -325,21 +399,18 @@
       }
     }
 
-    // Header name element fallback
     if (!mapped.student_name) {
       const nameEl = doc.querySelector('.lead-name, .contact-name, [class*="vcard"] h1, [class*="vcard"] h2, [class*="vcard"] h3, #leadName, .lsq-lead-name');
       const nameVal = cleanName(nameEl?.innerText || nameEl?.textContent || '');
       if (nameVal) mapped.student_name = nameVal;
     }
 
-    // Stage under name (e.g. Prospect, Under Counselling)
     if (!mapped.contact_stage) {
       const stageEl = doc.querySelector('.lead-stage, .contact-stage, [class*="vcard"] em, [class*="vcard"] i, #leadStage');
       const stageVal = cleanText(stageEl?.innerText || stageEl?.textContent || '');
       if (stageVal && stageVal.length <= 50) mapped.contact_stage = stageVal;
     }
 
-    // Email in header/page
     if (!mapped.email) {
       const emailLink = doc.querySelector('a[href^="mailto:"]');
       if (emailLink) {
@@ -352,7 +423,6 @@
       }
     }
 
-    // Phone in header/page
     if (!mapped.phone) {
       const phoneLink = doc.querySelector('a[href^="tel:"]');
       if (phoneLink) {
@@ -362,13 +432,11 @@
       }
     }
 
-    // Contact Score from score card ("19 Contact Score")
     if (!mapped.contact_score) {
       const scoreMatch = bodyText.match(/\b(-?\d{1,4})\s+Contact Score\b/i);
       if (scoreMatch) mapped.contact_score = scoreMatch[1];
     }
 
-    // 3. Parse embedded JSON in <script> tags (captures server-rendered LeadSquared properties even before tab clicks!)
     const scripts = Array.from(doc.querySelectorAll('script')).map((s) => s.textContent || '').join('\n');
     if (scripts) {
       const extractJsonStr = (keys) => {
@@ -420,7 +488,6 @@
       mapped.created_on = mapped.created_on || extractJsonStr(['CreatedOn']);
     }
 
-    // 4. Activity History highlights (if rendered on current live page)
     const activityNodes = Array.from(doc.querySelectorAll('.activity-item, .timeline-item, [class*="activity-row"], [class*="activity-card"]'));
     const notes = [];
     for (const node of activityNodes) {
@@ -540,13 +607,13 @@
         // ignore storage errors
       }
 
-      if (fetchedCount >= 25) {
+      if (fetchedCount >= 30) {
         results.push(lead);
         continue;
       }
 
       try {
-        setPillStatus(`Fetching details (${fetchedCount + 1}/${Math.min(leads.length, 25)}): ${lead.student_name}...`, 'busy');
+        setPillStatus(`Fetching details (${fetchedCount + 1}/${Math.min(leads.length, 30)}): ${lead.student_name}...`, 'busy');
         const res = await fetch(detailUrl, { credentials: 'same-origin' });
         if (res.ok) {
           const html = await res.text();
@@ -594,11 +661,33 @@
     return Array.from(unique.values());
   }
 
-  function detectLoggedInLabel() {
-    if (isDetailsPage()) {
-      return 'LeadSquared Contact Details';
+  function findNextPageButton() {
+    const candidates = [
+      ...Array.from(document.querySelectorAll('a[title*="Next" i], button[title*="Next" i], li.next a, .k-pager-nav[title*="next" i], .pagination-next a, [aria-label*="Next" i]')),
+      ...Array.from(document.querySelectorAll('.pagination a, .pagination button, .pager button, .pager a')).filter((el) => {
+        const txt = cleanText(el.innerText || el.textContent || '');
+        return txt === '>' || txt === '›' || txt.toLowerCase() === 'next';
+      })
+    ];
+
+    for (const el of candidates) {
+      if (!el) continue;
+      const li = el.closest('li');
+      const isDisabled =
+        el.disabled ||
+        el.getAttribute('aria-disabled') === 'true' ||
+        el.classList.contains('disabled') ||
+        el.classList.contains('k-state-disabled') ||
+        li?.classList.contains('disabled');
+      if (!isDisabled && el.offsetParent !== null) {
+        return el;
+      }
     }
-    return 'LeadSquared Manage Contacts';
+    return null;
+  }
+
+  function detectLoggedInLabel() {
+    return isDetailsPage() ? 'LeadSquared Contact Details' : 'LeadSquared Manage Contacts';
   }
 
   function computeFingerprint(leads) {
@@ -627,7 +716,7 @@
     }
   }
 
-  // ---- Floating status pill UI (bottom-left so it never overlaps Converse Chat) ----
+  // ---- Floating status pill UI (bottom-left, clear of Converse Chat) ----
   let pillEl = null;
   let statusEl = null;
   let syncBtnEl = null;
@@ -656,9 +745,9 @@
     });
 
     statusEl = document.createElement('span');
-    statusEl.textContent = 'CRM Sync ready';
+    statusEl.textContent = `CRM Sync v${EXT_VERSION} ready`;
     Object.assign(statusEl.style, {
-      maxWidth: '320px',
+      maxWidth: '360px',
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap'
@@ -699,6 +788,18 @@
     } else {
       pillEl.style.borderColor = 'rgba(255,255,255,0.16)';
     }
+  }
+
+  function formatReadyLabel(leads) {
+    if (isDetailsPage()) {
+      return `v${EXT_VERSION} · Contact: ${leads[0].student_name}`;
+    }
+    const sampleNames = leads
+      .slice(0, 2)
+      .map((l) => l.student_name)
+      .filter(Boolean)
+      .join(', ');
+    return `v${EXT_VERSION} · ${leads.length} leads (${sampleNames}${leads.length > 2 ? '…' : ''})`;
   }
 
   async function runSync({ force = false, source = 'auto' } = {}) {
@@ -748,8 +849,8 @@
         if (s.created) bits.push(`+${s.created} new`);
         if (s.updated) bits.push(`${s.updated} updated`);
         if (s.existing_noted) bits.push(`${s.existing_noted} noted`);
-        if (bits.length === 0) bits.push(`${leads.length} synced`);
-        setPillStatus(`CRM Synced: ${bits.join(', ')}`, 'success');
+        if (bits.length === 0) bits.push(`${leads.length} up to date`);
+        setPillStatus(`v${EXT_VERSION} Synced: ${bits.join(', ')}`, 'success');
       } else {
         setPillStatus(response?.message || 'CRM sync failed', 'error');
       }
@@ -764,6 +865,55 @@
       syncBtnEl.disabled = false;
       syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
     }
+  }
+
+  async function runSyncAllPages() {
+    if (isDetailsPage()) {
+      return runSync({ force: true, source: 'all-pages' });
+    }
+
+    let pagesDone = 0;
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let totalNoted = 0;
+    const seenFingerprints = new Set();
+
+    while (pagesDone < 20) {
+      const currentLeads = extractVisibleLeads();
+      const fp = computeFingerprint(currentLeads);
+      if (currentLeads.length === 0 || seenFingerprints.has(fp)) break;
+      seenFingerprints.add(fp);
+
+      setPillStatus(`Syncing page ${pagesDone + 1} (${currentLeads.length} leads)...`, 'busy');
+      const res = await runSync({ force: true, source: 'all-pages' });
+      if (!res?.success) return res;
+
+      const s = res.summary || {};
+      totalCreated += s.created || 0;
+      totalUpdated += s.updated || 0;
+      totalNoted += s.existing_noted || 0;
+      pagesDone++;
+
+      const nextBtn = findNextPageButton();
+      if (!nextBtn) break;
+
+      nextBtn.click();
+      // Wait for next page rows to change
+      let changed = false;
+      for (let wait = 0; wait < 20; wait++) {
+        await new Promise((r) => setTimeout(r, 400));
+        const nextFp = computeFingerprint(extractVisibleLeads());
+        if (nextFp && nextFp !== fp) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) break;
+    }
+
+    const msg = `Synced ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`;
+    setPillStatus(`v${EXT_VERSION} ${msg}`, 'success');
+    return { success: true, message: msg };
   }
 
   async function refreshConfigAndTimers() {
@@ -784,12 +934,9 @@
     ensurePill();
     const leadsOnPage = extractVisibleLeads();
     if (leadsOnPage.length > 0) {
-      const label = isDetailsPage()
-        ? `Contact: ${leadsOnPage[0].student_name}`
-        : `${leadsOnPage.length} contacts visible`;
-      setPillStatus(`${label}${cachedConfig.autoSync ? ' · Auto-sync ON' : ''}`);
+      setPillStatus(`${formatReadyLabel(leadsOnPage)}${cachedConfig.autoSync ? ' · Auto' : ''}`);
     } else {
-      setPillStatus(isDetailsPage() ? 'Reading contact details...' : 'Waiting for Manage Contacts table...');
+      setPillStatus(`v${EXT_VERSION} · ${isDetailsPage() ? 'Reading contact details...' : 'Waiting for Manage Contacts...'}`);
     }
 
     if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
@@ -819,10 +966,7 @@
         if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
           runSync({ force: false, source: 'dom-change' });
         } else {
-          const label = isDetailsPage()
-            ? `Contact: ${leads[0].student_name}`
-            : `${leads.length} contacts ready to sync`;
-          setPillStatus(label);
+          setPillStatus(formatReadyLabel(leads));
         }
       }
     }, 1800);
@@ -835,6 +979,11 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'LSQ_TRIGGER_SYNC') {
       runSync({ force: true, source: 'popup' }).then(sendResponse);
+      return true;
+    }
+
+    if (message?.type === 'LSQ_TRIGGER_SYNC_ALL_PAGES') {
+      runSyncAllPages().then(sendResponse);
       return true;
     }
 
