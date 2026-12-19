@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\LeadSource;
 use App\Enums\RoleName;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Models\Enquiry;
 use App\Models\LeadSquaredSyncRun;
@@ -555,7 +556,22 @@ class LeadSquaredSyncTest extends TestCase
         $admin = User::factory()->create(['is_active' => true]);
         $admin->assignRole(RoleName::SuperAdmin->value);
 
-        // 1. Enrolled student with NO enquiry (e.g. bulk imported)
+        // 0. Normal bulk-imported enrolled student who NEVER appeared in any lead/sync (MUST NOT show in Already Students or Duplicates!)
+        $normalStudent = Student::query()->create([
+            'name' => 'Normal Bulk Student',
+            'mobile' => '9111122222',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enrolled,
+        ]);
+        Enquiry::query()->create([
+            'student_id' => $normalStudent->id,
+            'enquiry_number' => 'SYS-BULK-001',
+            'course_id' => \App\Support\DefaultCourse::undecided()->id,
+            'lead_source' => LeadSource::BulkImport,
+            'latest_visit_status' => VisitStatus::Joined,
+        ]);
+
+        // 1. Enrolled student with NO enquiry (e.g. bulk imported) who DOES match Central Team sync
         $enrolledStudent = Student::query()->create([
             'name' => 'Aditya Verma',
             'mobile' => '9219186817',
@@ -609,23 +625,31 @@ class LeadSquaredSyncTest extends TestCase
             ->assertJsonPath('summary.existing_noted', 1)
             ->assertJsonPath('summary.enrolled_noted', 1);
 
-        // Already Students tab shows Aditya Verma (with Student ID) & hides Assign/Delete actions
+        // All Leads tab shows full total (2 open leads + 1 matched already student = 3 Total Leads)
+        Livewire::actingAs($admin)
+            ->test(ListEnquiries::class)
+            ->assertOk()
+            ->assertSee('Total Leads: 3');
+
+        // Already Students tab shows Aditya Verma (with Student ID), excludes Normal Bulk Student, & hides Assign/Delete actions
         Livewire::actingAs($admin)
             ->test(ListEnquiries::class)
             ->set('activeTab', 'already_students')
             ->assertOk()
             ->assertSee('Aditya Verma')
+            ->assertDontSee('Normal Bulk Student')
             ->assertSee('Already Enrolled')
             ->assertSee('STU-'.$enrolledStudent->id)
             ->assertActionHidden('assignFilteredForCalling')
             ->assertActionHidden('deleteTheseLeads');
 
-        // Duplicates / Repeat tab shows BOTH Riya Sharma (CRM + Central Team) and Karan Lodhi (2x Duplicate Mobile)
+        // Duplicates / Repeat tab shows BOTH Riya Sharma (CRM + Central Team) and Karan Lodhi (2x Duplicate Mobile), never Normal Bulk Student
         Livewire::actingAs($admin)
             ->test(ListEnquiries::class)
             ->set('activeTab', 'duplicates')
             ->assertOk()
             ->assertSee('Riya Sharma')
+            ->assertDontSee('Normal Bulk Student')
             ->assertSee('CRM + Central Team')
             ->assertSee('Karan Lodhi')
             ->assertSee('2x Duplicate Mobile')

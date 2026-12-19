@@ -101,6 +101,13 @@ class ListEnquiries extends ListRecords
             ->components([
                 $this->getTabsContentComponent(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
+                View::make('filament.pages.partials.leads-total-breakdown')
+                    ->visible(fn (): bool => in_array($this->activeTab, [null, '', 'all'], true))
+                    ->viewData(fn (): array => [
+                        'openLeadsCount' => Enquiry::query()->activeLeads()->count(),
+                        'alreadyStudentsCount' => $this->alreadyStudentsBaseQuery()->count(),
+                        'duplicatesCount' => $this->countDuplicatesAndRepeats(),
+                    ]),
                 EmbeddedTable::make()
                     ->visible(fn (): bool => ! in_array($this->activeTab, ['already_students', 'duplicates'], true)),
                 View::make('filament.pages.partials.leads-already-students')
@@ -115,9 +122,12 @@ class ListEnquiries extends ListRecords
 
     public function getTabs(): array
     {
+        $openLeadsCount = Enquiry::query()->activeLeads()->count();
+        $alreadyStudentsCount = $this->alreadyStudentsBaseQuery()->count();
+
         return [
             'all' => Tab::make('All Leads')
-                ->badge(fn (): int => Enquiry::query()->activeLeads()->count()),
+                ->badge($openLeadsCount + $alreadyStudentsCount),
             'central_team' => Tab::make('Central Team')
                 ->icon(Heroicon::OutlinedUserGroup)
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
@@ -154,7 +164,7 @@ class ListEnquiries extends ListRecords
                     ->count()),
             'already_students' => Tab::make('Already Students')
                 ->icon(Heroicon::OutlinedAcademicCap)
-                ->badge(fn (): int => $this->alreadyStudentsBaseQuery()->count())
+                ->badge($alreadyStudentsCount)
                 ->badgeColor('success'),
             'duplicates' => Tab::make('Duplicates / Repeat')
                 ->icon(Heroicon::OutlinedDocumentDuplicate)
@@ -283,20 +293,39 @@ class ListEnquiries extends ListRecords
     }
 
     /**
-     * Enrolled students who also matched any lead source (Central Team, Website, Walk-in, Bulk Upload, etc.).
+     * System-created student enrollment sources that are NOT real leads (Bulk Student Import & Direct Admission).
+     *
+     * @return list<string>
+     */
+    protected function systemEnrollmentLeadSources(): array
+    {
+        return [
+            LeadSource::BulkImport->value,
+            LeadSource::DirectAdmission->value,
+        ];
+    }
+
+    /**
+     * Enrolled students who actually arrived via a real lead channel (Central Team sync,
+     * Website, Walk-in, Bulk upload leads / school sheet, WhatsApp, or manual lead entry).
+     * Explicitly EXCLUDES normal students added via Bulk Student Import or Direct Admission
+     * unless they also matched a real lead / Central Team sync.
      *
      * @return Builder<Student>
      */
     protected function alreadyStudentsBaseQuery(): Builder
     {
+        $excluded = $this->systemEnrollmentLeadSources();
+
         return Student::query()
             ->where(function (Builder $enrolled): void {
                 $enrolled->where('status', StudentStatus::Enrolled->value)
                     ->orWhereHas('activeEnrollment');
             })
-            ->where(function (Builder $matched): void {
+            ->where(function (Builder $matched) use ($excluded): void {
                 $matched->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
-                    ->orWhereHas('enquiries');
+                    ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->whereNotIn('lead_source', $excluded))
+                    ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->whereNotNull('leadsquared_prospect_id'));
             });
     }
 
@@ -314,13 +343,15 @@ class ListEnquiries extends ListRecords
                 'visits' => fn ($q) => $q->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%')->latest('id'),
             ]);
 
+        $excluded = $this->systemEnrollmentLeadSources();
+
         if ($this->alreadyStudentsSource === 'central_team') {
             $query->where(function (Builder $ct): void {
                 $ct->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
                     ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->where('lead_source', LeadSource::LeadSquared->value)->orWhereNotNull('leadsquared_prospect_id'));
             });
         } elseif ($this->alreadyStudentsSource === 'other') {
-            $query->whereHas('enquiries', fn (Builder $e): Builder => $e->where('lead_source', '!=', LeadSource::LeadSquared->value));
+            $query->whereHas('enquiries', fn (Builder $e): Builder => $e->whereNotIn('lead_source', array_merge([LeadSource::LeadSquared->value], $excluded)));
         }
 
         if (filled($this->alreadyStudentsSearch)) {
@@ -359,6 +390,14 @@ class ListEnquiries extends ListRecords
 
             $sources = [];
             foreach ($student->enquiries as $enq) {
+                if ($enq->lead_source?->isSystemEnrollment()) {
+                    if (filled($enq->leadsquared_prospect_id) && ! in_array('Central Team', $sources, true)) {
+                        $sources[] = 'Central Team';
+                    }
+
+                    continue;
+                }
+
                 $label = $enq->lead_source?->label();
                 if ($label && ! in_array($label, $sources, true)) {
                     $sources[] = $label;
@@ -450,12 +489,14 @@ class ListEnquiries extends ListRecords
     protected function collectDuplicateRows(string $kind, string $search): Collection
     {
         $items = [];
+        $excluded = $this->systemEnrollmentLeadSources();
 
-        // 1. CRM + Central Team overlaps (existing non-Central-Team enquiry also matched on Central Team)
+        // 1. CRM + Central Team overlaps (existing real lead from Website/Walk-in/School List/etc. also matched on Central Team)
+        // Excludes BulkImport & DirectAdmission system student enrollments (those belong in "Already Students")
         if ($kind === 'all' || $kind === 'overlap') {
             $overlaps = Enquiry::query()
                 ->with(['student.activeEnrollment'])
-                ->where('lead_source', '!=', LeadSource::LeadSquared->value)
+                ->whereNotIn('lead_source', array_merge([LeadSource::LeadSquared->value], $excluded))
                 ->whereNotNull('leadsquared_prospect_id')
                 ->latest('updated_at')
                 ->limit(300)
@@ -534,9 +575,10 @@ class ListEnquiries extends ListRecords
             }
         }
 
-        // 3. Repeat enquiries across ANY CRM source (students with >1 enquiry)
+        // 3. Repeat enquiries across real lead sources (students with >1 real lead enquiry, excluding system enrollments)
         if ($kind === 'all' || $kind === 'repeat') {
             $repeatStudentIds = Enquiry::query()
+                ->whereNotIn('lead_source', $excluded)
                 ->select('student_id', DB::raw('COUNT(*) as enq_count'))
                 ->groupBy('student_id')
                 ->havingRaw('COUNT(*) > 1')
@@ -545,7 +587,10 @@ class ListEnquiries extends ListRecords
 
             if ($repeatStudentIds->isNotEmpty()) {
                 $students = Student::query()
-                    ->with(['activeEnrollment', 'enquiries' => fn ($q) => $q->latest('id')])
+                    ->with([
+                        'activeEnrollment',
+                        'enquiries' => fn ($q) => $q->whereNotIn('lead_source', $excluded)->latest('id'),
+                    ])
                     ->whereIn('id', $repeatStudentIds->keys()->all())
                     ->get();
 
