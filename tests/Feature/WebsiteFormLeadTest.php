@@ -144,6 +144,59 @@ class WebsiteFormLeadTest extends TestCase
             ->assertJsonPath('success', true);
     }
 
+    public function test_register_requires_verified_otp_when_whatsapp_otp_is_active(): void
+    {
+        Setting::setValue('meta_whatsapp.enabled', '1', 'meta_whatsapp');
+        Setting::setValue('meta_whatsapp.otp_template_name', 'login_otp', 'meta_whatsapp');
+        Setting::flushValueCache();
+
+        $meta = Mockery::mock(MetaWhatsAppService::class);
+        $meta->shouldReceive('isConfigured')->andReturn(true);
+        $meta->shouldReceive('defaultLanguage')->andReturn('en');
+        $meta->shouldReceive('sendAuthenticationOtp')
+            ->once()
+            ->andReturnUsing(function (string $phone, string $otp) {
+                Cache::put('register_test_otp', $otp, 60);
+
+                return ['status' => 'success', 'message_id' => 'wamid.reg'];
+            });
+        $this->app->instance(MetaWhatsAppService::class, $meta);
+
+        $form = WebsiteForm::query()->create([
+            'name' => 'Contact page',
+            'slug' => 'contact-page',
+            'status' => WebsiteFormStatus::Active,
+            'is_contact_page' => true,
+            'name_field' => 'student_name',
+            'mobile_field' => 'mobile',
+            'whatsapp_enabled' => false,
+        ]);
+
+        // Unverified submission is rejected with 422 when WhatsApp OTP is enabled
+        $this->postJson(route('api.website-forms.register', $form->slug), [
+            'student_name' => 'Bot Lead',
+            'phone' => '9876500123',
+        ])->assertUnprocessable();
+
+        $this->assertSame(0, Enquiry::query()->count());
+
+        // After verifying OTP for this form, registration succeeds
+        $this->postJson(route('api.website-forms.otp', $form->slug), [
+            'phone' => '9876500123',
+        ])->assertOk();
+
+        $this->postJson(route('api.website-forms.otp.check', $form->slug), [
+            'phone' => '9876500123',
+            'otp' => (string) Cache::get('register_test_otp'),
+        ])->assertOk();
+
+        $this->postJson(route('api.website-forms.register', $form->slug), [
+            'student_name' => 'Verified Lead',
+            'phone' => '9876500123',
+        ])->assertCreated()
+            ->assertJsonPath('success', true);
+    }
+
     protected function form(WebsiteFormStatus $status = WebsiteFormStatus::Active): WebsiteForm
     {
         return WebsiteForm::query()->create([

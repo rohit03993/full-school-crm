@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\WebsiteForm;
 use App\Services\WebsiteFormIntakeService;
 use App\Services\WebsiteFormKeyService;
+use App\Services\WhatsAppOtpService;
+use App\Support\IndianMobileNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 class WebsiteFormLeadController extends Controller
@@ -67,7 +70,9 @@ class WebsiteFormLeadController extends Controller
     public function register(
         Request $request,
         string $slug,
+        WebsiteFormKeyService $keys,
         WebsiteFormIntakeService $intake,
+        WhatsAppOtpService $otp,
     ): JsonResponse {
         $form = WebsiteForm::query()->with('campaign')->where('slug', $slug)->first();
 
@@ -103,6 +108,34 @@ class WebsiteFormLeadController extends Controller
                 'parent_name',
                 'father_name',
             ]);
+        }
+
+        $apiKey = $request->input('apiKey', $request->header('X-Api-Key'));
+        $hasValidApiKey = is_string($apiKey) && $apiKey !== '' && $keys->match($form, $apiKey) !== null;
+        $normalizedMobile = IndianMobileNumber::normalize($payload[$form->mobile_field]);
+
+        if (! $hasValidApiKey) {
+            if ($normalizedMobile !== null) {
+                $limiterKey = 'website-form-register:'.$form->id.':'.$normalizedMobile;
+
+                if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Too many submissions for this mobile number. Please wait a few minutes.',
+                    ], 429);
+                }
+
+                RateLimiter::hit($limiterKey, 900);
+            }
+
+            if ($otp->isAvailable()) {
+                if ($normalizedMobile === null || ! $otp->isVerified($normalizedMobile, WhatsAppOtpService::formPurpose($form->slug))) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Verify this WhatsApp number with the 4-digit code before submitting.',
+                    ], 422);
+                }
+            }
         }
 
         try {

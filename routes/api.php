@@ -18,7 +18,7 @@ Route::post('v1/forms/{slug}/leads', WebsiteFormLeadController::class)
     ->name('api.website-forms.leads');
 
 Route::post('v1/forms/{slug}/register', [WebsiteFormLeadController::class, 'register'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:10,1')
     ->name('api.website-forms.register');
 
 Route::post('v1/forms/{slug}/otp', [WebsiteFormOtpController::class, 'send'])
