@@ -60,6 +60,11 @@ class AskCrmService
             ? Student::query()->find($contextStudentId)
             : null;
 
+        if ($contextStudent && ! app(BatchStaffAssignmentService::class)->canViewStudent($user, $contextStudent)) {
+            $contextStudent = null;
+            $contextStudentId = null;
+        }
+
         [$intent, $name, $useContextStudent] = $this->resolveIntentAndName(
             $question,
             $history,
@@ -187,6 +192,14 @@ class AskCrmService
         }
 
         /** @var Student $student */
+        if (! app(BatchStaffAssignmentService::class)->canViewStudent($user, $student)) {
+            return $this->result(
+                $intent,
+                'You only have access to students in your assigned batches.',
+                clearContext: true,
+            );
+        }
+
         $student = $student->loadMissing([
             'activeEnrollment.feeStructure',
             'activeBatchStudent.batch',

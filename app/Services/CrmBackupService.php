@@ -703,6 +703,21 @@ class CrmBackupService
 
                 throw new RuntimeException('Backup zip contains an unsafe path.');
             }
+
+            if (method_exists($zip, 'getExternalAttributesIndex')) {
+                $opsys = 0;
+                $attr = 0;
+
+                if ($zip->getExternalAttributesIndex($i, $opsys, $attr) && $opsys === ZipArchive::OPSYS_UNIX) {
+                    $fileType = ($attr >> 16) & 0170000;
+
+                    if ($fileType === 0120000) {
+                        $zip->close();
+
+                        throw new RuntimeException('Backup zip contains a disallowed symlink entry.');
+                    }
+                }
+            }
         }
     }
 
@@ -975,6 +990,11 @@ class CrmBackupService
             }
 
             $absolute = $currentDir.DIRECTORY_SEPARATOR.$entry;
+
+            if (is_link($absolute)) {
+                continue;
+            }
+
             $relative = ltrim(str_replace('\\', '/', Str::after($absolute, $sourceRoot)), '/');
 
             if ($relative === '') {

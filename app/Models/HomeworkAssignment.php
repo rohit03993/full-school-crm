@@ -221,17 +221,47 @@ class HomeworkAssignment extends Model
         ], true);
     }
 
+    /**
+     * Strict allowlist of MIME types safe to preview inline on the CRM origin.
+     *
+     * @var list<string>
+     */
+    protected const SAFE_INLINE_MIMES = [
+        'image/jpeg',
+        'image/jpg',
+        'image/png',
+        'image/webp',
+        'image/gif',
+        'application/pdf',
+    ];
+
     public function inlineFileResponse(): StreamedResponse
     {
         abort_unless($this->hasFile(), 404);
         abort_unless(Storage::disk('public')->exists($this->file_path), 404);
 
-        $filename = basename((string) $this->file_path);
+        $filename = str_replace(['"', "\r", "\n"], '', basename((string) $this->file_path));
+        $mime = strtolower(trim(explode(';', $this->previewMimeType())[0]));
+
+        if (! in_array($mime, self::SAFE_INLINE_MIMES, true)) {
+            return Storage::disk('public')->download(
+                (string) $this->file_path,
+                $filename,
+                [
+                    'Content-Type' => 'application/octet-stream',
+                    'X-Content-Type-Options' => 'nosniff',
+                ],
+            );
+        }
 
         $response = Storage::disk('public')->response(
             (string) $this->file_path,
             $filename,
-            ['Content-Type' => $this->previewMimeType()],
+            [
+                'Content-Type' => $mime,
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; sandbox",
+            ],
         );
 
         $response->headers->set('Content-Disposition', 'inline; filename="'.$filename.'"');
@@ -251,6 +281,7 @@ class HomeworkAssignment extends Model
         return Storage::disk('public')->download(
             (string) $this->file_path,
             $this->title.($extension !== '' ? '.'.$extension : ''),
+            ['X-Content-Type-Options' => 'nosniff'],
         );
     }
 

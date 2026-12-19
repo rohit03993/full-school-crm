@@ -31,9 +31,10 @@ class CrmEnsurePlatformOperatorCommand extends Command
                 'email' => null,
                 'password' => $password,
                 'is_active' => true,
-                'is_platform_operator' => true,
             ],
         );
+
+        $user->forceFill(['is_platform_operator' => true])->save();
 
         $user->syncRoles([]);
 

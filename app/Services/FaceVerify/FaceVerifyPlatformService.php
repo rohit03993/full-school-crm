@@ -3,6 +3,7 @@
 namespace App\Services\FaceVerify;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -11,6 +12,9 @@ use Throwable;
 class FaceVerifyPlatformService
 {
     public const SETTING_GROUP = 'face_verify';
+
+    /** @var list<string> */
+    protected const ENCRYPTED_KEYS = ['service_token', 'callback_secret'];
 
     /**
      * Overlay DB-connected Face Platform credentials onto config('face_verify.*').
@@ -31,7 +35,10 @@ class FaceVerifyPlatformService
         foreach ($map as $configKey => $settingKey) {
             $value = Setting::getValue($settingKey);
             if (filled($value)) {
-                config(["face_verify.{$configKey}" => $value]);
+                $resolved = in_array($configKey, self::ENCRYPTED_KEYS, true)
+                    ? $this->decryptOrPlain((string) $value)
+                    : $value;
+                config(["face_verify.{$configKey}" => $resolved]);
             }
         }
 
@@ -130,12 +137,23 @@ class FaceVerifyPlatformService
             ];
         }
 
+        $serviceToken = (string) ($data['service_token'] ?? '');
+        $callbackSecret = (string) ($data['callback_secret'] ?? '');
+
         Setting::setValue('face_verify.api_url', $faceApiUrl, self::SETTING_GROUP);
         Setting::setValue('face_verify.client_code', (string) ($data['client_code'] ?? $clientCode), self::SETTING_GROUP);
         Setting::setValue('face_verify.tenant_id', (string) ($data['tenant_id'] ?? ''), self::SETTING_GROUP);
         Setting::setValue('face_verify.tenant_name', (string) ($data['name'] ?? ''), self::SETTING_GROUP);
-        Setting::setValue('face_verify.service_token', (string) ($data['service_token'] ?? ''), self::SETTING_GROUP);
-        Setting::setValue('face_verify.callback_secret', (string) ($data['callback_secret'] ?? ''), self::SETTING_GROUP);
+        Setting::setValue(
+            'face_verify.service_token',
+            $serviceToken !== '' ? Crypt::encryptString($serviceToken) : '',
+            self::SETTING_GROUP,
+        );
+        Setting::setValue(
+            'face_verify.callback_secret',
+            $callbackSecret !== '' ? Crypt::encryptString($callbackSecret) : '',
+            self::SETTING_GROUP,
+        );
         Setting::setValue('face_verify.devices', $devices, self::SETTING_GROUP);
         Setting::setValue('face_verify.enabled', 'true', self::SETTING_GROUP);
 
@@ -152,6 +170,15 @@ class FaceVerifyPlatformService
             'message' => 'Connected to Face Platform. Use the device number(s) below in the APK Settings.',
             'status' => $this->status(),
         ];
+    }
+
+    protected function decryptOrPlain(string $value): string
+    {
+        try {
+            return Crypt::decryptString($value);
+        } catch (Throwable) {
+            return $value;
+        }
     }
 
     public function disconnect(): void

@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\PlatformLogin;
 use App\Filament\Platform\Pages\ManageSubscriptionPage;
+use App\Http\Middleware\EnsurePlatformAllowedIp;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -41,6 +42,7 @@ class PlatformPanelProvider extends PanelProvider
                 ManageSubscriptionPage::class,
             ])
             ->middleware([
+                EnsurePlatformAllowedIp::class,
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,

@@ -4,21 +4,27 @@ namespace App\Http\Controllers;
 
 use App\Models\WebsiteForm;
 use App\Services\WebsiteFormIntakeService;
+use App\Support\IndianMobileNumber;
 use App\Support\InstituteSettings;
 use App\Support\WebsiteFormAnswers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PublicWebsiteFormController extends Controller
 {
-    public function show(string $slug): View
+    public function show(string $slug): View|RedirectResponse
     {
         $form = $this->openForm($slug);
 
         if ($form === null) {
             return $this->closed();
+        }
+
+        if ($form->is_contact_page) {
+            return redirect()->route('contact');
         }
 
         return view('website-forms.public', [
@@ -36,6 +42,11 @@ class PublicWebsiteFormController extends Controller
             return $this->closed();
         }
 
+        // Contact page uses its own WhatsApp OTP-protected /contact route; never allow bypassing it via /f/{slug}.
+        if ($form->is_contact_page) {
+            return redirect()->route('contact');
+        }
+
         if ($request->filled('company')) {
             return redirect()
                 ->route('website-forms.show', $form->slug)
@@ -45,6 +56,19 @@ class PublicWebsiteFormController extends Controller
         $validated = $request->validate(WebsiteFormAnswers::rules($form), [
             'mobile.required' => 'Enter a 10-digit mobile number.',
         ], WebsiteFormAnswers::attributes($form));
+
+        $normalizedMobile = IndianMobileNumber::normalize((string) ($validated['mobile'] ?? ''));
+        if ($normalizedMobile !== null) {
+            $limiterKey = 'public-website-form:'.$form->id.':'.$normalizedMobile;
+
+            if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
+                throw ValidationException::withMessages([
+                    'mobile' => 'Too many submissions for this mobile number. Please wait a few minutes.',
+                ]);
+            }
+
+            RateLimiter::hit($limiterKey, 900);
+        }
 
         $payload = WebsiteFormAnswers::payload($form, $validated);
 

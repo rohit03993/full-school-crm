@@ -8,6 +8,8 @@ use App\Support\CrmAccess;
 use App\Support\FeatureGate;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Throwable;
@@ -22,8 +24,10 @@ class AskCrmChatWidget extends Component
 
     public string $message = '';
 
+    #[Locked]
     public ?int $lastStudentId = null;
 
+    #[Locked]
     public ?string $lastStudentName = null;
 
     /**
@@ -102,6 +106,22 @@ class AskCrmChatWidget extends Component
         if ($question === '' || ! Auth::user() || $this->isSending) {
             return;
         }
+
+        if (mb_strlen($question) > 500) {
+            $question = mb_substr($question, 0, 500);
+        }
+
+        $rateKey = 'ask-crm:user:'.Auth::id();
+        if (RateLimiter::tooManyAttempts($rateKey, 20)) {
+            $this->messages[] = [
+                'role' => 'assistant',
+                'text' => 'Too many questions in a minute. Please wait a few seconds and try again.',
+            ];
+            $this->dispatch('ask-crm-scroll-bottom');
+
+            return;
+        }
+        RateLimiter::hit($rateKey, 60);
 
         $this->isSending = true;
 

@@ -10,6 +10,7 @@ use App\Services\WhatsAppOtpService;
 use App\Support\IndianMobileNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -59,7 +60,20 @@ class AuthController extends Controller
             'mobile.regex' => 'Enter a valid 10-digit mobile number.',
         ]);
 
+        $lockKey = 'portal-password-login:'.$data['mobile'];
+
+        if (RateLimiter::tooManyAttempts($lockKey, 5)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($lockKey) / 60));
+
+            return back()
+                ->withInput($request->only('mobile'))
+                ->with('login_tab', 'password')
+                ->withErrors(['password' => "Too many wrong password attempts. Please wait {$minutes} minute(s) or use WhatsApp OTP."]);
+        }
+
         if ($auth->findStudentsByLoginMobile($data['mobile'])->isEmpty()) {
+            RateLimiter::hit($lockKey, 900);
+
             return back()
                 ->withInput($request->only('mobile'))
                 ->with('login_tab', 'password')
@@ -69,11 +83,15 @@ class AuthController extends Controller
         $student = $auth->login($data['mobile'], $data['password']);
 
         if (! $student) {
+            RateLimiter::hit($lockKey, 900);
+
             return back()
                 ->withInput($request->only('mobile'))
                 ->with('login_tab', 'password')
                 ->withErrors(['password' => 'Wrong password. Use the Default student portal password from Setup → Institute settings.']);
         }
+
+        RateLimiter::clear($lockKey);
 
         return $this->completePortalLogin($request, $student->id, $data['mobile']);
     }

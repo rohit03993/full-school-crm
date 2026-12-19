@@ -25,7 +25,6 @@ class User extends Authenticatable implements FilamentUser
         'password',
         'mobile',
         'is_active',
-        'is_platform_operator',
     ];
 
     protected $hidden = [

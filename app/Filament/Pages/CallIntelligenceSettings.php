@@ -14,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use UnitEnum;
 
 class CallIntelligenceSettings extends Page
@@ -74,8 +75,16 @@ class CallIntelligenceSettings extends Page
         Setting::setValue('call_intelligence.enabled', $this->enabled ? '1' : '0', CallIntelligenceConfig::GROUP);
         Setting::setValue('call_intelligence.api_url', $this->apiUrl, CallIntelligenceConfig::GROUP);
         Setting::setValue('call_intelligence.school_code', $this->schoolCode, CallIntelligenceConfig::GROUP);
-        Setting::setValue('call_intelligence.school_secret', $this->schoolSecret, CallIntelligenceConfig::GROUP);
-        Setting::setValue('call_intelligence.callback_secret', $this->callbackSecret, CallIntelligenceConfig::GROUP);
+        Setting::setValue(
+            'call_intelligence.school_secret',
+            filled($this->schoolSecret) ? Crypt::encryptString($this->schoolSecret) : '',
+            CallIntelligenceConfig::GROUP,
+        );
+        Setting::setValue(
+            'call_intelligence.callback_secret',
+            filled($this->callbackSecret) ? Crypt::encryptString($this->callbackSecret) : '',
+            CallIntelligenceConfig::GROUP,
+        );
         Setting::flushValueCache();
 
         Notification::make()->title('Call AI saved')->success()->send();

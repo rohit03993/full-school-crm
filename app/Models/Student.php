@@ -47,6 +47,10 @@ class Student extends Model
         'custom_data',
     ];
 
+    protected $hidden = [
+        'portal_password',
+    ];
+
     protected function casts(): array
     {
         return [

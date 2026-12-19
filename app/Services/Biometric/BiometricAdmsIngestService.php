@@ -118,13 +118,40 @@ class BiometricAdmsIngestService
         }
     }
 
+    public const MAX_BODY_BYTES = 524288; // 512 KB
+
+    public const MAX_LINES_PER_REQUEST = 2000;
+
     /**
      * @return array{accepted: int, mirrored: int, pending_face: int, duplicates: int, errors: int}
      */
     public function ingestAttLog(BiometricDevice $device, string $body, ?string $stamp = null): array
     {
         $stats = ['accepted' => 0, 'mirrored' => 0, 'pending_face' => 0, 'duplicates' => 0, 'errors' => 0];
+
+        if (strlen($body) > self::MAX_BODY_BYTES) {
+            Log::warning('biometric.adms.payload_too_large', [
+                'serial' => $device->serial_number,
+                'bytes' => strlen($body),
+            ]);
+
+            $body = substr($body, 0, self::MAX_BODY_BYTES);
+        }
+
         $lines = preg_split("/\r\n|\n|\r/", trim($body)) ?: [];
+
+        if (count($lines) > self::MAX_LINES_PER_REQUEST) {
+            Log::warning('biometric.adms.line_limit_exceeded', [
+                'serial' => $device->serial_number,
+                'lines' => count($lines),
+                'limit' => self::MAX_LINES_PER_REQUEST,
+            ]);
+
+            $lines = array_slice($lines, 0, self::MAX_LINES_PER_REQUEST);
+        }
+
+        $parseFailedCount = 0;
+        $firstFailedLine = null;
 
         foreach ($lines as $line) {
             $line = trim($line);
@@ -138,10 +165,8 @@ class BiometricAdmsIngestService
 
                 if ($parsed === null) {
                     $stats['errors']++;
-                    Log::warning('biometric.adms.attlog_parse_failed', [
-                        'serial' => $device->serial_number,
-                        'line' => $line,
-                    ]);
+                    $parseFailedCount++;
+                    $firstFailedLine ??= mb_substr($line, 0, 120);
 
                     continue;
                 }
@@ -167,10 +192,18 @@ class BiometricAdmsIngestService
                 $stats['errors']++;
                 Log::error('biometric.adms.attlog_ingest_failed', [
                     'serial' => $device->serial_number,
-                    'line' => $line,
+                    'line' => mb_substr($line, 0, 120),
                     'message' => $exception->getMessage(),
                 ]);
             }
+        }
+
+        if ($parseFailedCount > 0) {
+            Log::warning('biometric.adms.attlog_parse_failed', [
+                'serial' => $device->serial_number,
+                'failed_lines' => $parseFailedCount,
+                'sample' => $firstFailedLine,
+            ]);
         }
 
         if ($stamp !== null && $stamp !== '') {
