@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Services\CrmDashboardService;
 use App\Services\FollowUpWorklistService;
 use App\Services\MyLeadsService;
@@ -14,6 +15,7 @@ class CrmCacheInvalidator
     public static function afterEnquiryChange(?int $assignedStaffUserId = null): void
     {
         CrmDashboardService::flushAllCaches();
+        ListEnquiries::flushTabCountsCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -24,6 +26,7 @@ class CrmCacheInvalidator
     {
         CrmDashboardService::flushAllCaches();
         CrmNavBadges::flushAdmissionBadgeCache();
+        ListEnquiries::flushTabCountsCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -44,6 +47,7 @@ class CrmCacheInvalidator
     {
         CrmDashboardService::flushAllCaches();
         FollowUpWorklistService::flushDueCountCache();
+        ListEnquiries::flushTabCountsCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -55,6 +59,7 @@ class CrmCacheInvalidator
         CrmDashboardService::flushAllCaches();
         MyLeadsService::flushStatsCache($staffUserId);
         FollowUpWorklistService::flushDueCountCache();
+        ListEnquiries::flushTabCountsCache();
 
         if ($assignedStaffUserId !== null && $assignedStaffUserId !== $staffUserId) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -65,6 +70,7 @@ class CrmCacheInvalidator
     {
         CrmDashboardService::flushAllCaches();
         CrmNavBadges::flushAdmissionBadgeCache();
+        ListEnquiries::flushTabCountsCache();
     }
 
     public static function afterMeetingAssignmentChange(int $staffUserId): void

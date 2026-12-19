@@ -30,11 +30,21 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ListEnquiries extends ListRecords
 {
     use ShowsCrmPageHint;
+
+    public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v1';
+
+    public const TAB_COUNTS_CACHE_SECONDS = 30;
+
+    public static function flushTabCountsCache(): void
+    {
+        Cache::forget(self::TAB_COUNTS_CACHE_KEY);
+    }
 
     public string $alreadyStudentsSearch = '';
 
@@ -103,11 +113,15 @@ class ListEnquiries extends ListRecords
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 View::make('filament.pages.partials.leads-total-breakdown')
                     ->visible(fn (): bool => in_array($this->activeTab, [null, '', 'all'], true))
-                    ->viewData(fn (): array => [
-                        'openLeadsCount' => Enquiry::query()->activeLeads()->count(),
-                        'alreadyStudentsCount' => $this->alreadyStudentsBaseQuery()->count(),
-                        'duplicatesCount' => $this->countDuplicatesAndRepeats(),
-                    ]),
+                    ->viewData(function (): array {
+                        $counts = $this->tabCounts();
+
+                        return [
+                            'openLeadsCount' => $counts['open'],
+                            'alreadyStudentsCount' => $counts['already_students'],
+                            'duplicatesCount' => $counts['duplicates'],
+                        ];
+                    }),
                 EmbeddedTable::make()
                     ->visible(fn (): bool => ! in_array($this->activeTab, ['already_students', 'duplicates'], true)),
                 View::make('filament.pages.partials.leads-already-students')
@@ -122,29 +136,22 @@ class ListEnquiries extends ListRecords
 
     public function getTabs(): array
     {
-        $openLeadsCount = Enquiry::query()->activeLeads()->count();
-        $alreadyStudentsCount = $this->alreadyStudentsBaseQuery()->count();
+        $counts = $this->tabCounts();
 
         return [
             'all' => Tab::make('All Leads')
-                ->badge($openLeadsCount + $alreadyStudentsCount),
+                ->badge($counts['open'] + $counts['already_students']),
             'central_team' => Tab::make('Central Team')
                 ->icon(Heroicon::OutlinedUserGroup)
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
                     $inner->where('lead_source', LeadSource::LeadSquared->value)
                         ->orWhereNotNull('leadsquared_prospect_id');
                 }))
-                ->badge(fn (): int => Enquiry::query()
-                    ->activeLeads()
-                    ->where(function (Builder $inner): void {
-                        $inner->where('lead_source', LeadSource::LeadSquared->value)
-                            ->orWhereNotNull('leadsquared_prospect_id');
-                    })
-                    ->count())
+                ->badge($counts['central_team'])
                 ->badgeColor('primary'),
             'unassigned' => Tab::make('Unassigned')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNull('calling_assigned_at'))
-                ->badge(fn (): int => Enquiry::query()->activeLeads()->whereNull('calling_assigned_at')->count())
+                ->badge($counts['unassigned'])
                 ->badgeColor('warning'),
             'direct' => Tab::make('Website & Walk-in')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('lead_source', [
@@ -153,7 +160,38 @@ class ListEnquiries extends ListRecords
                     LeadSource::WhatsApp->value,
                     LeadSource::WhatsAppAd->value,
                 ]))
-                ->badge(fn (): int => Enquiry::query()
+                ->badge($counts['direct']),
+            'already_students' => Tab::make('Already Students')
+                ->icon(Heroicon::OutlinedAcademicCap)
+                ->badge($counts['already_students'])
+                ->badgeColor('success'),
+            'duplicates' => Tab::make('Duplicates / Repeat')
+                ->icon(Heroicon::OutlinedDocumentDuplicate)
+                ->badge($counts['duplicates'])
+                ->badgeColor('info'),
+        ];
+    }
+
+    /**
+     * @return array{open: int, already_students: int, central_team: int, unassigned: int, direct: int, duplicates: int}
+     */
+    protected function tabCounts(): array
+    {
+        return Cache::remember(
+            self::TAB_COUNTS_CACHE_KEY,
+            self::TAB_COUNTS_CACHE_SECONDS,
+            fn (): array => [
+                'open' => Enquiry::query()->activeLeads()->count(),
+                'already_students' => $this->alreadyStudentsBaseQuery()->count(),
+                'central_team' => Enquiry::query()
+                    ->activeLeads()
+                    ->where(function (Builder $inner): void {
+                        $inner->where('lead_source', LeadSource::LeadSquared->value)
+                            ->orWhereNotNull('leadsquared_prospect_id');
+                    })
+                    ->count(),
+                'unassigned' => Enquiry::query()->activeLeads()->whereNull('calling_assigned_at')->count(),
+                'direct' => Enquiry::query()
                     ->activeLeads()
                     ->whereIn('lead_source', [
                         LeadSource::Website->value,
@@ -161,16 +199,10 @@ class ListEnquiries extends ListRecords
                         LeadSource::WhatsApp->value,
                         LeadSource::WhatsAppAd->value,
                     ])
-                    ->count()),
-            'already_students' => Tab::make('Already Students')
-                ->icon(Heroicon::OutlinedAcademicCap)
-                ->badge($alreadyStudentsCount)
-                ->badgeColor('success'),
-            'duplicates' => Tab::make('Duplicates / Repeat')
-                ->icon(Heroicon::OutlinedDocumentDuplicate)
-                ->badge(fn (): int => $this->countDuplicatesAndRepeats())
-                ->badgeColor('info'),
-        ];
+                    ->count(),
+                'duplicates' => $this->countDuplicatesAndRepeats(),
+            ],
+        );
     }
 
     protected function getHeaderActions(): array
@@ -239,6 +271,10 @@ class ListEnquiries extends ListRecords
                             );
                         });
 
+                    if ($count > 0) {
+                        self::flushTabCountsCache();
+                    }
+
                     Notification::make()
                         ->title($count > 0 ? 'Leads assigned' : 'Nothing new to assign')
                         ->body($count > 0
@@ -276,6 +312,10 @@ class ListEnquiries extends ListRecords
                         $ids,
                         'All leads list',
                     );
+
+                    if ($result['removed'] > 0) {
+                        self::flushTabCountsCache();
+                    }
 
                     $notice = app(UncalledExcelLeadDeleteService::class)->leadResultNotice($result['removed'], $result['kept']);
 

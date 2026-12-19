@@ -610,36 +610,34 @@ class CrmBackupService
             return;
         }
 
-        $sql = File::get($sqlPath);
-
-        // PHP fallback: split on semicolons carefully enough for our dumps
+        // PHP fallback: stream SQL statements chunk-by-chunk so large dumps never exhaust PHP RAM
         if ($driver === 'mysql' || $driver === 'mariadb') {
             DB::statement('SET FOREIGN_KEY_CHECKS=0');
         } elseif ($driver === 'sqlite') {
             DB::statement('PRAGMA foreign_keys = OFF');
         }
 
-        $statements = $this->splitSqlStatements($sql);
+        try {
+            foreach ($this->streamSqlStatements($sqlPath) as $statement) {
+                $statement = trim($statement);
 
-        foreach ($statements as $statement) {
-            $statement = trim($statement);
+                if ($statement === '' || str_starts_with($statement, '--')) {
+                    continue;
+                }
 
-            if ($statement === '' || str_starts_with($statement, '--')) {
-                continue;
+                // Skip MySQL-only toggles on SQLite
+                if ($driver === 'sqlite' && str_contains(strtoupper($statement), 'FOREIGN_KEY_CHECKS')) {
+                    continue;
+                }
+
+                DB::unprepared($statement);
             }
-
-            // Skip MySQL-only toggles on SQLite
-            if ($driver === 'sqlite' && str_contains(strtoupper($statement), 'FOREIGN_KEY_CHECKS')) {
-                continue;
+        } finally {
+            if ($driver === 'mysql' || $driver === 'mariadb') {
+                DB::statement('SET FOREIGN_KEY_CHECKS=1');
+            } elseif ($driver === 'sqlite') {
+                DB::statement('PRAGMA foreign_keys = ON');
             }
-
-            DB::unprepared($statement);
-        }
-
-        if ($driver === 'mysql' || $driver === 'mariadb') {
-            DB::statement('SET FOREIGN_KEY_CHECKS=1');
-        } elseif ($driver === 'sqlite') {
-            DB::statement('PRAGMA foreign_keys = ON');
         }
 
         Setting::flushValueCache();
@@ -726,6 +724,127 @@ class CrmBackupService
         }
 
         return null;
+    }
+
+    /**
+     * Stream SQL statements from disk using a small read buffer so large backups never exhaust PHP memory.
+     *
+     * @return \Generator<int, string>
+     */
+    protected function streamSqlStatements(string $sqlPath): \Generator
+    {
+        $handle = fopen($sqlPath, 'rb');
+
+        if ($handle === false) {
+            throw new RuntimeException('Could not open database.sql for restore.');
+        }
+
+        $buffer = '';
+        $inString = false;
+        $stringChar = '';
+        $inLineComment = false;
+        $escaped = false;
+
+        try {
+            while (! feof($handle)) {
+                $chunk = fread($handle, 65536);
+
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+
+                $length = strlen($chunk);
+
+                for ($i = 0; $i < $length; $i++) {
+                    $char = $chunk[$i];
+
+                    if ($inLineComment) {
+                        if ($char === "\n") {
+                            $inLineComment = false;
+                        }
+
+                        continue;
+                    }
+
+                    if ($inString) {
+                        $buffer .= $char;
+
+                        if ($escaped) {
+                            $escaped = false;
+
+                            continue;
+                        }
+
+                        if ($char === '\\') {
+                            $escaped = true;
+
+                            continue;
+                        }
+
+                        if ($char === $stringChar) {
+                            $inString = false;
+                        }
+
+                        continue;
+                    }
+
+                    if ($char === "'" || $char === '"') {
+                        $inString = true;
+                        $stringChar = $char;
+                        $buffer .= $char;
+
+                        continue;
+                    }
+
+                    if ($char === '-') {
+                        $next = $i + 1 < $length ? $chunk[$i + 1] : '';
+
+                        if ($next === '') {
+                            $peek = fgetc($handle);
+
+                            if ($peek === '-') {
+                                $inLineComment = true;
+
+                                continue;
+                            }
+
+                            $buffer .= $char;
+
+                            if ($peek !== false) {
+                                // Process peeked byte in next iteration by prepending via recursion-free handling
+                                $chunk = $peek;
+                                $length = 1;
+                                $i = -1;
+                            }
+
+                            continue;
+                        }
+
+                        if ($next === '-') {
+                            $inLineComment = true;
+                            $i++;
+
+                            continue;
+                        }
+                    }
+
+                    if ($char === ';') {
+                        yield $buffer;
+                        $buffer = '';
+
+                        continue;
+                    }
+
+                    $buffer .= $char;
+                }
+            }
+
+            if (trim($buffer) !== '') {
+                yield $buffer;
+            }
+        } finally {
+            fclose($handle);
+        }
     }
 
     /**
