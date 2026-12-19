@@ -827,14 +827,17 @@
             max-height: none !important;
         }
 
-        /* Filament resource tables — stacked cards without sideways scroll */
+        /* Filament resource tables — keep full horizontal visibility on tablets/zoom (640px–1023px);
+           only hide sideways overflow below 640px where stackedOnMobile() turns rows into cards. */
         .fi-ta-ctn {
             max-width: 100%;
-            overflow-x: hidden;
+            overflow: hidden;
         }
 
         .fi-ta-content-ctn {
-            overflow-x: hidden !important;
+            max-width: 100%;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
         }
 
         .fi-ta-content {
@@ -844,6 +847,13 @@
 
         .fi-ta-table.fi-ta-table-stacked-on-mobile {
             @apply min-w-0 w-full;
+        }
+
+        @media (max-width: 639px) {
+            .fi-ta-content-ctn:has(.fi-ta-table-stacked-on-mobile),
+            .fi-ta-content-ctn:has(.fi-ta-stack) {
+                overflow-x: hidden !important;
+            }
         }
 
         .fi-ta-table-stacked-on-mobile > tbody > tr {
@@ -2922,10 +2932,9 @@
     .fi-ta-ctn {
         margin-inline: 0 !important;
         max-width: 100% !important;
-        overflow-x: hidden !important;
     }
 
-    .fi-ta-content-ctn {
+    .fi-ta-content-ctn:has(.fi-ta-table-stacked-on-mobile) {
         overflow-x: hidden !important;
     }
 
@@ -3558,20 +3567,18 @@ html:not(.dark) .fi-page .border-slate-200\/80 {
     border-color: #d5dde7;
 }
 
-/* ── Zero visible scrollbars everywhere (smooth wheel/touch scrolling preserved) ── */
+/* ── Zero visible scrollbars on sidebar, page chrome & tabs (table overflow scrollbars styled separately below) ── */
 html,
 body,
 .fi-sidebar,
 .fi-sidebar-nav,
 .fi-main-sidebar,
 .fi-tabs,
-.fi-ta-content-ctn,
 .fi-modal-content,
 .fi-dropdown-panel,
 .crm-wa-global-inbox__items,
 .crm-wa-thread__messages,
 .crm-hero__actions,
-.overflow-x-auto,
 .overflow-y-auto {
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
@@ -3583,17 +3590,102 @@ body::-webkit-scrollbar,
 .fi-sidebar-nav::-webkit-scrollbar,
 .fi-main-sidebar::-webkit-scrollbar,
 .fi-tabs::-webkit-scrollbar,
-.fi-ta-content-ctn::-webkit-scrollbar,
 .fi-modal-content::-webkit-scrollbar,
 .fi-dropdown-panel::-webkit-scrollbar,
 .crm-wa-global-inbox__items::-webkit-scrollbar,
 .crm-wa-thread__messages::-webkit-scrollbar,
 .crm-hero__actions::-webkit-scrollbar,
-.overflow-x-auto::-webkit-scrollbar,
 .overflow-y-auto::-webkit-scrollbar {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
+}
+
+/* ── Global Dynamic Zoom-Safe & Responsive Table System (all Filament & custom tables across CRM) ── */
+/* Ensure main layout containers never force tables wider than the viewport and expand smoothly on zoom-out */
+.fi-layout,
+.fi-main-ctn,
+.fi-main,
+.fi-page,
+.fi-page-main,
+.fi-page-content,
+.fi-ta-ctn {
+    min-width: 0;
+    max-width: 100%;
+}
+
+@media (min-width: 640px) {
+    .fi-main {
+        padding-inline: clamp(0.75rem, 1.5vw, 1.75rem) !important;
+    }
+
+    /* Allow top filter tabs (e.g. All Leads / Central Team / Already Students) to wrap cleanly when zoomed in */
+    .fi-tabs:not(.fi-student-profile-tabs > .fi-tabs) {
+        flex-wrap: wrap !important;
+    }
+}
+
+/* Table horizontal scroll safety net: invisible when table fits; sleek 6px bar ONLY when zoomed/wide columns overflow */
+.fi-ta-content-ctn,
+.fi-page .overflow-x-auto,
+.fi-page div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table),
+.fi-modal-content .overflow-x-auto,
+.fi-modal-content div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table),
+.crm-responsive-table {
+    max-width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin !important;
+    scrollbar-color: rgba(148, 163, 184, 0.55) transparent !important;
+}
+
+.fi-ta-content-ctn::-webkit-scrollbar,
+.fi-page .overflow-x-auto::-webkit-scrollbar,
+.fi-page div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar,
+.fi-modal-content .overflow-x-auto::-webkit-scrollbar,
+.fi-modal-content div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar,
+.crm-responsive-table::-webkit-scrollbar {
+    display: block !important;
+    height: 6px !important;
+    width: 6px !important;
+}
+
+.fi-ta-content-ctn::-webkit-scrollbar-track,
+.fi-page .overflow-x-auto::-webkit-scrollbar-track,
+.fi-page div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-track,
+.fi-modal-content .overflow-x-auto::-webkit-scrollbar-track,
+.fi-modal-content div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-track,
+.crm-responsive-table::-webkit-scrollbar-track {
+    background: transparent !important;
+}
+
+.fi-ta-content-ctn::-webkit-scrollbar-thumb,
+.fi-page .overflow-x-auto::-webkit-scrollbar-thumb,
+.fi-page div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-thumb,
+.fi-modal-content .overflow-x-auto::-webkit-scrollbar-thumb,
+.fi-modal-content div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-thumb,
+.crm-responsive-table::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.55) !important;
+    border-radius: 9999px !important;
+}
+
+.fi-ta-content-ctn::-webkit-scrollbar-thumb:hover,
+.fi-page .overflow-x-auto::-webkit-scrollbar-thumb:hover,
+.fi-page div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-thumb:hover,
+.fi-modal-content .overflow-x-auto::-webkit-scrollbar-thumb:hover,
+.fi-modal-content div:has(> table:not(.fi-ta-table)):not(.crm-responsive-table)::-webkit-scrollbar-thumb:hover,
+.crm-responsive-table::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(217, 119, 6, 0.7) !important;
+}
+
+/* Below 1024px, stacked Filament tables & crm-responsive-table render as vertical cards — zero sideways scroll needed */
+@media (max-width: 1023px) {
+    .fi-ta-content-ctn:has(.fi-ta-table-stacked-on-mobile),
+    .fi-ta-content-ctn:has(.fi-ta-stack),
+    .crm-responsive-table {
+        overflow-x: hidden !important;
+    }
 }
 
 /* ── Global Filament Pages, Headers, Tabs, Tables, Forms & Modals Upgrade ── */
@@ -3682,11 +3774,17 @@ html:not(.dark) .fi-student-profile-tabs .fi-sc-tabs-tab.fi-active {
     --tw-ring-color: transparent;
 }
 
-/* Crisp Filament resource tables: generous cell breathing room so text never touches borders, clean header & dividers */
+/* Crisp Filament resource tables: fluid zoom-adaptive spacing so all columns fit cleanly at any zoom level */
 html:not(.dark) .fi-ta-header-toolbar {
     border-bottom: 1px solid #e2e8f0;
-    padding: 0.875rem 1.25rem !important;
-    gap: 0.75rem !important;
+    padding: clamp(0.625rem, 1vw, 0.875rem) clamp(0.75rem, 1.25vw, 1.25rem) !important;
+    gap: 0.625rem !important;
+    flex-wrap: wrap !important;
+}
+
+html:not(.dark) .fi-ta-table {
+    width: 100%;
+    table-layout: auto;
 }
 
 html:not(.dark) .fi-ta-table thead tr {
@@ -3700,32 +3798,58 @@ html:not(.dark) .fi-ta-selection-cell {
     border-inline: 0 !important;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 1024px) {
     .fi-ta-table thead th.fi-ta-header-cell {
-        padding: 0.8rem 1rem !important;
-        white-space: nowrap;
+        padding: clamp(0.55rem, 0.7vw, 0.8rem) clamp(0.45rem, 0.75vw, 0.9rem) !important;
+        white-space: normal !important;
+        line-height: 1.25;
+        vertical-align: middle;
     }
 
     .fi-ta-table tbody td.fi-ta-cell {
-        padding: 0.85rem 1rem !important;
+        padding: clamp(0.55rem, 0.75vw, 0.85rem) clamp(0.45rem, 0.75vw, 0.9rem) !important;
         vertical-align: middle;
+        font-size: clamp(0.76rem, 0.72rem + 0.12vw, 0.875rem);
+    }
+
+    .fi-ta-table .fi-ta-text-item,
+    .fi-ta-table .fi-ta-col-description,
+    .fi-ta-table .fi-ta-text-item-description {
+        overflow-wrap: break-word;
+        word-break: normal;
     }
 
     .fi-ta-table th.fi-ta-selection-cell,
     .fi-ta-table td.fi-ta-selection-cell {
-        padding-inline-start: 1.25rem !important;
-        padding-inline-end: 0.5rem !important;
+        padding-inline-start: clamp(0.65rem, 1vw, 1.15rem) !important;
+        padding-inline-end: 0.35rem !important;
     }
 
     .fi-ta-table thead th:first-child:not(.fi-ta-selection-cell),
     .fi-ta-table tbody td:first-child:not(.fi-ta-selection-cell) {
-        padding-inline-start: 1.25rem !important;
+        padding-inline-start: clamp(0.75rem, 1.1vw, 1.2rem) !important;
     }
 
     .fi-ta-table thead th:last-child,
     .fi-ta-table tbody td:last-child,
     .fi-ta-table td.fi-ta-actions-cell {
-        padding-inline-end: 1.25rem !important;
+        padding-inline-end: clamp(0.75rem, 1.1vw, 1.2rem) !important;
+    }
+}
+
+@media (min-width: 640px) {
+    /* Custom Blade tables (pages & modals) adapt fluidly to laptop / tablet / zoomed viewports */
+    .fi-page table:not(.fi-ta-table) thead th,
+    .fi-modal-content table:not(.fi-ta-table) thead th {
+        padding: clamp(0.55rem, 0.7vw, 0.75rem) clamp(0.45rem, 0.75vw, 0.9rem);
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    .fi-page table:not(.fi-ta-table) tbody td,
+    .fi-modal-content table:not(.fi-ta-table) tbody td {
+        padding: clamp(0.55rem, 0.7vw, 0.75rem) clamp(0.45rem, 0.75vw, 0.9rem);
+        font-size: clamp(0.76rem, 0.72rem + 0.12vw, 0.875rem);
     }
 }
 
@@ -3846,10 +3970,10 @@ html:not(.dark) .fi-student-search-hero-subtitle {
     @apply mt-0.5 text-xs text-slate-300 sm:text-sm;
 }
 
-/* Keep comfortable readable max-width on ultra-wide screens while preserving full width on laptops */
+/* Allow full dynamic width on wide/zoomed-out screens so wide multi-column tables breathe freely */
 @media (min-width: 1680px) {
     .fi-main {
-        max-width: 1600px;
+        max-width: 100% !important;
         margin-inline: auto;
     }
 }

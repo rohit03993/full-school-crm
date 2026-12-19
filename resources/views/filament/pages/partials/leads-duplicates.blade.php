@@ -47,7 +47,7 @@
         </div>
     @else
         {{-- Desktop Table --}}
-        <div class="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:block">
+        <div class="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:block">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -120,8 +120,8 @@
             </div>
         </div>
 
-        {{-- Mobile Cards --}}
-        <div class="space-y-2.5 md:hidden">
+        {{-- Mobile / Tablet / Zoomed Cards --}}
+        <div class="space-y-2.5 lg:hidden">
             @foreach ($rows as $row)
                 @php
                     $profileUrl = StudentProfilePage::getUrl(['record' => $row['student_id']]);
