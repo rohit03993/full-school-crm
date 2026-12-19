@@ -12,6 +12,10 @@ use Throwable;
 
 class GoogleDriveBackupService
 {
+    public const MULTIPART_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    public const RESUMABLE_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB (multiple of 256 KB per Google API)
+
     /**
      * User OAuth scope — uploads use the signed-in Google account's storage quota.
      */
@@ -217,6 +221,41 @@ class GoogleDriveBackupService
         $folderId = (string) Setting::getValue('backup.gdrive.folder_id', '');
         $accessToken = $this->accessToken();
 
+        $fileSize = @filesize($localPath);
+
+        if ($fileSize === false || $fileSize < 0) {
+            throw new RuntimeException('Could not determine backup file size for upload.');
+        }
+
+        $uploaded = $fileSize > self::MULTIPART_MAX_BYTES
+            ? $this->uploadViaResumableChunks($localPath, $filename, $folderId, $accessToken, $fileSize)
+            : $this->uploadViaMultipart($localPath, $filename, $folderId, $accessToken);
+
+        $fileId = $uploaded['file_id'];
+        $webViewLink = $uploaded['web_view_link'];
+
+        Setting::setValue('backup.gdrive.last_upload_at', now()->toIso8601String(), 'backup');
+        Setting::setValue('backup.gdrive.last_upload_filename', $filename, 'backup');
+        Setting::setValue('backup.gdrive.last_upload_file_id', $fileId, 'backup');
+        Setting::setValue('backup.gdrive.last_upload_error', '', 'backup');
+        Setting::flushValueCache();
+
+        $this->pruneOldDriveBackups($accessToken, $folderId);
+
+        return [
+            'file_id' => $fileId,
+            'filename' => $filename,
+            'web_view_link' => $webViewLink,
+        ];
+    }
+
+    /**
+     * Fast single-request multipart upload for small backup zips (<= 5 MB).
+     *
+     * @return array{file_id: string, web_view_link: ?string}
+     */
+    protected function uploadViaMultipart(string $localPath, string $filename, string $folderId, string $accessToken): array
+    {
         $metadata = json_encode([
             'name' => $filename,
             'parents' => [$folderId],
@@ -249,20 +288,107 @@ class GoogleDriveBackupService
             throw new RuntimeException('Google Drive upload failed: '.$message);
         }
 
-        $fileId = (string) $response->json('id');
         $webViewLink = $response->json('webViewLink');
 
-        Setting::setValue('backup.gdrive.last_upload_at', now()->toIso8601String(), 'backup');
-        Setting::setValue('backup.gdrive.last_upload_filename', $filename, 'backup');
-        Setting::setValue('backup.gdrive.last_upload_file_id', $fileId, 'backup');
-        Setting::setValue('backup.gdrive.last_upload_error', '', 'backup');
-        Setting::flushValueCache();
+        return [
+            'file_id' => (string) $response->json('id'),
+            'web_view_link' => is_string($webViewLink) ? $webViewLink : null,
+        ];
+    }
 
-        $this->pruneOldDriveBackups($accessToken, $folderId);
+    /**
+     * Memory-safe Google Drive Resumable Upload streaming 8 MB chunks so multi-GB backups never OOM PHP.
+     *
+     * @return array{file_id: string, web_view_link: ?string}
+     */
+    protected function uploadViaResumableChunks(
+        string $localPath,
+        string $filename,
+        string $folderId,
+        string $accessToken,
+        int $fileSize,
+    ): array {
+        $init = Http::withToken($accessToken)
+            ->timeout(60)
+            ->withHeaders([
+                'X-Upload-Content-Type' => 'application/zip',
+                'X-Upload-Content-Length' => (string) $fileSize,
+            ])
+            ->asJson()
+            ->post('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink', [
+                'name' => $filename,
+                'parents' => [$folderId],
+            ]);
+
+        $sessionUri = (string) $init->header('Location');
+
+        if (! $init->successful() || $sessionUri === '') {
+            $message = $init->json('error.message') ?? $init->body() ?: 'Could not start resumable upload session.';
+            $this->rememberFailure($filename, (string) $message);
+
+            throw new RuntimeException('Google Drive upload failed: '.$message);
+        }
+
+        $handle = fopen($localPath, 'rb');
+
+        if ($handle === false) {
+            throw new RuntimeException('Could not open backup file for streaming upload.');
+        }
+
+        $offset = 0;
+        $finalResponse = null;
+
+        try {
+            while ($offset < $fileSize) {
+                $chunk = fread($handle, self::RESUMABLE_CHUNK_BYTES);
+
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+
+                $chunkLen = strlen($chunk);
+                $end = $offset + $chunkLen - 1;
+
+                $response = Http::withToken($accessToken)
+                    ->timeout(300)
+                    ->withHeaders([
+                        'Content-Length' => (string) $chunkLen,
+                        'Content-Range' => "bytes {$offset}-{$end}/{$fileSize}",
+                    ])
+                    ->withBody($chunk, 'application/zip')
+                    ->put($sessionUri);
+
+                $status = $response->status();
+
+                if ($status === 200 || $status === 201) {
+                    $finalResponse = $response;
+
+                    break;
+                }
+
+                if ($status !== 308) {
+                    $message = $response->json('error.message') ?? $response->body() ?: "HTTP {$status}";
+                    $this->rememberFailure($filename, (string) $message);
+
+                    throw new RuntimeException('Google Drive chunk upload failed: '.$message);
+                }
+
+                $offset += $chunkLen;
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        if ($finalResponse === null) {
+            $this->rememberFailure($filename, 'Resumable upload ended before Google confirmed completion.');
+
+            throw new RuntimeException('Google Drive upload did not finish cleanly.');
+        }
+
+        $webViewLink = $finalResponse->json('webViewLink');
 
         return [
-            'file_id' => $fileId,
-            'filename' => $filename,
+            'file_id' => (string) $finalResponse->json('id'),
             'web_view_link' => is_string($webViewLink) ? $webViewLink : null,
         ];
     }

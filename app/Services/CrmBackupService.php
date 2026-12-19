@@ -450,6 +450,7 @@ class CrmBackupService
             '--triggers',
             '--hex-blob',
             '--default-character-set=utf8mb4',
+            '--result-file='.$sqlPath,
             '-h', $host,
             '-P', $port,
             '-u', $username,
@@ -465,10 +466,10 @@ class CrmBackupService
         $result = $process->run($args);
 
         if (! $result->successful()) {
+            @unlink($sqlPath);
+
             return false;
         }
-
-        File::put($sqlPath, $result->output());
 
         return is_file($sqlPath) && filesize($sqlPath) > 0;
     }

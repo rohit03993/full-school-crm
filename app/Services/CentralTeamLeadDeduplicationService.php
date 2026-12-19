@@ -149,18 +149,54 @@ class CentralTeamLeadDeduplicationService
     }
 
     /**
+     * Memory-safe two-pass duplicate finder: streams lightweight (id, mobile) pairs in 500-row chunks
+     * so 50,000+ leads never exhaust PHP RAM, then loads full models ONLY for actual duplicate groups.
+     *
      * @return Collection<string, Collection<int, Enquiry>>
      */
     protected function findDuplicateGroups(): Collection
     {
-        $enquiries = Enquiry::query()
+        /** @var array<string, list<int>> $idsByMobile */
+        $idsByMobile = [];
+
+        Enquiry::query()
             ->activeLeads()
-            ->where('lead_source', LeadSource::LeadSquared->value)
+            ->where('enquiries.lead_source', LeadSource::LeadSquared->value)
+            ->join('students', 'students.id', '=', 'enquiries.student_id')
+            ->whereNull('students.deleted_at')
+            ->select(['enquiries.id', 'students.mobile'])
+            ->orderBy('enquiries.id')
+            ->chunkById(500, function ($rows) use (&$idsByMobile): void {
+                foreach ($rows as $row) {
+                    $normalized = IndianMobileNumber::normalize((string) ($row->mobile ?? ''));
+
+                    if ($normalized === null) {
+                        continue;
+                    }
+
+                    $idsByMobile[$normalized][] = (int) $row->id;
+                }
+            }, 'enquiries.id', 'id');
+
+        $duplicateIds = [];
+
+        foreach ($idsByMobile as $mobile => $ids) {
+            if (count($ids) > 1) {
+                foreach ($ids as $id) {
+                    $duplicateIds[] = $id;
+                }
+            }
+        }
+
+        if ($duplicateIds === []) {
+            return collect();
+        }
+
+        return Enquiry::query()
+            ->whereIn('id', $duplicateIds)
             ->with('student')
             ->orderBy('id')
-            ->get();
-
-        return $enquiries
+            ->get()
             ->filter(fn (Enquiry $e): bool => $e->student instanceof Student && IndianMobileNumber::normalize((string) $e->student->mobile) !== null)
             ->groupBy(fn (Enquiry $e): string => (string) IndianMobileNumber::normalize((string) $e->student->mobile))
             ->filter(fn (Collection $group): bool => $group->count() > 1);

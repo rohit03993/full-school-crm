@@ -15,6 +15,7 @@ use App\Support\MetaWhatsAppConversation;
 use App\Support\MetaWhatsAppInboundMessageParser;
 use App\Support\WhatsAppInboxContact;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class MetaWhatsAppConversationService
@@ -33,11 +34,17 @@ class MetaWhatsAppConversationService
             return $this->conversationsFromCampaignsOnly($search, $limit);
         }
 
+        $fetchLimit = filled(trim((string) $search))
+            ? max(2000, $limit * 4)
+            : max(600, (int) ceil($limit * 1.5));
+
         $latestIds = MetaWhatsAppMessage::query()
             ->selectRaw('MAX(id) as id')
             ->whereNotNull('phone')
             ->where('phone', '!=', '')
             ->groupBy('phone')
+            ->orderByDesc(DB::raw('MAX(id)'))
+            ->limit($fetchLimit)
             ->pluck('id');
 
         $latestMeta = MetaWhatsAppMessage::query()

@@ -41,9 +41,6 @@ class RunWhatsAppCampaign extends Command
                 'template',
                 'batch',
                 'course',
-                'recipients.student.enquiries.course',
-                'recipients.student.activeEnrollment.course',
-                'recipients.student.activeBatchStudent.batch',
                 'shotBy',
             ])
             ->findOrFail((int) $this->argument('campaign'));

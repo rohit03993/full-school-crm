@@ -8,6 +8,10 @@ class MetaWhatsAppWebhookTrace
 {
     public const LOG_FILE = 'logs/whatsapp-inbound.log';
 
+    public const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
+
+    public const MAX_ROTATED_FILES = 2;
+
     /**
      * @param  array<string, mixed>  $context
      */
@@ -26,10 +30,40 @@ class MetaWhatsAppWebhookTrace
         try {
             $path = storage_path(self::LOG_FILE);
             File::ensureDirectoryExists(dirname($path));
+            self::rotateIfOversized($path);
             File::append($path, $line.PHP_EOL);
         } catch (\Throwable) {
             // Never break webhook handling because trace logging failed.
         }
+    }
+
+    public static function rotateIfOversized(string $path, int $maxBytes = self::MAX_FILE_BYTES): void
+    {
+        if (! is_file($path)) {
+            return;
+        }
+
+        clearstatcache(true, $path);
+        $size = @filesize($path);
+
+        if ($size === false || $size < $maxBytes) {
+            return;
+        }
+
+        $oldest = $path.'.'.self::MAX_ROTATED_FILES;
+        if (is_file($oldest)) {
+            @unlink($oldest);
+        }
+
+        for ($i = self::MAX_ROTATED_FILES - 1; $i >= 1; $i--) {
+            $from = $path.'.'.$i;
+            $to = $path.'.'.($i + 1);
+            if (is_file($from)) {
+                @rename($from, $to);
+            }
+        }
+
+        @rename($path, $path.'.1');
     }
 
     /**
