@@ -82,14 +82,16 @@ class LeadSquaredSyncService
                 $changedAny = true;
             }
 
-            if (count($samples) < 25) {
-                $samples[] = [
-                    'status' => $result['status'],
-                    'name' => $result['name'],
-                    'mobile' => $result['mobile'],
-                    'enquiry_number' => $result['enquiry_number'],
-                    'reason' => $result['reason'],
-                ];
+            if ($result['status'] === 'invalid' || count($samples) < 25) {
+                if (count($samples) < 60) {
+                    $samples[] = [
+                        'status' => $result['status'],
+                        'name' => $result['name'],
+                        'mobile' => $result['mobile'],
+                        'enquiry_number' => $result['enquiry_number'],
+                        'reason' => $result['reason'],
+                    ];
+                }
             }
         }
 
@@ -281,6 +283,9 @@ class LeadSquaredSyncService
         $isProtectedStudent = $this->isProtectedStudent($student);
 
         if ($isProtectedStudent && ! ($existingEnquiry instanceof Enquiry && $existingEnquiry->latest_visit_status !== VisitStatus::Joined)) {
+            $hadCentralTeamMeta = is_array($student->custom_data['central_team'] ?? null)
+                && filled($student->custom_data['central_team']['matched_at'] ?? null);
+
             $this->storeCentralTeamMetaOnStudent($student, $meta, $prospectKey);
 
             $alreadyNoted = $student->visits()
@@ -327,11 +332,11 @@ class LeadSquaredSyncService
             }
 
             return [
-                'status' => 'already_synced',
+                'status' => $hadCentralTeamMeta ? 'already_synced' : 'enrolled_noted',
                 'name' => $student->name,
                 'mobile' => $mobile,
                 'enquiry_number' => $existingEnquiry?->enquiry_number,
-                'reason' => 'Already an archived/inactive student in CRM.',
+                'reason' => 'Already an archived/dropped student in CRM — noted in Already Students.',
             ];
         }
 

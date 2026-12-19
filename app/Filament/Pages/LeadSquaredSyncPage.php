@@ -146,6 +146,33 @@ class LeadSquaredSyncPage extends Page
                         ->limit(15)
                         ->get();
 
+                    $skippedRows = [];
+                    $seenSkipped = [];
+                    foreach (LeadSquaredSyncRun::query()->where('invalid_count', '>', 0)->latest()->limit(30)->get() as $run) {
+                        $samples = is_array($run->sample_results) ? $run->sample_results : [];
+                        foreach ($samples as $sample) {
+                            if (! is_array($sample) || ($sample['status'] ?? null) !== 'invalid') {
+                                continue;
+                            }
+                            $name = trim((string) ($sample['name'] ?? 'Unknown'));
+                            $mobile = trim((string) ($sample['mobile'] ?? ''));
+                            $key = mb_strtolower($name.'|'.$mobile);
+                            if (isset($seenSkipped[$key])) {
+                                continue;
+                            }
+                            $seenSkipped[$key] = true;
+                            $skippedRows[] = [
+                                'name' => $name,
+                                'mobile' => $mobile !== '' ? $mobile : '—',
+                                'reason' => (string) ($sample['reason'] ?? 'Missing or invalid 10-digit Indian mobile.'),
+                                'when' => $run->created_at?->format('d M Y, h:i A'),
+                            ];
+                            if (count($skippedRows) >= 50) {
+                                break 2;
+                            }
+                        }
+                    }
+
                     return [
                         'enabled' => $settings->isEnabled(),
                         'hasKey' => $settings->hasKey(),
@@ -161,6 +188,7 @@ class LeadSquaredSyncPage extends Page
                         'overlapCount' => $overlapCount,
                         'duplicateCount' => app(CentralTeamLeadDeduplicationService::class)->countDuplicateEnquiries(),
                         'recentRuns' => $recentRuns,
+                        'skippedRows' => $skippedRows,
                     ];
                 }),
         ]);

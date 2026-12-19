@@ -318,12 +318,19 @@ class ListEnquiries extends ListRecords
         $excluded = $this->systemEnrollmentLeadSources();
 
         return Student::query()
-            ->where(function (Builder $enrolled): void {
-                $enrolled->where('status', StudentStatus::Enrolled->value)
-                    ->orWhereHas('activeEnrollment');
+            ->where(function (Builder $studentStage): void {
+                $studentStage->whereIn('status', [
+                    StudentStatus::Enrolled->value,
+                    StudentStatus::Completed->value,
+                    StudentStatus::Dropped->value,
+                    StudentStatus::Approved->value,
+                    StudentStatus::AdmissionSubmitted->value,
+                    StudentStatus::VerificationPending->value,
+                ])->orWhereHas('activeEnrollment');
             })
             ->where(function (Builder $matched) use ($excluded): void {
                 $matched->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
+                    ->orWhere('custom_data', 'like', '%"central_team"%')
                     ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->whereNotIn('lead_source', $excluded))
                     ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->whereNotNull('leadsquared_prospect_id'));
             });
@@ -348,6 +355,7 @@ class ListEnquiries extends ListRecords
         if ($this->alreadyStudentsSource === 'central_team') {
             $query->where(function (Builder $ct): void {
                 $ct->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
+                    ->orWhere('custom_data', 'like', '%"central_team"%')
                     ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->where('lead_source', LeadSource::LeadSquared->value)->orWhereNotNull('leadsquared_prospect_id'));
             });
         } elseif ($this->alreadyStudentsSource === 'other') {
@@ -422,14 +430,32 @@ class ListEnquiries extends ListRecords
                 $matchedAt = $student->enquiries->first()->created_at?->format('d M Y, h:i A');
             }
 
+            $statusEnum = $student->status ?? StudentStatus::Enrolled;
+            $statusLabel = match ($statusEnum) {
+                StudentStatus::Enrolled => 'Already Enrolled',
+                StudentStatus::Completed => 'Completed Student',
+                StudentStatus::Dropped => 'Dropped Student',
+                StudentStatus::Approved => 'Admission Approved',
+                StudentStatus::AdmissionSubmitted => 'Admission Submitted',
+                StudentStatus::VerificationPending => 'Verification Pending',
+                default => $statusEnum->label(),
+            };
+            $statusTone = match ($statusEnum) {
+                StudentStatus::Enrolled => 'emerald',
+                StudentStatus::Dropped => 'rose',
+                default => 'sky',
+            };
+
             return [
                 'student_id' => $student->id,
                 'roll_no' => $enrollment?->enrollment_number ?: ('STU-'.$student->id),
                 'name' => $student->name,
                 'mobile' => $student->mobile,
                 'city' => $student->city ?: ($ctMeta['city'] ?? null),
-                'course' => $enrollment?->course?->name ?: 'Enrolled',
+                'course' => $enrollment?->course?->name ?: $statusEnum->label(),
                 'batch' => $batch?->name,
+                'status_label' => $statusLabel,
+                'status_tone' => $statusTone,
                 'sources' => $sources === [] ? ['Enquiry'] : $sources,
                 'sub_source' => $subSource !== '' ? $subSource : null,
                 'matched_at_label' => $matchedAt,

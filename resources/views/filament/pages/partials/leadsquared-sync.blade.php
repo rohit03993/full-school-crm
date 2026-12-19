@@ -217,4 +217,45 @@
             </div>
         @endif
     </div>
+
+    @if (! empty($skippedRows))
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-semibold text-gray-950 dark:text-white">
+                        Skipped Contacts (Missing / Invalid Phone)
+                        <span class="ml-1.5 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                            {{ count($skippedRows) }}
+                        </span>
+                    </h2>
+                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                        These LeadSquared contacts had no valid 10-digit Indian mobile number, so they were safely skipped without creating broken leads.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                        <tr>
+                            <th class="py-2.5 pr-4">Contact Name</th>
+                            <th class="py-2.5 px-3">Phone Value in LeadSquared</th>
+                            <th class="py-2.5 px-3">Reason</th>
+                            <th class="py-2.5 pl-3">Seen</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach ($skippedRows as $skipped)
+                            <tr>
+                                <td class="py-2.5 pr-4 font-medium text-gray-900">{{ $skipped['name'] }}</td>
+                                <td class="py-2.5 px-3 font-mono text-xs text-gray-600">{{ $skipped['mobile'] }}</td>
+                                <td class="py-2.5 px-3 text-xs text-amber-800">{{ $skipped['reason'] }}</td>
+                                <td class="py-2.5 pl-3 whitespace-nowrap text-xs text-gray-500">{{ $skipped['when'] ?: '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>

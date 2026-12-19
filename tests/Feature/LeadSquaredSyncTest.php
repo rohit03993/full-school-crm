@@ -6,6 +6,7 @@ use App\Enums\LeadSource;
 use App\Enums\RoleName;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use App\Filament\Pages\LeadSquaredSyncPage;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Models\Enquiry;
 use App\Models\LeadSquaredSyncRun;
@@ -580,6 +581,15 @@ class LeadSquaredSyncTest extends TestCase
             'status' => StudentStatus::Enrolled,
         ]);
 
+        // 1b. Dropped student who ALSO matches Central Team sync
+        $droppedStudent = Student::query()->create([
+            'name' => 'Rohit Dropped',
+            'mobile' => '9219186899',
+            'city' => 'Agra',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Dropped,
+        ]);
+
         // 2. Existing Website lead
         app(EnquiryService::class)->create([
             'name' => 'Riya Sharma',
@@ -598,6 +608,17 @@ class LeadSquaredSyncTest extends TestCase
                     'phone' => '+91-9219186817',
                     'contact_source' => 'MTSE',
                     'modified_on' => '19/12/2026 03:00 PM',
+                ],
+                [
+                    'prospect_id' => 'lsq-dropped-1',
+                    'student_name' => 'Rohit Dropped',
+                    'phone' => '+91-9219186899',
+                    'contact_source' => 'MTSE',
+                ],
+                [
+                    'prospect_id' => 'lsq-invalid-1',
+                    'student_name' => 'Missing Phone Lead',
+                    'phone' => '12345',
                 ],
                 [
                     'prospect_id' => 'lsq-overlap-1',
@@ -623,25 +644,36 @@ class LeadSquaredSyncTest extends TestCase
             ->assertOk()
             ->assertJsonPath('summary.created', 1)
             ->assertJsonPath('summary.existing_noted', 1)
-            ->assertJsonPath('summary.enrolled_noted', 1);
+            ->assertJsonPath('summary.enrolled_noted', 2)
+            ->assertJsonPath('summary.invalid', 1);
 
-        // All Leads tab shows full total (2 open leads + 1 matched already student = 3 Total Leads)
+        // All Leads tab shows full total (2 open leads + 2 matched already students = 4 Total Leads)
         Livewire::actingAs($admin)
             ->test(ListEnquiries::class)
             ->assertOk()
-            ->assertSee('Total Leads: 3');
+            ->assertSee('Total Leads: 4');
 
-        // Already Students tab shows Aditya Verma (with Student ID), excludes Normal Bulk Student, & hides Assign/Delete actions
+        // Already Students tab shows Aditya Verma (Enrolled) AND Rohit Dropped (Dropped), excludes Normal Bulk Student
         Livewire::actingAs($admin)
             ->test(ListEnquiries::class)
             ->set('activeTab', 'already_students')
             ->assertOk()
             ->assertSee('Aditya Verma')
+            ->assertSee('Rohit Dropped')
+            ->assertSee('Dropped Student')
             ->assertDontSee('Normal Bulk Student')
             ->assertSee('Already Enrolled')
             ->assertSee('STU-'.$enrolledStudent->id)
+            ->assertSee('STU-'.$droppedStudent->id)
             ->assertActionHidden('assignFilteredForCalling')
             ->assertActionHidden('deleteTheseLeads');
+
+        // Central Team sync page shows the Skipped / Invalid Phone contact clearly
+        Livewire::actingAs($admin)
+            ->test(LeadSquaredSyncPage::class)
+            ->assertOk()
+            ->assertSee('Skipped Contacts (Missing / Invalid Phone)')
+            ->assertSee('Missing Phone Lead');
 
         // Duplicates / Repeat tab shows BOTH Riya Sharma (CRM + Central Team) and Karan Lodhi (2x Duplicate Mobile), never Normal Bulk Student
         Livewire::actingAs($admin)

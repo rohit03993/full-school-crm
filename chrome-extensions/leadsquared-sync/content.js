@@ -2,7 +2,7 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.4';
+  const EXT_VERSION = '1.4.1';
   const IS_TOP_FRAME = window.self === window.top;
 
   // If this is a SAME-ORIGIN child iframe, the top frame's content.js already reads our DOM
@@ -938,7 +938,22 @@
       }
     }
 
-    if (!phone) return null;
+    if (!phone) {
+      // If this is clearly a real contact row (has prospect_id or contact_number), report it as invalid-phone
+      // so the CRM logs it under "Skipped Contacts (Missing / Invalid Phone)" instead of vanishing silently.
+      const hasRealIdentity = Boolean(cleanText(mapped.prospect_id || '') || cleanText(mapped.contact_number || ''));
+      const rawName = cleanName(mapped.student_name || mapped.contact_name || '');
+      if (hasRealIdentity && rawName) {
+        return {
+          prospect_id: cleanText(mapped.prospect_id || '') || `lsq_contact:${cleanText(mapped.contact_number || '')}`,
+          contact_number: cleanText(mapped.contact_number || ''),
+          student_name: rawName,
+          phone: cleanText(mapped.phone || ''),
+          _invalid_phone: true
+        };
+      }
+      return null;
+    }
 
     let studentName = cleanName(mapped.student_name || mapped.contact_name || '');
     if (
@@ -1058,7 +1073,7 @@
         };
       }
 
-      const chunk = leads.slice(i, i + chunkSize).map(({ _detail_url, ...clean }) => clean);
+      const chunk = leads.slice(i, i + chunkSize).map(({ _detail_url, _invalid_phone, ...clean }) => clean);
       const sentSoFar = Math.min(i + chunk.length, leads.length);
       if (progressPrefix) {
         setPillStatus(`${progressPrefix} ${sentSoFar}/${leads.length} leads to CRM...`, 'busy');
@@ -1221,6 +1236,13 @@
     for (const doc of docs) {
       const leads = extractLeadsFromDocument(doc);
       for (const lead of leads) {
+        if (lead._invalid_phone) {
+          const invalidKey = `invalid:${lead.prospect_id || lead.student_name}`;
+          if (!unique.has(invalidKey)) {
+            unique.set(invalidKey, lead);
+          }
+          continue;
+        }
         if (!lead.phone) continue;
         if (!unique.has(lead.phone)) {
           unique.set(lead.phone, lead);
@@ -1573,14 +1595,15 @@
     enrichGeneration++; // pause any background detail enrichment while paging through all pages
     updateStopButtonVisibility();
 
-    let pagesDone = resumeFromJob?.page || 0;
-    let totalSynced = resumeFromJob?.totalSynced || 0;
-    let totalCreated = resumeFromJob?.created || 0;
-    let totalUpdated = resumeFromJob?.updated || 0;
-    let totalNoted = resumeFromJob?.existingNoted || 0;
-    let totalEnrolled = resumeFromJob?.enrolledNoted || 0;
-    let totalAlreadySynced = resumeFromJob?.alreadySynced || 0;
-    let totalInvalid = resumeFromJob?.invalid || 0;
+    const isFreshManualRun = !resumeFromJob;
+    let pagesDone = isFreshManualRun ? 0 : (resumeFromJob?.page || 0);
+    let totalSynced = isFreshManualRun ? 0 : (resumeFromJob?.totalSynced || 0);
+    let totalCreated = isFreshManualRun ? 0 : (resumeFromJob?.created || 0);
+    let totalUpdated = isFreshManualRun ? 0 : (resumeFromJob?.updated || 0);
+    let totalNoted = isFreshManualRun ? 0 : (resumeFromJob?.existingNoted || 0);
+    let totalEnrolled = isFreshManualRun ? 0 : (resumeFromJob?.enrolledNoted || 0);
+    let totalAlreadySynced = isFreshManualRun ? 0 : (resumeFromJob?.alreadySynced || 0);
+    let totalInvalid = isFreshManualRun ? 0 : (resumeFromJob?.invalid || 0);
     const seenFingerprints = new Set();
 
     const saveProgress = (active, message) => {
@@ -1775,10 +1798,11 @@
         }, minutes * 60 * 1000);
       }
 
-      // Check if an all-pages background job was active before page reload/navigation and auto-resume!
+      // Check if an all-pages background job was active recently (< 15 min) before reload and auto-resume!
       try {
         const job = await chrome.runtime.sendMessage({ type: 'LSQ_GET_JOB_STATE' });
-        if (job?.active && !isDetailsPage()) {
+        const ageMs = job?.updatedAt ? Date.now() - new Date(job.updatedAt).getTime() : Infinity;
+        if (job?.active && ageMs < 15 * 60 * 1000 && !isDetailsPage()) {
           setTimeout(() => runSyncAllPages({ resumeFromJob: job }), 1500);
           return;
         }

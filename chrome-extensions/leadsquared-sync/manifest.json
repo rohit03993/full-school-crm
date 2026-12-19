@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Central Team (LeadSquared) to CRM Sync",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Unstoppable background sync for any LeadSquared page (Manage Contacts, Smart Views, Lists, Reports, Contact Details) — keeps syncing across all pages even when minimized or switching tabs.",
   "permissions": [
     "storage",

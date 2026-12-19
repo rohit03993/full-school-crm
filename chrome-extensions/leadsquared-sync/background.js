@@ -108,11 +108,17 @@ function computeLeadsHash(leads) {
 
 function dedupeLeadsByPhone(leads) {
   const byPhone = new Map();
+  const invalidRows = [];
   for (const lead of leads) {
     if (!lead || typeof lead !== 'object') continue;
     const digits = String(lead.phone || '').replace(/\D/g, '');
     const phone = digits.length >= 10 ? digits.slice(-10) : '';
-    if (!phone) continue;
+    if (!phone) {
+      if (lead.student_name && (lead.prospect_id || lead.contact_number)) {
+        invalidRows.push(lead);
+      }
+      continue;
+    }
 
     if (!byPhone.has(phone)) {
       byPhone.set(phone, { ...lead, phone });
@@ -131,7 +137,7 @@ function dedupeLeadsByPhone(leads) {
       byPhone.set(phone, merged);
     }
   }
-  return Array.from(byPhone.values());
+  return [...Array.from(byPhone.values()), ...invalidRows.slice(0, 50)];
 }
 
 async function pingCrm(crmUrl, apiKey) {

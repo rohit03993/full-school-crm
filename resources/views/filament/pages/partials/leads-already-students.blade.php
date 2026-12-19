@@ -7,9 +7,9 @@
     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h3 class="text-sm font-bold text-slate-900">Already Enrolled Students Found in Leads</h3>
+                <h3 class="text-sm font-bold text-slate-900">Already Students (Enrolled / Dropped / Completed / Admission) Found in Leads</h3>
                 <p class="mt-0.5 text-xs text-slate-500">
-                    These people are already active students in your CRM, so they are kept out of sales calling lists. Click any row to open their Student Profile directly.
+                    These people already have a student or admission record in your CRM, so they are kept out of sales calling lists. Click any row to open their Student Profile directly.
                 </p>
             </div>
 
@@ -91,8 +91,13 @@
                                     @endif
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3">
-                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                                        Already Enrolled
+                                    <span @class([
+                                        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1',
+                                        'bg-emerald-50 text-emerald-700 ring-emerald-600/20' => ($row['status_tone'] ?? 'emerald') === 'emerald',
+                                        'bg-rose-50 text-rose-700 ring-rose-600/20' => ($row['status_tone'] ?? '') === 'rose',
+                                        'bg-sky-50 text-sky-700 ring-sky-600/20' => ($row['status_tone'] ?? '') === 'sky',
+                                    ])>
+                                        {{ $row['status_label'] ?? 'Already Enrolled' }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3">
@@ -144,8 +149,13 @@
                                 · {{ CrmAccess::studentMobileLabel(auth()->user(), $row['mobile']) }}
                             </p>
                         </div>
-                        <span class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                            Enrolled
+                        <span @class([
+                            'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1',
+                            'bg-emerald-50 text-emerald-700 ring-emerald-600/20' => ($row['status_tone'] ?? 'emerald') === 'emerald',
+                            'bg-rose-50 text-rose-700 ring-rose-600/20' => ($row['status_tone'] ?? '') === 'rose',
+                            'bg-sky-50 text-sky-700 ring-sky-600/20' => ($row['status_tone'] ?? '') === 'sky',
+                        ])>
+                            {{ $row['status_label'] ?? 'Enrolled' }}
                         </span>
                     </div>
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
