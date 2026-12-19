@@ -34,7 +34,18 @@ class CrmNavBadges
             return 0;
         }
 
-        return app(FollowUpWorklistService::class)->totalDueCount($staff);
+        return app(FollowUpWorklistService::class)->leadDueCount($staff);
+    }
+
+    public static function studentFollowUpsDue(?User $staff = null): int
+    {
+        $staff ??= Auth::user();
+
+        if (! $staff) {
+            return 0;
+        }
+
+        return app(FollowUpWorklistService::class)->studentDueCount($staff);
     }
 
     public static function admissionsPendingAction(): int

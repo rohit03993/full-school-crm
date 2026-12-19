@@ -2,10 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AdmissionStatus;
+use App\Enums\CourseStatus;
+use App\Enums\EnrollmentStatus;
 use App\Enums\LeadSource;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
+use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use App\Filament\Pages\FollowUpsPage;
+use App\Filament\Pages\StudentFollowUpsPage;
+use App\Models\AcademicSession;
+use App\Models\Admission;
+use App\Models\Course;
+use App\Models\Enquiry;
+use App\Models\Enrollment;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Visit;
@@ -14,6 +25,7 @@ use App\Services\EnquiryService;
 use App\Services\FollowUpWorklistService;
 use App\Services\LeadAssignmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -211,6 +223,104 @@ class FollowUpWorklistTest extends TestCase
         $this->assertCount(1, $worklist->dueCallFollowUps($admin));
         $this->assertSame(1, $worklist->totalDueCount($staffA));
         $this->assertSame(0, $worklist->totalDueCount($staffB));
+    }
+
+    public function test_lead_and_student_follow_ups_are_strictly_separated_into_their_own_pages(): void
+    {
+        $admin = $this->createSuperAdminUser();
+        $staff = $this->createCounsellorUser('Khushi');
+
+        // 1. Open lead with due callback
+        $leadEnquiry = app(EnquiryService::class)->create([
+            'name' => 'Open Lead Prospect',
+            'mobile' => '9000000201',
+            'discussion_summary' => 'Lead callback needed.',
+            'visit_status' => VisitStatus::FollowUpRequired->value,
+        ], $staff, LeadSource::WalkIn);
+
+        app(LeadAssignmentService::class)->assignForCalling($leadEnquiry, $staff, $admin);
+        Student::query()->whereKey($leadEnquiry->student_id)->update([
+            'next_call_followup_at' => today()->subDay(),
+            'total_calls' => 1,
+        ]);
+
+        // 2. Enrolled student with due callback (like Naitik Sharma)
+        $course = Course::query()->create([
+            'name' => 'Class 12',
+            'code' => 'CLS-12-SEP',
+            'programme_category' => 'school',
+            'duration' => 1,
+            'duration_type' => 'years',
+            'fee' => 50000,
+            'status' => CourseStatus::Active,
+        ]);
+        $session = AcademicSession::query()->create([
+            'name' => '2026-27',
+            'code' => '2026-27-SEP',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2027-03-31',
+            'is_current' => true,
+            'is_active' => true,
+        ]);
+        $enrolledStudent = Student::query()->create([
+            'name' => 'Naitik Sharma',
+            'mobile' => '9445191678',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enrolled,
+            'next_call_followup_at' => today()->subDays(10),
+            'total_calls' => 1,
+        ]);
+        $enrolledEnquiry = Enquiry::query()->create([
+            'student_id' => $enrolledStudent->id,
+            'enquiry_number' => 'ENQ-SEP-001',
+            'course_id' => $course->id,
+            'lead_source' => LeadSource::DirectAdmission,
+            'latest_visit_status' => VisitStatus::Joined,
+        ]);
+        $admission = Admission::query()->create([
+            'student_id' => $enrolledStudent->id,
+            'enquiry_id' => $enrolledEnquiry->id,
+            'admission_number' => 'ADM-SEP-001',
+            'course_fee' => 50000,
+            'discount_amount' => 0,
+            'net_fee' => 50000,
+            'use_installment_plan' => false,
+            'status' => AdmissionStatus::Approved,
+            'approved_at' => now(),
+            'submitted_at' => now(),
+        ]);
+        Enrollment::query()->create([
+            'student_id' => $enrolledStudent->id,
+            'admission_id' => $admission->id,
+            'course_id' => $course->id,
+            'academic_session_id' => $session->id,
+            'enrollment_number' => 'ROLL-9001',
+            'enrolled_at' => now(),
+            'status' => EnrollmentStatus::Enrolled,
+            'is_active' => true,
+        ]);
+
+        $worklist = app(FollowUpWorklistService::class);
+        $this->assertSame(1, $worklist->leadDueCount($admin));
+        $this->assertSame(1, $worklist->studentDueCount($admin));
+
+        $this->actingAs($admin);
+        $this->assertSame('1', FollowUpsPage::getNavigationBadge());
+        $this->assertSame('1', StudentFollowUpsPage::getNavigationBadge());
+
+        // Lead follow-ups page shows ONLY Open Lead Prospect, NEVER Naitik Sharma
+        Livewire::actingAs($admin)
+            ->test(FollowUpsPage::class)
+            ->assertOk()
+            ->assertSee('Open Lead Prospect')
+            ->assertDontSee('Naitik Sharma');
+
+        // Student follow-ups page shows ONLY Naitik Sharma, NEVER Open Lead Prospect
+        Livewire::actingAs($admin)
+            ->test(StudentFollowUpsPage::class)
+            ->assertOk()
+            ->assertSee('Naitik Sharma')
+            ->assertDontSee('Open Lead Prospect');
     }
 
     protected function createCounsellorUser(string $name = 'Counsellor'): User

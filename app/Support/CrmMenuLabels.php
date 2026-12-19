@@ -85,7 +85,7 @@ final class CrmMenuLabels
 
     public static function followUps(): string
     {
-        return 'Follow-ups';
+        return 'Lead follow-ups';
     }
 
     public static function myCallList(): string
@@ -189,6 +189,11 @@ final class CrmMenuLabels
     public static function studentCalls(): string
     {
         return 'Student call log';
+    }
+
+    public static function studentFollowUps(): string
+    {
+        return 'Student follow-ups';
     }
 
     public static function admissions(): string

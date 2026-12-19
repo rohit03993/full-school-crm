@@ -6,9 +6,9 @@ use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Services\FollowUpWorklistService;
 use App\Support\CrmAccess;
-use App\Support\FeatureGate;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
+use App\Support\FeatureGate;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -54,10 +54,10 @@ class FollowUpsPage extends Page
         $viewer = Auth::user();
 
         if ($viewer && app(FollowUpWorklistService::class)->canViewAllFollowUps($viewer)) {
-            return 'All staff follow-ups — each row shows who is responsible so you can follow up with them.';
+            return 'Lead follow-ups across all staff. Enrolled student callbacks are managed separately under Students → Student follow-ups.';
         }
 
-        return 'Your assigned follow-ups and call callbacks. Open a profile to log the call and schedule the next date.';
+        return 'Your assigned lead callbacks and visit follow-ups. Open a lead to log the call and schedule the next date.';
     }
 
     /**
@@ -80,16 +80,6 @@ class FollowUpsPage extends Page
      */
     public Collection $upcomingCallFollowUps;
 
-    /**
-     * @var Collection<int, \App\Models\Student>
-     */
-    public Collection $dueEnrolledCallFollowUps;
-
-    /**
-     * @var Collection<int, \App\Models\Student>
-     */
-    public Collection $upcomingEnrolledCallFollowUps;
-
     public int $dueVisitsTotal = 0;
 
     public int $upcomingVisitsTotal = 0;
@@ -98,28 +88,20 @@ class FollowUpsPage extends Page
 
     public int $upcomingCallFollowUpsTotal = 0;
 
-    public int $dueEnrolledCallFollowUpsTotal = 0;
-
-    public int $upcomingEnrolledCallFollowUpsTotal = 0;
-
     public function mount(FollowUpWorklistService $worklist): void
     {
         $viewer = Auth::user();
         abort_unless($viewer, 403);
 
-        $this->dueVisits = $worklist->dueAndOverdue($viewer);
-        $this->upcomingVisits = $worklist->upcoming($viewer);
+        $this->dueVisits = $worklist->dueLeadVisits($viewer);
+        $this->upcomingVisits = $worklist->upcomingLeadVisits($viewer);
         $this->dueCallFollowUps = $worklist->dueCallFollowUps($viewer);
         $this->upcomingCallFollowUps = $worklist->upcomingCallFollowUps($viewer);
-        $this->dueEnrolledCallFollowUps = $worklist->dueEnrolledCallFollowUps($viewer);
-        $this->upcomingEnrolledCallFollowUps = $worklist->upcomingEnrolledCallFollowUps($viewer);
 
-        $this->dueVisitsTotal = $worklist->dueAndOverdueCount($viewer);
-        $this->upcomingVisitsTotal = $worklist->upcomingVisitsCount($viewer);
+        $this->dueVisitsTotal = $worklist->dueLeadVisitsCount($viewer);
+        $this->upcomingVisitsTotal = $worklist->upcomingLeadVisitsCount($viewer);
         $this->dueCallFollowUpsTotal = $worklist->dueCallFollowUpCount($viewer);
         $this->upcomingCallFollowUpsTotal = $worklist->upcomingCallFollowUpsCount($viewer);
-        $this->dueEnrolledCallFollowUpsTotal = $worklist->dueEnrolledCallFollowUpCount($viewer);
-        $this->upcomingEnrolledCallFollowUpsTotal = $worklist->upcomingEnrolledCallFollowUpsCount($viewer);
     }
 
     public static function getNavigationBadge(): ?string
@@ -130,7 +112,7 @@ class FollowUpsPage extends Page
             return null;
         }
 
-        $count = app(FollowUpWorklistService::class)->totalDueCount($viewer);
+        $count = app(FollowUpWorklistService::class)->leadDueCount($viewer);
 
         return $count > 0 ? (string) $count : null;
     }
@@ -149,19 +131,21 @@ class FollowUpsPage extends Page
                     'upcomingVisits' => $this->upcomingVisits,
                     'dueCallFollowUps' => $this->dueCallFollowUps,
                     'upcomingCallFollowUps' => $this->upcomingCallFollowUps,
-                    'dueEnrolledCallFollowUps' => $this->dueEnrolledCallFollowUps,
-                    'upcomingEnrolledCallFollowUps' => $this->upcomingEnrolledCallFollowUps,
                     'dueVisitsTotal' => $this->dueVisitsTotal,
                     'upcomingVisitsTotal' => $this->upcomingVisitsTotal,
                     'dueCallFollowUpsTotal' => $this->dueCallFollowUpsTotal,
                     'upcomingCallFollowUpsTotal' => $this->upcomingCallFollowUpsTotal,
-                    'dueEnrolledCallFollowUpsTotal' => $this->dueEnrolledCallFollowUpsTotal,
-                    'upcomingEnrolledCallFollowUpsTotal' => $this->upcomingEnrolledCallFollowUpsTotal,
                     'listLimit' => FollowUpWorklistService::LIST_LIMIT,
                     'worklist' => app(FollowUpWorklistService::class),
                     'canViewAllFollowUps' => Auth::user()
                         ? app(FollowUpWorklistService::class)->canViewAllFollowUps(Auth::user())
                         : false,
+                    'studentFollowUpsUrl' => StudentFollowUpsPage::canAccess()
+                        ? StudentFollowUpsPage::getUrl()
+                        : null,
+                    'studentDueCount' => Auth::user() && StudentFollowUpsPage::canAccess()
+                        ? app(FollowUpWorklistService::class)->studentDueCount(Auth::user())
+                        : 0,
                 ]),
         ]);
     }

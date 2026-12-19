@@ -4,22 +4,36 @@
 
 <div class="space-y-5 pb-24 lg:pb-6">
     @if ($canViewAllFollowUps ?? false)
-        <div class="flex items-start gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/90 px-4 py-3.5 text-sm text-sky-900 shadow-2xs dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
-            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
-                <x-filament::icon icon="heroicon-o-bell-alert" class="h-4 w-4" />
-            </span>
-            <div>
-                <p class="font-bold">Institute-wide follow-ups</p>
-                <p class="mt-0.5 text-xs leading-relaxed text-sky-800 dark:text-sky-200">These are pending with the staff shown in each row — follow up with them if needed.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/90 px-4 py-3.5 text-sm text-sky-900 shadow-2xs dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                    <x-filament::icon icon="heroicon-o-bell-alert" class="h-4 w-4" />
+                </span>
+                <div>
+                    <p class="font-bold">Lead follow-ups only</p>
+                    <p class="mt-0.5 text-xs leading-relaxed text-sky-800 dark:text-sky-200">
+                        Open leads pending with staff shown in each row. Enrolled students are kept completely separate under <strong>Students → Student follow-ups</strong>.
+                    </p>
+                </div>
             </div>
+
+            @if (filled($studentFollowUpsUrl ?? null) && ($studentDueCount ?? 0) > 0)
+                <a
+                    href="{{ $studentFollowUpsUrl }}"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200 transition hover:bg-sky-100"
+                >
+                    <span>Student follow-ups</span>
+                    <span class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">{{ $studentDueCount }}</span>
+                </a>
+            @endif
         </div>
     @endif
 
     @include('filament.pages.partials.follow-ups-call-table', [
         'title' => 'Lead callbacks — due & overdue',
-        'description' => 'Leads with a scheduled call on or before today. These stay out of the student call list.',
+        'description' => 'Open leads with a scheduled callback on or before today.',
         'students' => $dueCallFollowUps,
-        'empty' => 'No call callbacks due right now.',
+        'empty' => 'No lead callbacks due right now.',
         'worklist' => $worklist,
         'shown' => $dueCallFollowUps->count(),
         'total' => $dueCallFollowUpsTotal,
@@ -27,24 +41,11 @@
         'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
     ])
 
-    @include('filament.pages.partials.follow-ups-call-table', [
-        'title' => 'Student callbacks — due & overdue',
-        'description' => 'Enrolled students with a scheduled call on or before today. These stay out of the lead queue.',
-        'students' => $dueEnrolledCallFollowUps,
-        'empty' => 'No student callbacks due right now.',
-        'worklist' => $worklist,
-        'shown' => $dueEnrolledCallFollowUps->count(),
-        'total' => $dueEnrolledCallFollowUpsTotal,
-        'listLimit' => $listLimit,
-        'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
-        'assigneeFromLastCall' => true,
-    ])
-
     @include('filament.pages.partials.follow-ups-table', [
-        'title' => 'Visit follow-ups — due & overdue',
-        'description' => 'Visits with a follow-up date on or before today.',
+        'title' => 'Lead visit follow-ups — due & overdue',
+        'description' => 'Open lead visits with a follow-up date on or before today.',
         'visits' => $dueVisits,
-        'empty' => 'No visit follow-ups due right now.',
+        'empty' => 'No lead visit follow-ups due right now.',
         'worklist' => $worklist,
         'shown' => $dueVisits->count(),
         'total' => $dueVisitsTotal,
@@ -54,9 +55,9 @@
 
     @include('filament.pages.partials.follow-ups-call-table', [
         'title' => 'Lead callbacks — upcoming (next 7 days)',
-        'description' => 'Scheduled lead calls so staff can plan ahead.',
+        'description' => 'Scheduled lead calls so counsellors can plan ahead.',
         'students' => $upcomingCallFollowUps,
-        'empty' => 'No call callbacks scheduled for the next week.',
+        'empty' => 'No lead callbacks scheduled for the next week.',
         'worklist' => $worklist,
         'shown' => $upcomingCallFollowUps->count(),
         'total' => $upcomingCallFollowUpsTotal,
@@ -64,24 +65,11 @@
         'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
     ])
 
-    @include('filament.pages.partials.follow-ups-call-table', [
-        'title' => 'Student callbacks — upcoming (next 7 days)',
-        'description' => 'Scheduled student calls so staff can plan ahead.',
-        'students' => $upcomingEnrolledCallFollowUps,
-        'empty' => 'No student callbacks scheduled for the next week.',
-        'worklist' => $worklist,
-        'shown' => $upcomingEnrolledCallFollowUps->count(),
-        'total' => $upcomingEnrolledCallFollowUpsTotal,
-        'listLimit' => $listLimit,
-        'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
-        'assigneeFromLastCall' => true,
-    ])
-
     @include('filament.pages.partials.follow-ups-table', [
-        'title' => 'Visit follow-ups — upcoming (next 7 days)',
-        'description' => 'Scheduled visit follow-ups so staff can plan ahead.',
+        'title' => 'Lead visit follow-ups — upcoming (next 7 days)',
+        'description' => 'Scheduled lead visit follow-ups for the next 7 days.',
         'visits' => $upcomingVisits,
-        'empty' => 'No visit follow-ups scheduled for the next week.',
+        'empty' => 'No lead visit follow-ups scheduled for the next week.',
         'worklist' => $worklist,
         'shown' => $upcomingVisits->count(),
         'total' => $upcomingVisitsTotal,

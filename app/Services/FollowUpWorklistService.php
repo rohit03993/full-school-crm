@@ -25,6 +25,108 @@ class FollowUpWorklistService
         return CrmAccess::can($viewer, CrmPermission::LeadsViewAll);
     }
 
+    public function canViewAllStudentFollowUps(User $viewer): bool
+    {
+        return CrmAccess::can($viewer, CrmPermission::LeadsViewAll)
+            || CrmAccess::can($viewer, CrmPermission::StudentsEdit);
+    }
+
+    /**
+     * Lead-only visit follow-ups due & overdue (excludes enrolled students).
+     *
+     * @return EloquentCollection<int, Visit>
+     */
+    public function dueLeadVisits(User $viewer, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        return $this->leadVisitBaseQuery($viewer)
+            ->whereDate('next_follow_up_date', '<=', today())
+            ->orderBy('next_follow_up_date')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function dueLeadVisitsCount(User $viewer): int
+    {
+        return $this->leadVisitCountQuery($viewer)
+            ->whereDate('next_follow_up_date', '<=', today())
+            ->count();
+    }
+
+    /**
+     * Lead-only visit follow-ups upcoming in next N days (excludes enrolled students).
+     *
+     * @return EloquentCollection<int, Visit>
+     */
+    public function upcomingLeadVisits(User $viewer, int $days = 7, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        $until = today()->addDays($days);
+
+        return $this->leadVisitBaseQuery($viewer)
+            ->whereDate('next_follow_up_date', '>', today())
+            ->whereDate('next_follow_up_date', '<=', $until)
+            ->orderBy('next_follow_up_date')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function upcomingLeadVisitsCount(User $viewer, int $days = 7): int
+    {
+        $until = today()->addDays($days);
+
+        return $this->leadVisitCountQuery($viewer)
+            ->whereDate('next_follow_up_date', '>', today())
+            ->whereDate('next_follow_up_date', '<=', $until)
+            ->count();
+    }
+
+    /**
+     * Enrolled-student visit follow-ups due & overdue (excludes non-enrolled leads).
+     *
+     * @return EloquentCollection<int, Visit>
+     */
+    public function dueEnrolledVisits(User $viewer, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        return $this->enrolledVisitBaseQuery($viewer)
+            ->whereDate('next_follow_up_date', '<=', today())
+            ->orderBy('next_follow_up_date')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function dueEnrolledVisitsCount(User $viewer): int
+    {
+        return $this->enrolledVisitCountQuery($viewer)
+            ->whereDate('next_follow_up_date', '<=', today())
+            ->count();
+    }
+
+    /**
+     * Enrolled-student visit follow-ups upcoming in next N days.
+     *
+     * @return EloquentCollection<int, Visit>
+     */
+    public function upcomingEnrolledVisits(User $viewer, int $days = 7, int $limit = self::LIST_LIMIT): EloquentCollection
+    {
+        $until = today()->addDays($days);
+
+        return $this->enrolledVisitBaseQuery($viewer)
+            ->whereDate('next_follow_up_date', '>', today())
+            ->whereDate('next_follow_up_date', '<=', $until)
+            ->orderBy('next_follow_up_date')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function upcomingEnrolledVisitsCount(User $viewer, int $days = 7): int
+    {
+        $until = today()->addDays($days);
+
+        return $this->enrolledVisitCountQuery($viewer)
+            ->whereDate('next_follow_up_date', '>', today())
+            ->whereDate('next_follow_up_date', '<=', $until)
+            ->count();
+    }
+
     /**
      * @return EloquentCollection<int, Visit>
      */
@@ -164,9 +266,29 @@ class FollowUpWorklistService
             ->count();
     }
 
+    public function leadDueCount(User $viewer): int
+    {
+        $cacheKey = $this->dueCountCacheKey($viewer, 'leads');
+
+        return Cache::remember($cacheKey, self::DUE_COUNT_CACHE_SECONDS, function () use ($viewer): int {
+            return $this->dueLeadVisitsCount($viewer)
+                + $this->dueCallFollowUpCount($viewer);
+        });
+    }
+
+    public function studentDueCount(User $viewer): int
+    {
+        $cacheKey = $this->dueCountCacheKey($viewer, 'students');
+
+        return Cache::remember($cacheKey, self::DUE_COUNT_CACHE_SECONDS, function () use ($viewer): int {
+            return $this->dueEnrolledVisitsCount($viewer)
+                + $this->dueEnrolledCallFollowUpCount($viewer);
+        });
+    }
+
     public function totalDueCount(User $viewer): int
     {
-        $cacheKey = $this->dueCountCacheKey($viewer);
+        $cacheKey = $this->dueCountCacheKey($viewer, 'all');
 
         return Cache::remember($cacheKey, self::DUE_COUNT_CACHE_SECONDS, function () use ($viewer): int {
             return $this->dueCount($viewer)
@@ -213,6 +335,50 @@ class FollowUpWorklistService
     }
 
     /**
+     * @return Builder<Visit>
+     */
+    protected function leadVisitCountQuery(User $viewer): Builder
+    {
+        return $this->visitCountQuery($viewer)
+            ->whereHas('student', fn (Builder $student): Builder => $student->whereDoesntHave('activeEnrollment'));
+    }
+
+    /**
+     * @return Builder<Visit>
+     */
+    protected function leadVisitBaseQuery(User $viewer): Builder
+    {
+        return $this->leadVisitCountQuery($viewer)
+            ->with(['student', 'enquiry.course', 'staff', 'enquiry.meetingWith']);
+    }
+
+    /**
+     * @return Builder<Visit>
+     */
+    protected function enrolledVisitCountQuery(User $viewer): Builder
+    {
+        $query = Visit::query()
+            ->inPerson()
+            ->whereNotNull('next_follow_up_date')
+            ->whereHas('student', fn (Builder $student): Builder => $student->whereHas('activeEnrollment'));
+
+        if ($this->canViewAllStudentFollowUps($viewer)) {
+            return $query;
+        }
+
+        return $this->scopeVisitsForViewer($query, $viewer);
+    }
+
+    /**
+     * @return Builder<Visit>
+     */
+    protected function enrolledVisitBaseQuery(User $viewer): Builder
+    {
+        return $this->enrolledVisitCountQuery($viewer)
+            ->with(['student.activeEnrollment.course', 'enquiry.course', 'staff', 'enquiry.meetingWith']);
+    }
+
+    /**
      * @return Builder<Student>
      */
     protected function callFollowUpCountQuery(User $viewer): Builder
@@ -249,7 +415,7 @@ class FollowUpWorklistService
             ->whereNotNull('next_call_followup_at')
             ->whereHas('activeEnrollment');
 
-        if ($this->canViewAllFollowUps($viewer)) {
+        if ($this->canViewAllStudentFollowUps($viewer)) {
             return $query;
         }
 
@@ -306,12 +472,12 @@ class FollowUpWorklistService
         });
     }
 
-    protected function dueCountCacheKey(User $viewer): string
+    protected function dueCountCacheKey(User $viewer, string $bucket = 'all'): string
     {
         $scope = $this->canViewAllFollowUps($viewer) ? 'all' : 'staff.'.$viewer->id;
         $version = (int) Cache::get('crm.followups.cache_version', 1);
 
-        return "crm.followups.total_due.v{$version}.{$scope}";
+        return "crm.followups.{$bucket}.v{$version}.{$scope}";
     }
 
     public function followUpStatusLabel(Carbon $date): string
