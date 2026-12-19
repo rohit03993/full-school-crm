@@ -122,17 +122,22 @@ class WebPushServiceTest extends TestCase
 
     public function test_unsubscribe_removes_endpoint(): void
     {
+        $user = User::factory()->create(['is_active' => true]);
+
         PushSubscription::query()->create([
-            'endpoint' => 'https://example.test/push/1',
+            'user_id' => $user->id,
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/push-1',
             'audience' => 'staff',
         ]);
 
-        $this->postJson(route('pwa.push.unsubscribe'), [
-            'endpoint' => 'https://example.test/push/1',
-        ])->assertOk();
+        $this->actingAs($user)
+            ->postJson(route('pwa.push.unsubscribe'), [
+                'endpoint' => 'https://fcm.googleapis.com/fcm/send/push-1',
+            ])
+            ->assertOk();
 
         $this->assertDatabaseMissing('push_subscriptions', [
-            'endpoint' => 'https://example.test/push/1',
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/push-1',
         ]);
     }
 }

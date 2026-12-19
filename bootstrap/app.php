@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAttendanceDisplayToken;
 use App\Http\Middleware\EnsureLicenseFeature;
 use App\Http\Middleware\EnsureStudentPortalAuth;
+use App\Http\Middleware\SecurityHeaders;
 use App\Support\CrmLivewireErrors;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Console\Scheduling\Schedule;
@@ -24,7 +25,17 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        $trustedProxies = env('TRUSTED_PROXIES', '127.0.0.1,::1');
+
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $middleware->trustProxies(
+                at: trim($trustedProxies) === '*'
+                    ? '*'
+                    : array_values(array_filter(array_map('trim', explode(',', $trustedProxies)))),
+            );
+        }
+
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->validateCsrfTokens(except: [
             'webhooks/meta/whatsapp',

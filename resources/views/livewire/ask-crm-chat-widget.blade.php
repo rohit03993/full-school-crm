@@ -65,8 +65,8 @@
                     >
                         <div style="max-width:92%;border-radius:1rem;padding:0.55rem 0.75rem;font-size:0.8125rem;line-height:1.45;white-space:normal;background:{{ $isUser ? '#f59e0b' : '#fff' }};color:{{ $isUser ? '#fff' : '#111827' }};border:{{ $isUser ? '0' : '1px solid #e5e7eb' }};">
                             @foreach ($chunks as $chunk)
-                                @if (preg_match('/^\[(.+)\]\((.+)\)$/', $chunk, $link))
-                                    <a href="{{ $link[2] }}" target="_blank" rel="noopener noreferrer" style="color:{{ $isUser ? '#fff' : '#b45309' }};font-weight:700;text-decoration:underline;">{{ $link[1] }}</a>
+                                @if (preg_match('/^\[(.+)\]\((.+)\)$/', $chunk, $link) && preg_match('#^(/|https?://)#i', trim($link[2])))
+                                    <a href="{{ trim($link[2]) }}" target="_blank" rel="noopener noreferrer" style="color:{{ $isUser ? '#fff' : '#b45309' }};font-weight:700;text-decoration:underline;">{{ $link[1] }}</a>
                                 @else
                                     @php
                                         $part = e($chunk);

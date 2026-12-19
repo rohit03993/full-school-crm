@@ -38,13 +38,57 @@ class WebPushService
     }
 
     /**
+     * Trusted Web Push service host suffixes (Chrome/FCM, Firefox, Edge/WNS, Safari/APNs, Opera).
+     * Blocks SSRF attempts targeting localhost, internal IPs, or arbitrary external hosts.
+     *
+     * @var list<string>
+     */
+    protected const ALLOWED_PUSH_HOST_SUFFIXES = [
+        '.googleapis.com',
+        '.push.services.mozilla.com',
+        '.notify.windows.com',
+        '.push.apple.com',
+        '.push.opera.com',
+        '.push.samsungosp.com',
+        '.cloudmessaging.edge.microsoft.com',
+    ];
+
+    public function isAllowedEndpoint(string $endpoint): bool
+    {
+        $parts = parse_url($endpoint);
+
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        if ($scheme !== 'https' || $host === '' || filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return false;
+        }
+
+        if (isset($parts['port']) && (int) $parts['port'] !== 443) {
+            return false;
+        }
+
+        foreach (self::ALLOWED_PUSH_HOST_SUFFIXES as $suffix) {
+            if ($host === ltrim($suffix, '.') || str_ends_with($host, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param  array{endpoint: string, keys?: array{p256dh?: string, auth?: string}, contentEncoding?: string}  $payload
      */
     public function saveSubscription(array $payload, ?User $user = null, ?Student $student = null, string $audience = 'staff'): PushSubscription
     {
         $endpoint = (string) ($payload['endpoint'] ?? '');
 
-        abort_if($endpoint === '', 422, 'Missing push endpoint.');
+        abort_if($endpoint === '' || ! $this->isAllowedEndpoint($endpoint), 422, 'Unsupported push endpoint.');
 
         return PushSubscription::query()->updateOrCreate(
             ['endpoint' => $endpoint],
@@ -63,6 +107,21 @@ class WebPushService
     public function forgetEndpoint(string $endpoint): void
     {
         PushSubscription::query()->where('endpoint', $endpoint)->delete();
+    }
+
+    public function forgetEndpointForOwner(string $endpoint, ?User $user = null, ?Student $student = null): void
+    {
+        $query = PushSubscription::query()->where('endpoint', $endpoint);
+
+        if ($user) {
+            $query->where('user_id', $user->id);
+        } elseif ($student) {
+            $query->where('student_id', $student->id);
+        } else {
+            return;
+        }
+
+        $query->delete();
     }
 
     /**

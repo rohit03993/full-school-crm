@@ -191,9 +191,11 @@ class AuthController extends Controller
             ->with('portal_success', 'Your portal password has been updated.');
     }
 
-    public function logout(): RedirectResponse
+    public function logout(Request $request): RedirectResponse
     {
-        session()->forget(['student_portal_id', 'portal_login_mobile']);
+        $request->session()->forget(['student_portal_id', 'portal_login_mobile']);
+        $request->session()->regenerate(true);
+        $request->session()->regenerateToken();
 
         return redirect()->route('home');
     }
@@ -224,12 +226,14 @@ class AuthController extends Controller
             ?? IndianMobileNumber::normalize((string) $request->input('mobile'))
             ?? (string) session('otp_mobile', '');
 
-        session([
+        $intended = $request->session()->pull('portal_intended_url');
+
+        // Rotate session ID to prevent session fixation attacks (without clearing staff auth if present).
+        $request->session()->regenerate();
+        $request->session()->put([
             'student_portal_id' => $studentId,
             'portal_login_mobile' => $mobile !== '' ? $mobile : null,
         ]);
-
-        $intended = session()->pull('portal_intended_url');
 
         if (filled($intended) && str_starts_with((string) $intended, url('/portal'))) {
             return redirect()->to((string) $intended);

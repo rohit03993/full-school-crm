@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\WebsiteFormOtpController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('v1/campaign/t1/api/v2', AisensyCampaignTriggerController::class)
+    ->middleware('throttle:60,1')
     ->name('api.aisensy.campaign.trigger');
 
 Route::post('v1/forms/{slug}/leads', WebsiteFormLeadController::class)
@@ -29,12 +30,15 @@ Route::post('v1/forms/{slug}/otp/check', [WebsiteFormOtpController::class, 'chec
     ->name('api.website-forms.otp.check');
 
 Route::post('face-verify/approve', FaceVerifyApproveController::class)
+    ->middleware('throttle:120,1')
     ->name('api.face-verify.approve');
 
 Route::post('face-verify/camera-punch', FaceVerifyCameraPunchController::class)
+    ->middleware('throttle:120,1')
     ->name('api.face-verify.camera-punch');
 
 Route::post('call-intelligence/result', CallIntelligenceResultController::class)
+    ->middleware('throttle:120,1')
     ->name('api.call-intelligence.result');
 
 Route::get('v1/leadsquared/ping', [LeadSquaredSyncController::class, 'ping'])

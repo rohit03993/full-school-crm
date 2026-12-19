@@ -43,9 +43,11 @@ use App\Http\Middleware\EnsureWebsiteLicensed;
 use Illuminate\Support\Facades\Route;
 
 Route::match(['get', 'post'], '/webhooks/meta/whatsapp', MetaWhatsAppWebhookController::class)
+    ->middleware('throttle:300,1')
     ->name('webhooks.meta.whatsapp');
 
 Route::post('/campaign/t1/api/v2', AisensyCampaignTriggerController::class)
+    ->middleware('throttle:60,1')
     ->name('api.aisensy.campaign.trigger.legacy');
 
 Route::prefix('pwa')->name('pwa.')->group(function (): void {
@@ -125,12 +127,12 @@ Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
     });
 
     Route::middleware('license.feature:marksheets')->group(function () {
+        Route::get('marksheets/consolidated/download', [ConsolidatedMarksheetDownloadController::class, 'download'])
+            ->name('admin.marksheets.consolidated.download');
         Route::get('marksheets/{marksheet}/preview', [MarksheetDownloadController::class, 'preview'])
             ->name('admin.marksheets.preview');
         Route::get('marksheets/{marksheet}/download', [MarksheetDownloadController::class, 'download'])
             ->name('admin.marksheets.download');
-        Route::get('marksheets/consolidated/download', [ConsolidatedMarksheetDownloadController::class, 'download'])
-            ->name('admin.marksheets.consolidated.download');
     });
 
     Route::middleware('license.feature:certificates')->group(function () {
@@ -141,7 +143,9 @@ Route::middleware(['web', 'auth'])->prefix('admin')->group(function () {
     });
 });
 
-Route::get('/verify/{enrollment}', IdCardVerifyController::class)->name('id-card.verify');
+Route::get('/verify/{enrollment}', IdCardVerifyController::class)
+    ->middleware('throttle:60,1')
+    ->name('id-card.verify');
 
 Route::middleware(['license.feature:homework', 'throttle:60,1'])->group(function (): void {
     Route::get('/h/{token}', [PublicHomeworkController::class, 'show'])

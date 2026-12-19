@@ -232,7 +232,7 @@ class CallReportPage extends Page
                 ->orderByDesc('called_at')
                 ->chunk(200, function ($calls) use ($handle, $viewer): void {
                     foreach ($calls as $call) {
-                        fputcsv($handle, [
+                        fputcsv($handle, \App\Support\ReportCsvExporter::sanitizeRow([
                             $call->called_at?->format('Y-m-d H:i:s'),
                             $call->student?->name,
                             CrmAccess::studentMobileLabel($viewer, $call->student?->mobile),
@@ -242,7 +242,7 @@ class CallReportPage extends Page
                             $call->call_purpose?->label() ?? '',
                             $call->visit_status_changed_to?->label() ?? '',
                             $call->call_notes,
-                        ]);
+                        ]));
                     }
                 });
 

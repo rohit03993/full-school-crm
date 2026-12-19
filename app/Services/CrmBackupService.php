@@ -453,15 +453,16 @@ class CrmBackupService
             '-h', $host,
             '-P', $port,
             '-u', $username,
+            $database,
         ];
 
+        $process = Process::timeout(3600);
+
         if ($password !== '') {
-            $args[] = '-p'.$password;
+            $process = $process->env(['MYSQL_PWD' => $password]);
         }
 
-        $args[] = $database;
-
-        $result = Process::timeout(3600)->run($args);
+        $result = $process->run($args);
 
         if (! $result->successful()) {
             return false;
@@ -664,13 +665,8 @@ class CrmBackupService
             '-h', $host,
             '-P', $port,
             '-u', $username,
+            $database,
         ];
-
-        if ($password !== '') {
-            $args[] = '-p'.$password;
-        }
-
-        $args[] = $database;
 
         $handle = fopen($sqlPath, 'rb');
 
@@ -679,7 +675,13 @@ class CrmBackupService
         }
 
         try {
-            $result = Process::timeout(3600)->input($handle)->run($args);
+            $process = Process::timeout(3600)->input($handle);
+
+            if ($password !== '') {
+                $process = $process->env(['MYSQL_PWD' => $password]);
+            }
+
+            $result = $process->run($args);
         } finally {
             fclose($handle);
         }

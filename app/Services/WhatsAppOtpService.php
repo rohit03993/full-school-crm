@@ -17,6 +17,12 @@ class WhatsAppOtpService
 
     public const RATE_LIMIT_SECONDS = 60;
 
+    public const MAX_VERIFY_ATTEMPTS = 5;
+
+    public const MAX_SENDS_PER_WINDOW = 5;
+
+    public const SEND_WINDOW_SECONDS = 900;
+
     public const PURPOSE_STUDENT = 'student';
 
     public const PURPOSE_STAFF = 'staff';
@@ -126,13 +132,22 @@ class WhatsAppOtpService
             return ['success' => false, 'message' => 'Please wait a minute before requesting another code.'];
         }
 
+        $burstKey = $this->sendBurstKey($purpose, $digits);
+        $recentSends = (int) Cache::get($burstKey, 0);
+
+        if ($recentSends >= self::MAX_SENDS_PER_WINDOW) {
+            return ['success' => false, 'message' => 'Too many OTP requests for this number. Please wait 15 minutes and try again.'];
+        }
+
         $otp = $this->generateOtp();
         $ttl = max(60, (int) config('meta_whatsapp.otp_ttl_seconds', 300));
         $pepper = (string) config('meta_whatsapp.otp_pepper', config('app.key'));
         $digest = hash_hmac('sha256', $purpose.':'.$digits.':'.$otp, $pepper);
 
         Cache::put($this->cacheKey($purpose, $digits), $digest, now()->addSeconds($ttl));
+        Cache::forget($this->attemptsKey($purpose, $digits));
         Cache::put($rateKey, true, now()->addSeconds(self::RATE_LIMIT_SECONDS));
+        Cache::put($burstKey, $recentSends + 1, now()->addSeconds(self::SEND_WINDOW_SECONDS));
 
         $send = $this->meta->sendAuthenticationOtp(
             $digits,
@@ -145,6 +160,11 @@ class WhatsAppOtpService
         if (($send['status'] ?? '') !== 'success') {
             Cache::forget($this->cacheKey($purpose, $digits));
             Cache::forget($rateKey);
+            if ($recentSends > 0) {
+                Cache::put($burstKey, $recentSends, now()->addSeconds(self::SEND_WINDOW_SECONDS));
+            } else {
+                Cache::forget($burstKey);
+            }
 
             return [
                 'success' => false,
@@ -173,9 +193,18 @@ class WhatsAppOtpService
         }
 
         $key = $this->cacheKey($purpose, $digits);
+        $attemptsKey = $this->attemptsKey($purpose, $digits);
         $stored = Cache::get($key);
 
         if (! is_string($stored) || $stored === '') {
+            return false;
+        }
+
+        $attempts = (int) Cache::get($attemptsKey, 0);
+
+        if ($attempts >= self::MAX_VERIFY_ATTEMPTS) {
+            Cache::forget($key);
+
             return false;
         }
 
@@ -183,10 +212,20 @@ class WhatsAppOtpService
         $candidate = hash_hmac('sha256', $purpose.':'.$digits.':'.$otp, $pepper);
 
         if (! hash_equals($stored, $candidate)) {
+            $attempts++;
+            $ttl = max(60, (int) config('meta_whatsapp.otp_ttl_seconds', 300));
+            Cache::put($attemptsKey, $attempts, now()->addSeconds($ttl));
+
+            if ($attempts >= self::MAX_VERIFY_ATTEMPTS) {
+                // Burn the OTP after max failed tries to stop brute-force guessing.
+                Cache::forget($key);
+            }
+
             return false;
         }
 
         Cache::forget($key);
+        Cache::forget($attemptsKey);
         Cache::put($this->verifiedKey($purpose, $digits), '1', now()->addMinutes(30));
 
         return true;
@@ -230,6 +269,16 @@ class WhatsAppOtpService
     protected function rateKey(string $purpose, string $digits): string
     {
         return 'whatsapp_otp_rate:v1:'.$purpose.':'.$digits;
+    }
+
+    protected function attemptsKey(string $purpose, string $digits): string
+    {
+        return 'whatsapp_otp_attempts:v1:'.$purpose.':'.$digits;
+    }
+
+    protected function sendBurstKey(string $purpose, string $digits): string
+    {
+        return 'whatsapp_otp_burst:v1:'.$purpose.':'.$digits;
     }
 
     protected function verifiedKey(string $purpose, string $digits): string
