@@ -4,7 +4,7 @@
 
 <x-filament-widgets::widget>
     @if ($tiles !== [])
-        <div class="crm-ops-strip" @if (! empty($poll)) wire:poll.{{ $poll }} @endif>
+        <div class="crm-ops-strip" @if (! empty($poll)) wire:poll.{{ $poll }}.visible @endif>
             <div class="crm-ops-strip__head">
                 <div>
                     <p class="crm-ops-strip__heading">{{ $heading }}</p>

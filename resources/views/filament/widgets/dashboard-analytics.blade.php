@@ -7,7 +7,7 @@
 @endphp
 
 <x-filament-widgets::widget>
-    <div class="crm-analytics" @if (! empty($poll)) wire:poll.{{ $poll }} @endif>
+    <div class="crm-analytics" @if (! empty($poll)) wire:poll.{{ $poll }}.visible @endif>
         <button
             type="button"
             class="crm-analytics__toggle inline-flex items-center justify-center gap-2"
