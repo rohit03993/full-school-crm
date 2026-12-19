@@ -13,6 +13,15 @@ git pull origin main
 php artisan crm:deploy
 ```
 
+### When Composer Security / Vendor Updates Changed (`composer.lock`)
+*(Installs exact locked PHP dependency versions and refreshes Filament assets without touching `.env`, database, or `storage/`.)*
+```bash
+cd /home/<site-user>/htdocs/<domain>
+git pull origin main
+composer install --no-dev --optimize-autoloader
+php artisan crm:deploy
+```
+
 ### When CSS / JS / UI Files Changed (`resources/css`, `resources/js`, `theme.css`)
 *(Because `/public/build` is gitignored, build assets once on the server.)*
 ```bash
