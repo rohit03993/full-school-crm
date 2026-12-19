@@ -548,4 +548,88 @@ class LeadSquaredSyncTest extends TestCase
         $this->assertSame('CBSE', $kept->leadsquared_meta['extra_columns']['Board']);
         $this->assertSame('2026-12-19 14:00:00', $kept->leadsquared_modified_at?->format('Y-m-d H:i:s'));
     }
+
+    public function test_already_students_and_duplicates_tabs_work_without_polluting_all_leads(): void
+    {
+        Role::query()->firstOrCreate(['name' => RoleName::SuperAdmin->value, 'guard_name' => 'web']);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        // 1. Enrolled student with NO enquiry (e.g. bulk imported)
+        $enrolledStudent = Student::query()->create([
+            'name' => 'Aditya Verma',
+            'mobile' => '9219186817',
+            'city' => 'Agra',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        // 2. Existing Website lead
+        app(EnquiryService::class)->create([
+            'name' => 'Riya Sharma',
+            'mobile' => '9876501234',
+            'message' => 'Website enquiry',
+        ], null, LeadSource::Website);
+
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        // Sync enrolled student + existing website lead + duplicate mobile in same batch
+        $this->postJson(route('api.leadsquared.sync'), [
+            'leads' => [
+                [
+                    'prospect_id' => 'lsq-enrolled-1',
+                    'student_name' => 'Aditya Verma',
+                    'phone' => '+91-9219186817',
+                    'contact_source' => 'MTSE',
+                    'modified_on' => '19/12/2026 03:00 PM',
+                ],
+                [
+                    'prospect_id' => 'lsq-overlap-1',
+                    'student_name' => 'Riya Sharma',
+                    'phone' => '+91-9876501234',
+                    'utm_source' => 'google',
+                    'modified_on' => '19/12/2026 02:00 PM',
+                ],
+                [
+                    'prospect_id' => 'lsq-dup-a',
+                    'student_name' => 'Karan Lodhi',
+                    'phone' => '+91-7983481685',
+                    'contact_source' => 'Most-Enquiry-Form',
+                ],
+                [
+                    'prospect_id' => 'lsq-dup-b',
+                    'student_name' => 'Karan Lodhi',
+                    'phone' => '7983481685',
+                    'stream' => 'JEE',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 1)
+            ->assertJsonPath('summary.existing_noted', 1)
+            ->assertJsonPath('summary.enrolled_noted', 1);
+
+        // Already Students tab shows Aditya Verma (with Student ID) & hides Assign/Delete actions
+        Livewire::actingAs($admin)
+            ->test(ListEnquiries::class)
+            ->set('activeTab', 'already_students')
+            ->assertOk()
+            ->assertSee('Aditya Verma')
+            ->assertSee('Already Enrolled')
+            ->assertSee('STU-'.$enrolledStudent->id)
+            ->assertActionHidden('assignFilteredForCalling')
+            ->assertActionHidden('deleteTheseLeads');
+
+        // Duplicates / Repeat tab shows BOTH Riya Sharma (CRM + Central Team) and Karan Lodhi (2x Duplicate Mobile)
+        Livewire::actingAs($admin)
+            ->test(ListEnquiries::class)
+            ->set('activeTab', 'duplicates')
+            ->assertOk()
+            ->assertSee('Riya Sharma')
+            ->assertSee('CRM + Central Team')
+            ->assertSee('Karan Lodhi')
+            ->assertSee('2x Duplicate Mobile')
+            ->assertActionHidden('assignFilteredForCalling')
+            ->assertActionHidden('deleteTheseLeads');
+    }
 }

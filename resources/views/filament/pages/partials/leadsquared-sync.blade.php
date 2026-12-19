@@ -175,9 +175,10 @@
                             <th class="py-2.5 pr-4">When</th>
                             <th class="py-2.5 px-3">Received</th>
                             <th class="py-2.5 px-3">New Leads</th>
-                            <th class="py-2.5 px-3">Already in CRM (Noted)</th>
-                            <th class="py-2.5 px-3">Already Synced</th>
-                            <th class="py-2.5 px-3">Skipped</th>
+                            <th class="py-2.5 px-3">Already in CRM</th>
+                            <th class="py-2.5 px-3">Already Student</th>
+                            <th class="py-2.5 px-3">Up to Date</th>
+                            <th class="py-2.5 px-3">Invalid</th>
                             <th class="py-2.5 pl-3">Source</th>
                         </tr>
                     </thead>
@@ -195,9 +196,13 @@
                                     </span>
                                 </td>
                                 <td class="py-3 px-3">
-                                    @php $noted = $run->existing_noted_count + $run->enrolled_noted_count; @endphp
-                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $noted > 0 ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400' }}">
-                                        {{ $noted }}
+                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $run->existing_noted_count > 0 ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400' }}">
+                                        {{ $run->existing_noted_count }}
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3">
+                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $run->enrolled_noted_count > 0 ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400' }}">
+                                        {{ $run->enrolled_noted_count }}
                                     </span>
                                 </td>
                                 <td class="py-3 px-3 text-gray-600 dark:text-gray-300">{{ $run->already_synced_count }}</td>

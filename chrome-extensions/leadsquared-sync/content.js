@@ -2,7 +2,7 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.3.4';
+  const EXT_VERSION = '1.4';
   const IS_TOP_FRAME = window.self === window.top;
 
   // If this is a SAME-ORIGIN child iframe, the top frame's content.js already reads our DOM
@@ -1262,7 +1262,9 @@
           clickable.classList.contains('t-state-disabled') ||
           clickable.classList.contains('k-state-disabled') ||
           li?.classList.contains('disabled');
-        if (!isDisabled && clickable.offsetParent !== null) {
+        const style = window.getComputedStyle(clickable);
+        const isVisible = style.display !== 'none' && style.visibility !== 'hidden';
+        if (!isDisabled && isVisible) {
           return clickable;
         }
       }
@@ -1322,6 +1324,7 @@
     stopRequested = true;
     enrichGeneration++;
     isEnriching = false;
+    isAllPagesSyncing = false;
     if (activeAbortController) {
       try {
         activeAbortController.abort();
@@ -1330,6 +1333,10 @@
       }
       activeAbortController = null;
     }
+    chrome.runtime.sendMessage({
+      type: 'LSQ_SET_JOB_STATE',
+      patch: { active: false, message: 'Sync stopped by user.' }
+    }).catch(() => {});
     updateStopButtonVisibility();
     setPillStatus(`v${EXT_VERSION} · Sync stopped`, 'neutral');
     return { success: true, stopped: true, message: 'Sync stopped.' };
@@ -1547,42 +1554,107 @@
     }
   }
 
-  async function runSyncAllPages() {
+  async function runSyncAllPages({ resumeFromJob = null } = {}) {
     if (isDetailsPage()) {
       return runSync({ force: true, source: 'all-pages' });
     }
 
+    if (isAllPagesSyncing) {
+      return { success: true, message: 'All-pages sync is already running in background.' };
+    }
+
+    // If a single-page sync is currently finishing, wait cleanly for up to 15s instead of failing!
+    for (let wait = 0; wait < 30 && isSyncing; wait++) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+
     stopRequested = false;
     isAllPagesSyncing = true;
+    enrichGeneration++; // pause any background detail enrichment while paging through all pages
     updateStopButtonVisibility();
 
-    let pagesDone = 0;
-    let totalCreated = 0;
-    let totalUpdated = 0;
-    let totalNoted = 0;
+    let pagesDone = resumeFromJob?.page || 0;
+    let totalSynced = resumeFromJob?.totalSynced || 0;
+    let totalCreated = resumeFromJob?.created || 0;
+    let totalUpdated = resumeFromJob?.updated || 0;
+    let totalNoted = resumeFromJob?.existingNoted || 0;
+    let totalEnrolled = resumeFromJob?.enrolledNoted || 0;
+    let totalAlreadySynced = resumeFromJob?.alreadySynced || 0;
+    let totalInvalid = resumeFromJob?.invalid || 0;
     const seenFingerprints = new Set();
 
+    const saveProgress = (active, message) => {
+      chrome.runtime.sendMessage({
+        type: 'LSQ_SET_JOB_STATE',
+        patch: {
+          active,
+          page: pagesDone,
+          totalSynced,
+          created: totalCreated,
+          updated: totalUpdated,
+          existingNoted: totalNoted,
+          enrolledNoted: totalEnrolled,
+          alreadySynced: totalAlreadySynced,
+          invalid: totalInvalid,
+          message,
+          startedAt: resumeFromJob?.startedAt || new Date().toISOString()
+        }
+      }).catch(() => {});
+    };
+
+    saveProgress(true, 'Starting background all-pages sync...');
+
     try {
-      while (pagesDone < 25) {
+      while (pagesDone < 250) {
         if (stopRequested) break;
 
-        const currentLeads = extractVisibleLeads();
+        // Wait briefly if page is still loading leads after navigation/tab switch
+        let currentLeads = extractVisibleLeads();
+        for (let wait = 0; wait < 20 && currentLeads.length === 0 && !stopRequested; wait++) {
+          await new Promise((r) => setTimeout(r, 500));
+          currentLeads = extractVisibleLeads();
+        }
+
+        if (stopRequested || currentLeads.length === 0) break;
+
         const fp = computeFingerprint(currentLeads);
-        if (currentLeads.length === 0 || seenFingerprints.has(fp)) break;
+        if (seenFingerprints.has(fp)) break;
         seenFingerprints.add(fp);
 
-        setPillStatus(`Syncing page ${pagesDone + 1} (${currentLeads.length} leads)...`, 'busy');
+        const pageNum = pagesDone + 1;
+        const busyText = `Page ${pageNum}: syncing ${currentLeads.length} leads (${totalSynced} done so far)...`;
+        setPillStatus(`v${EXT_VERSION} · ${busyText}`, 'busy');
+        saveProgress(true, busyText);
+
         const res = await runSync({ force: true, source: 'all-pages' });
-        if (!res?.success || res?.stopped || stopRequested) {
-          if (stopRequested || res?.stopped) break;
-          return res;
+        if (stopRequested || res?.stopped) break;
+        if (!res?.success) {
+          // Retry once after 2 seconds on transient network hiccup instead of aborting the whole job!
+          await new Promise((r) => setTimeout(r, 2000));
+          if (stopRequested) break;
+          const retry = await runSync({ force: true, source: 'all-pages' });
+          if (stopRequested || retry?.stopped) break;
+          if (!retry?.success) {
+            saveProgress(false, retry?.message || 'Sync paused due to error.');
+            return retry;
+          }
+          Object.assign(res || {}, retry);
         }
 
         const s = res.summary || {};
+        totalSynced += currentLeads.length;
         totalCreated += s.created || 0;
         totalUpdated += s.updated || 0;
         totalNoted += s.existing_noted || 0;
-        pagesDone++;
+        totalEnrolled += s.enrolled_noted || 0;
+        totalAlreadySynced += s.already_synced || 0;
+        totalInvalid += s.invalid || 0;
+        pagesDone = pageNum;
+
+        saveProgress(
+          true,
+          `Page ${pagesDone} done · ${totalSynced} leads processed (+${totalCreated} new, ${totalUpdated} updated, ${totalEnrolled} students)`
+        );
 
         if (stopRequested) break;
 
@@ -1591,22 +1663,37 @@
 
         nextBtn.click();
         let changed = false;
-        for (let wait = 0; wait < 25; wait++) {
+        // Patient wait up to 30 seconds (with 1 automatic Next-click retry at 12s if AJAX stalled)
+        for (let wait = 0; wait < 60; wait++) {
           if (stopRequested) break;
-          await new Promise((r) => setTimeout(r, 400));
-          const nextFp = computeFingerprint(extractVisibleLeads());
-          if (nextFp && nextFp !== fp) {
+          await new Promise((r) => setTimeout(r, 500));
+          const nextLeads = extractVisibleLeads();
+          const nextFp = computeFingerprint(nextLeads);
+          if (nextLeads.length > 0 && nextFp && nextFp !== fp) {
             changed = true;
             break;
+          }
+          if (wait === 24) {
+            const retryNext = findNextPageButton();
+            if (retryNext) retryNext.click();
           }
         }
         if (!changed || stopRequested) break;
       }
 
+      const summaryParts = [];
+      if (totalCreated) summaryParts.push(`+${totalCreated} new`);
+      if (totalUpdated) summaryParts.push(`${totalUpdated} updated`);
+      if (totalNoted) summaryParts.push(`${totalNoted} in CRM`);
+      if (totalEnrolled) summaryParts.push(`${totalEnrolled} already students`);
+      if (summaryParts.length === 0) summaryParts.push(`${totalSynced} up to date`);
+
       const msg = stopRequested
-        ? `Stopped after ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`
-        : `Synced ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`;
-      setPillStatus(`v${EXT_VERSION} ${msg}`, stopRequested ? 'neutral' : 'success');
+        ? `Stopped after ${pagesDone} page(s) (${totalSynced} leads): ${summaryParts.join(', ')}.`
+        : `Completed ${pagesDone} page(s) (${totalSynced} leads): ${summaryParts.join(', ')}.`;
+
+      saveProgress(false, msg);
+      setPillStatus(`v${EXT_VERSION} · ${msg}`, stopRequested ? 'neutral' : 'success');
       return { success: true, stopped: stopRequested, message: msg };
     } finally {
       isAllPagesSyncing = false;
@@ -1628,9 +1715,9 @@
         bootstrapTimer = null;
         notifyParentThatChildHasLeads();
         ensurePill();
-        if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
+        if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey && !isAllPagesSyncing) {
           runSync({ force: false, source: 'bootstrap' });
-        } else {
+        } else if (!isAllPagesSyncing) {
           setPillStatus(formatReadyLabel(leads));
         }
         return;
@@ -1675,19 +1762,34 @@
       if (!isDetailsPage()) {
         const minutes = Math.max(1, Number(cachedConfig.intervalMinutes) || 5);
         autoTimer = setInterval(() => {
-          if (document.hidden) return;
+          if (isAllPagesSyncing || isSyncing) return;
           if (extractVisibleLeads().length === 0) return;
           if (cachedConfig.autoClickRefresh) {
             maybeClickRefreshButton();
-            setTimeout(() => runSync({ force: false, source: 'interval' }), 3500);
+            setTimeout(() => {
+              if (!isAllPagesSyncing) runSync({ force: false, source: 'interval' });
+            }, 3500);
           } else {
             runSync({ force: false, source: 'interval' });
           }
         }, minutes * 60 * 1000);
       }
 
-      if (leadsOnPage.length > 0) {
-        setTimeout(() => runSync({ force: false, source: 'initial' }), 2000);
+      // Check if an all-pages background job was active before page reload/navigation and auto-resume!
+      try {
+        const job = await chrome.runtime.sendMessage({ type: 'LSQ_GET_JOB_STATE' });
+        if (job?.active && !isDetailsPage()) {
+          setTimeout(() => runSyncAllPages({ resumeFromJob: job }), 1500);
+          return;
+        }
+      } catch {
+        // ignore
+      }
+
+      if (leadsOnPage.length > 0 && !isAllPagesSyncing) {
+        setTimeout(() => {
+          if (!isAllPagesSyncing) runSync({ force: false, source: 'initial' });
+        }, 2000);
       }
     }
   }
@@ -1702,8 +1804,11 @@
       }
     }
 
+    if (isAllPagesSyncing) return;
+
     if (mutationTimer) clearTimeout(mutationTimer);
     mutationTimer = setTimeout(() => {
+      if (isAllPagesSyncing) return;
       const leads = extractVisibleLeads();
       if (leads.length > 0) {
         notifyParentThatChildHasLeads();
@@ -1759,6 +1864,23 @@
       if (leads.length === 0 && childFrameHasLeads) return false;
       runSyncAllPages().then(sendResponse);
       return true;
+    }
+
+    if (message?.type === 'LSQ_ALARM_WAKEUP') {
+      // Background heartbeat fired — resume stalled all-pages job or run auto-sync even when minimized!
+      if (message.jobActive && !isAllPagesSyncing && !isDetailsPage()) {
+        chrome.runtime.sendMessage({ type: 'LSQ_GET_JOB_STATE' }).then((job) => {
+          if (job?.active && !isAllPagesSyncing) {
+            runSyncAllPages({ resumeFromJob: job });
+          }
+        }).catch(() => {});
+      } else if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey && !isAllPagesSyncing && !isSyncing && !isDetailsPage()) {
+        if (leads.length > 0) {
+          runSync({ force: false, source: 'alarm' });
+        }
+      }
+      sendResponse({ ok: true });
+      return false;
     }
 
     if (message?.type === 'LSQ_STOP_SYNC') {

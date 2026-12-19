@@ -7,6 +7,24 @@ const DEFAULT_CONFIG = {
   lastSync: null
 };
 
+const DEFAULT_JOB = {
+  active: false,
+  tabId: null,
+  page: 0,
+  totalSynced: 0,
+  created: 0,
+  updated: 0,
+  existingNoted: 0,
+  enrolledNoted: 0,
+  alreadySynced: 0,
+  invalid: 0,
+  message: '',
+  startedAt: null,
+  updatedAt: null
+};
+
+const HEARTBEAT_ALARM = 'lsq_sync_heartbeat';
+
 // Serialize all sync POSTs strictly one at a time across every tab/frame so two requests
 // can NEVER race on the server and create duplicate leads.
 let syncQueue = Promise.resolve();
@@ -18,6 +36,64 @@ async function getConfig() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULT_CONFIG));
   return { ...DEFAULT_CONFIG, ...stored };
 }
+
+async function getJobState() {
+  const stored = await chrome.storage.local.get(['syncJob']);
+  return { ...DEFAULT_JOB, ...(stored.syncJob || {}) };
+}
+
+async function setJobState(patch) {
+  const current = await getJobState();
+  const next = {
+    ...current,
+    ...patch,
+    updatedAt: new Date().toISOString()
+  };
+  await chrome.storage.local.set({ syncJob: next });
+  return next;
+}
+
+function ensureHeartbeatAlarm() {
+  try {
+    chrome.alarms.create(HEARTBEAT_ALARM, { periodInMinutes: 1 });
+  } catch {
+    // ignore if alarms unavailable
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureHeartbeatAlarm();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  ensureHeartbeatAlarm();
+});
+
+ensureHeartbeatAlarm();
+
+// Wake up open/minimized LeadSquared tabs every minute so Sync All Pages & Auto-Sync
+// keep running smoothly even when Chrome is minimized or on another tab!
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm?.name !== HEARTBEAT_ALARM) return;
+
+  try {
+    const [config, job] = await Promise.all([getConfig(), getJobState()]);
+    if (!config.crmUrl || !config.apiKey) return;
+
+    const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/*' });
+    for (const tab of tabs) {
+      if (!tab.id) continue;
+      chrome.tabs.sendMessage(tab.id, {
+        type: 'LSQ_ALARM_WAKEUP',
+        jobActive: Boolean(job.active),
+        targetTabId: job.tabId,
+        currentTabId: tab.id
+      }).catch(() => {});
+    }
+  } catch {
+    // ignore wakeup errors
+  }
+});
 
 function normalizeBaseUrl(rawUrl) {
   return String(rawUrl || '').trim().replace(/\/+$/, '');
@@ -50,6 +126,8 @@ function dedupeLeadsByPhone(leads) {
           merged[k] = v;
         }
       }
+      // Preserve duplicate count metadata if the same phone appeared twice on the LeadSquared page
+      merged.duplicate_in_page = (existing.duplicate_in_page || 1) + 1;
       byPhone.set(phone, merged);
     }
   }
@@ -116,7 +194,7 @@ async function performSyncLeadsToCrm(payload) {
 
   const hash = computeLeadsHash(leads);
   const now = Date.now();
-  if (hash && hash === lastSyncedHash && now - lastSyncedAt < 12000 && lastSyncedResponse?.success) {
+  if (hash && hash === lastSyncedHash && now - lastSyncedAt < 8000 && lastSyncedResponse?.success) {
     return {
       ...lastSyncedResponse,
       deduped: true
@@ -154,14 +232,15 @@ async function performSyncLeadsToCrm(payload) {
       received: summary.received || leads.length,
       created: summary.created || 0,
       updated: summary.updated || 0,
-      existing_noted: (summary.existing_noted || 0) + (summary.enrolled_noted || 0),
+      existing_noted: summary.existing_noted || 0,
+      enrolled_noted: summary.enrolled_noted || 0,
       already_synced: summary.already_synced || 0,
       invalid: summary.invalid || 0
     };
 
     await chrome.storage.local.set({ lastSync });
 
-    const badgeCount = lastSync.created + lastSync.updated + lastSync.existing_noted;
+    const badgeCount = lastSync.created + lastSync.updated + lastSync.existing_noted + lastSync.enrolled_noted;
     if (badgeCount > 0) {
       chrome.action.setBadgeText({ text: `+${badgeCount}` });
       chrome.action.setBadgeBackgroundColor({ color: '#16a34a' });
@@ -195,7 +274,7 @@ function syncLeadsToCrm(payload) {
   return next;
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') {
     return false;
   }
@@ -206,12 +285,30 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'LSQ_SYNC_LEADS') {
+    ensureHeartbeatAlarm();
     syncLeadsToCrm(message.payload).then(sendResponse);
     return true;
   }
 
   if (message.type === 'LSQ_GET_CONFIG') {
     getConfig().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'LSQ_GET_JOB_STATE') {
+    getJobState().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'LSQ_SET_JOB_STATE') {
+    const patch = { ...(message.patch || {}) };
+    if (patch.active && !patch.tabId && sender?.tab?.id) {
+      patch.tabId = sender.tab.id;
+    }
+    if (patch.active) {
+      ensureHeartbeatAlarm();
+    }
+    setJobState(patch).then(sendResponse);
     return true;
   }
 

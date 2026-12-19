@@ -27,7 +27,7 @@ function renderLastSync(lastSync) {
   lastSyncCard.classList.remove('hidden');
   lastSyncMessage.textContent = lastSync.message || 'Sync complete.';
   const when = new Date(lastSync.at).toLocaleString();
-  lastSyncMeta.textContent = `${when} · New: ${lastSync.created || 0} · Updated: ${lastSync.updated || 0} · Noted: ${lastSync.existing_noted || 0} · Already synced: ${lastSync.already_synced || 0}`;
+  lastSyncMeta.textContent = `${when} · New: ${lastSync.created || 0} · Updated: ${lastSync.updated || 0} · In CRM: ${lastSync.existing_noted || 0} · Already Student: ${lastSync.enrolled_noted || 0} · Up to date: ${lastSync.already_synced || 0}`;
 }
 
 async function notifyLeadSquaredTabs() {
@@ -112,7 +112,7 @@ syncBtn.addEventListener('click', async () => {
 syncAllBtn.addEventListener('click', async () => {
   syncAllBtn.disabled = true;
   syncBtn.disabled = true;
-  showStatus('Syncing all pages from Manage Contacts...', 'info');
+  showStatus('Background all-pages sync started! You can close this popup, switch tabs, or minimize Chrome — click Stop Sync anytime to pause.', 'info');
 
   try {
     await saveSettings();
@@ -126,7 +126,7 @@ syncAllBtn.addEventListener('click', async () => {
     const res = await chrome.tabs.sendMessage(tab.id, { type: 'LSQ_TRIGGER_SYNC_ALL_PAGES' });
 
     if (res?.success) {
-      showStatus(res.message || 'All pages synced to CRM.', 'ok');
+      showStatus(res.message || 'All pages synced to CRM.', res.stopped ? 'info' : 'ok');
       const stored = await chrome.storage.local.get(['lastSync']);
       renderLastSync(stored.lastSync);
     } else {
@@ -142,14 +142,17 @@ syncAllBtn.addEventListener('click', async () => {
 
 stopBtn.addEventListener('click', async () => {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
-      showStatus('Open your LeadSquared tab to stop an active sync.', 'info');
-      return;
-    }
+    await chrome.runtime.sendMessage({
+      type: 'LSQ_SET_JOB_STATE',
+      patch: { active: false, message: 'Sync stopped by user.' }
+    }).catch(() => {});
 
-    const res = await chrome.tabs.sendMessage(tab.id, { type: 'LSQ_STOP_SYNC' });
-    showStatus(res?.message || 'Sync stopped.', 'info');
+    const tabs = await chrome.tabs.query({ url: 'https://*.leadsquared.com/*' });
+    for (const tab of tabs) {
+      if (!tab.id) continue;
+      chrome.tabs.sendMessage(tab.id, { type: 'LSQ_STOP_SYNC' }).catch(() => {});
+    }
+    showStatus('Sync stopped across all LeadSquared tabs.', 'info');
   } catch {
     showStatus('Sync stop signal sent.', 'info');
   } finally {
@@ -159,7 +162,11 @@ stopBtn.addEventListener('click', async () => {
 });
 
 (async () => {
-  const config = await chrome.runtime.sendMessage({ type: 'LSQ_GET_CONFIG' });
+  const [config, job] = await Promise.all([
+    chrome.runtime.sendMessage({ type: 'LSQ_GET_CONFIG' }),
+    chrome.runtime.sendMessage({ type: 'LSQ_GET_JOB_STATE' }).catch(() => null)
+  ]);
+
   if (config) {
     crmUrlEl.value = config.crmUrl || '';
     apiKeyEl.value = config.apiKey || '';
@@ -167,6 +174,10 @@ stopBtn.addEventListener('click', async () => {
     intervalEl.value = String(config.intervalMinutes || 5);
     autoRefreshEl.checked = Boolean(config.autoClickRefresh);
     renderLastSync(config.lastSync);
+  }
+
+  if (job && job.active) {
+    showStatus(`Running in background · ${job.message || `Page ${job.page || 1} (${job.totalSynced || 0} synced)`}`, 'info');
   }
 
   try {

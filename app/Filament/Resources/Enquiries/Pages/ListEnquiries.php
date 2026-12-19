@@ -4,11 +4,14 @@ namespace App\Filament\Resources\Enquiries\Pages;
 
 use App\Enums\CrmPermission;
 use App\Enums\LeadSource;
+use App\Enums\StudentStatus;
 use App\Filament\Concerns\ShowsCrmPageHint;
 use App\Filament\Pages\StudentSearchPage;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
+use App\Models\Student;
 use App\Models\User;
+use App\Models\Visit;
 use App\Services\LeadAssignmentService;
 use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
@@ -16,14 +19,34 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ListEnquiries extends ListRecords
 {
     use ShowsCrmPageHint;
+
+    public string $alreadyStudentsSearch = '';
+
+    public string $alreadyStudentsSource = 'all';
+
+    public int $alreadyStudentsPage = 1;
+
+    public string $duplicatesSearch = '';
+
+    public string $duplicatesKind = 'all';
+
+    public int $duplicatesPage = 1;
 
     protected static function crmHintKey(): ?string
     {
@@ -31,6 +54,64 @@ class ListEnquiries extends ListRecords
     }
 
     protected static string $resource = EnquiryResource::class;
+
+    public function updatedAlreadyStudentsSearch(): void
+    {
+        $this->alreadyStudentsPage = 1;
+    }
+
+    public function updatedAlreadyStudentsSource(): void
+    {
+        $this->alreadyStudentsPage = 1;
+    }
+
+    public function prevAlreadyStudentsPage(): void
+    {
+        $this->alreadyStudentsPage = max(1, $this->alreadyStudentsPage - 1);
+    }
+
+    public function nextAlreadyStudentsPage(): void
+    {
+        $this->alreadyStudentsPage++;
+    }
+
+    public function updatedDuplicatesSearch(): void
+    {
+        $this->duplicatesPage = 1;
+    }
+
+    public function updatedDuplicatesKind(): void
+    {
+        $this->duplicatesPage = 1;
+    }
+
+    public function prevDuplicatesPage(): void
+    {
+        $this->duplicatesPage = max(1, $this->duplicatesPage - 1);
+    }
+
+    public function nextDuplicatesPage(): void
+    {
+        $this->duplicatesPage++;
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                $this->getTabsContentComponent(),
+                RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
+                EmbeddedTable::make()
+                    ->visible(fn (): bool => ! in_array($this->activeTab, ['already_students', 'duplicates'], true)),
+                View::make('filament.pages.partials.leads-already-students')
+                    ->visible(fn (): bool => $this->activeTab === 'already_students')
+                    ->viewData(fn (): array => $this->alreadyStudentsViewData()),
+                View::make('filament.pages.partials.leads-duplicates')
+                    ->visible(fn (): bool => $this->activeTab === 'duplicates')
+                    ->viewData(fn (): array => $this->duplicatesViewData()),
+                RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
+            ]);
+    }
 
     public function getTabs(): array
     {
@@ -71,6 +152,14 @@ class ListEnquiries extends ListRecords
                         LeadSource::WhatsAppAd->value,
                     ])
                     ->count()),
+            'already_students' => Tab::make('Already Students')
+                ->icon(Heroicon::OutlinedAcademicCap)
+                ->badge(fn (): int => $this->alreadyStudentsBaseQuery()->count())
+                ->badgeColor('success'),
+            'duplicates' => Tab::make('Duplicates / Repeat')
+                ->icon(Heroicon::OutlinedDocumentDuplicate)
+                ->badge(fn (): int => $this->countDuplicatesAndRepeats())
+                ->badgeColor('info'),
         ];
     }
 
@@ -80,7 +169,8 @@ class ListEnquiries extends ListRecords
             Action::make('assignFilteredForCalling')
                 ->label('Assign this filter')
                 ->icon(Heroicon::OutlinedPhoneArrowUpRight)
-                ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign))
+                ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
+                    && ! in_array($this->activeTab, ['already_students', 'duplicates'], true))
                 ->form([
                     Select::make('staff_user_id')
                         ->label('Caller')
@@ -151,7 +241,8 @@ class ListEnquiries extends ListRecords
                 ->label('Delete these leads')
                 ->icon(Heroicon::OutlinedTrash)
                 ->color('danger')
-                ->visible(fn (): bool => app(UncalledExcelLeadDeleteService::class)->isSuperAdmin(Auth::user()))
+                ->visible(fn (): bool => app(UncalledExcelLeadDeleteService::class)->isSuperAdmin(Auth::user())
+                    && ! in_array($this->activeTab, ['already_students', 'duplicates'], true))
                 ->requiresConfirmation()
                 ->modalHeading('Delete these leads')
                 ->modalDescription(function (): string {
@@ -189,5 +280,339 @@ class ListEnquiries extends ListRecords
                 ->icon(Heroicon::OutlinedMagnifyingGlass)
                 ->url(StudentSearchPage::getUrl()),
         ];
+    }
+
+    /**
+     * Enrolled students who also matched any lead source (Central Team, Website, Walk-in, Bulk Upload, etc.).
+     *
+     * @return Builder<Student>
+     */
+    protected function alreadyStudentsBaseQuery(): Builder
+    {
+        return Student::query()
+            ->where(function (Builder $enrolled): void {
+                $enrolled->where('status', StudentStatus::Enrolled->value)
+                    ->orWhereHas('activeEnrollment');
+            })
+            ->where(function (Builder $matched): void {
+                $matched->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
+                    ->orWhereHas('enquiries');
+            });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function alreadyStudentsViewData(): array
+    {
+        $perPage = 25;
+        $query = $this->alreadyStudentsBaseQuery()
+            ->with([
+                'activeEnrollment.course',
+                'activeBatchStudent.batch',
+                'enquiries' => fn ($q) => $q->latest('id'),
+                'visits' => fn ($q) => $q->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%')->latest('id'),
+            ]);
+
+        if ($this->alreadyStudentsSource === 'central_team') {
+            $query->where(function (Builder $ct): void {
+                $ct->whereHas('visits', fn (Builder $v): Builder => $v->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%'))
+                    ->orWhereHas('enquiries', fn (Builder $e): Builder => $e->where('lead_source', LeadSource::LeadSquared->value)->orWhereNotNull('leadsquared_prospect_id'));
+            });
+        } elseif ($this->alreadyStudentsSource === 'other') {
+            $query->whereHas('enquiries', fn (Builder $e): Builder => $e->where('lead_source', '!=', LeadSource::LeadSquared->value));
+        }
+
+        if (filled($this->alreadyStudentsSearch)) {
+            $term = '%'.addcslashes(trim($this->alreadyStudentsSearch), '%_\\').'%';
+            $digits = preg_replace('/\D+/', '', $this->alreadyStudentsSearch) ?? '';
+
+            $query->where(function (Builder $inner) use ($term, $digits): void {
+                $inner->where('name', 'like', $term)
+                    ->orWhere('city', 'like', $term)
+                    ->orWhereHas('activeEnrollment', fn (Builder $e): Builder => $e->where('enrollment_number', 'like', $term));
+
+                if (strlen($digits) >= 4) {
+                    $inner->orWhere('mobile', 'like', '%'.$digits.'%')
+                        ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
+                }
+            });
+        }
+
+        $total = (clone $query)->count();
+        $maxPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $this->alreadyStudentsPage), $maxPage);
+
+        $students = $query
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
+
+        $rows = $students->map(function (Student $student): array {
+            $enrollment = $student->activeEnrollment;
+            $batch = $student->activeBatchStudent?->batch;
+            $ctMeta = is_array($student->custom_data['central_team'] ?? null)
+                ? $student->custom_data['central_team']
+                : [];
+            $hasCtVisit = $student->visits->isNotEmpty();
+
+            $sources = [];
+            foreach ($student->enquiries as $enq) {
+                $label = $enq->lead_source?->label();
+                if ($label && ! in_array($label, $sources, true)) {
+                    $sources[] = $label;
+                }
+                if (filled($enq->leadsquared_prospect_id) && ! in_array('Central Team', $sources, true)) {
+                    $sources[] = 'Central Team';
+                }
+            }
+            if (($hasCtVisit || $ctMeta !== []) && ! in_array('Central Team', $sources, true)) {
+                array_unshift($sources, 'Central Team');
+            }
+
+            $subSource = trim((string) ($ctMeta['contact_source'] ?? $ctMeta['utm_source'] ?? $ctMeta['source_campaign'] ?? ''));
+            $matchedAt = null;
+            if (filled($ctMeta['modified_on'] ?? null)) {
+                $matchedAt = (string) $ctMeta['modified_on'];
+            } elseif (filled($ctMeta['matched_at'] ?? null)) {
+                $matchedAt = Carbon::parse($ctMeta['matched_at'])->format('d M Y, h:i A');
+            } elseif ($student->visits->first()) {
+                $matchedAt = $student->visits->first()->created_at?->format('d M Y, h:i A');
+            } elseif ($student->enquiries->first()) {
+                $matchedAt = $student->enquiries->first()->created_at?->format('d M Y, h:i A');
+            }
+
+            return [
+                'student_id' => $student->id,
+                'roll_no' => $enrollment?->enrollment_number ?: ('STU-'.$student->id),
+                'name' => $student->name,
+                'mobile' => $student->mobile,
+                'city' => $student->city ?: ($ctMeta['city'] ?? null),
+                'course' => $enrollment?->course?->name ?: 'Enrolled',
+                'batch' => $batch?->name,
+                'sources' => $sources === [] ? ['Enquiry'] : $sources,
+                'sub_source' => $subSource !== '' ? $subSource : null,
+                'matched_at_label' => $matchedAt,
+            ];
+        });
+
+        $from = $total > 0 ? (($page - 1) * $perPage) + 1 : 0;
+        $to = min($total, $page * $perPage);
+
+        return [
+            'rows' => $rows,
+            'total' => $total,
+            'page' => $page,
+            'perPage' => $perPage,
+            'from' => $from,
+            'to' => $to,
+            'alreadyStudentsSource' => $this->alreadyStudentsSource,
+        ];
+    }
+
+    protected function countDuplicatesAndRepeats(): int
+    {
+        return $this->collectDuplicateRows('all', '')->count();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function duplicatesViewData(): array
+    {
+        $perPage = 25;
+        $allRows = $this->collectDuplicateRows($this->duplicatesKind, $this->duplicatesSearch);
+        $total = $allRows->count();
+        $maxPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $this->duplicatesPage), $maxPage);
+
+        $rows = $allRows->slice(($page - 1) * $perPage, $perPage)->values();
+        $from = $total > 0 ? (($page - 1) * $perPage) + 1 : 0;
+        $to = min($total, $page * $perPage);
+
+        return [
+            'rows' => $rows,
+            'total' => $total,
+            'page' => $page,
+            'perPage' => $perPage,
+            'from' => $from,
+            'to' => $to,
+            'duplicatesKind' => $this->duplicatesKind,
+        ];
+    }
+
+    /**
+     * Collect all multi-source overlaps, duplicate-mobile matches, and repeat enquiries across the CRM.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function collectDuplicateRows(string $kind, string $search): Collection
+    {
+        $items = [];
+
+        // 1. CRM + Central Team overlaps (existing non-Central-Team enquiry also matched on Central Team)
+        if ($kind === 'all' || $kind === 'overlap') {
+            $overlaps = Enquiry::query()
+                ->with(['student.activeEnrollment'])
+                ->where('lead_source', '!=', LeadSource::LeadSquared->value)
+                ->whereNotNull('leadsquared_prospect_id')
+                ->latest('updated_at')
+                ->limit(300)
+                ->get();
+
+            foreach ($overlaps as $enquiry) {
+                if (! $enquiry->student instanceof Student) {
+                    continue;
+                }
+
+                $meta = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+                $sub = trim((string) ($meta['contact_source'] ?? $meta['utm_source'] ?? ''));
+
+                $items[$enquiry->student_id] = [
+                    'student_id' => $enquiry->student_id,
+                    'ref_number' => $enquiry->enquiry_number,
+                    'name' => $enquiry->student->name,
+                    'mobile' => $enquiry->student->mobile,
+                    'city' => $enquiry->student->city,
+                    'is_enrolled' => $enquiry->student->status === StudentStatus::Enrolled || $enquiry->student->activeEnrollment !== null,
+                    'reasons' => ['CRM + Central Team'],
+                    'sources' => array_values(array_unique(array_filter([$enquiry->lead_source?->label(), 'Central Team']))),
+                    'detail' => $sub !== '' ? $sub : ($meta['source_campaign'] ?? null),
+                    'sort_ts' => ($enquiry->leadsquared_modified_at ?? $enquiry->updated_at ?? $enquiry->created_at)?->timestamp ?? 0,
+                    'activity_label' => ($enquiry->leadsquared_modified_at ?? $enquiry->updated_at ?? $enquiry->created_at)?->format('d M Y, h:i A'),
+                ];
+            }
+        }
+
+        // 2. Duplicate mobile matches inside Central Team (duplicate_count > 0 or >1 prospect ID)
+        if ($kind === 'all' || $kind === 'duplicate_mobile') {
+            $dupMobiles = Enquiry::query()
+                ->with(['student.activeEnrollment'])
+                ->whereNotNull('leadsquared_meta')
+                ->where(function (Builder $q): void {
+                    $q->where('leadsquared_meta', 'like', '%"duplicate_count"%')
+                        ->orWhere('leadsquared_meta', 'like', '%"duplicate_prospect_ids"%');
+                })
+                ->latest('updated_at')
+                ->limit(300)
+                ->get();
+
+            foreach ($dupMobiles as $enquiry) {
+                if (! $enquiry->student instanceof Student) {
+                    continue;
+                }
+                $meta = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+                $dupCount = (int) ($meta['duplicate_count'] ?? 0);
+                $dupIds = is_array($meta['duplicate_prospect_ids'] ?? null) ? $meta['duplicate_prospect_ids'] : [];
+                if ($dupCount <= 0 && $dupIds === []) {
+                    continue;
+                }
+
+                $times = max(2, $dupCount + 1, count($dupIds) + 1);
+                $reason = "{$times}x Duplicate Mobile";
+                $sid = $enquiry->student_id;
+
+                if (isset($items[$sid])) {
+                    $items[$sid]['reasons'][] = $reason;
+                } else {
+                    $sub = trim((string) ($meta['contact_source'] ?? $meta['utm_source'] ?? ''));
+                    $items[$sid] = [
+                        'student_id' => $sid,
+                        'ref_number' => $enquiry->enquiry_number,
+                        'name' => $enquiry->student->name,
+                        'mobile' => $enquiry->student->mobile,
+                        'city' => $enquiry->student->city,
+                        'is_enrolled' => $enquiry->student->status === StudentStatus::Enrolled || $enquiry->student->activeEnrollment !== null,
+                        'reasons' => [$reason],
+                        'sources' => [$enquiry->lead_source?->label() ?? 'Central Team'],
+                        'detail' => $sub !== '' ? $sub : 'Merged onto 1 lead',
+                        'sort_ts' => ($enquiry->leadsquared_modified_at ?? $enquiry->updated_at ?? $enquiry->created_at)?->timestamp ?? 0,
+                        'activity_label' => ($enquiry->leadsquared_modified_at ?? $enquiry->updated_at ?? $enquiry->created_at)?->format('d M Y, h:i A'),
+                    ];
+                }
+            }
+        }
+
+        // 3. Repeat enquiries across ANY CRM source (students with >1 enquiry)
+        if ($kind === 'all' || $kind === 'repeat') {
+            $repeatStudentIds = Enquiry::query()
+                ->select('student_id', DB::raw('COUNT(*) as enq_count'))
+                ->groupBy('student_id')
+                ->havingRaw('COUNT(*) > 1')
+                ->limit(300)
+                ->pluck('enq_count', 'student_id');
+
+            if ($repeatStudentIds->isNotEmpty()) {
+                $students = Student::query()
+                    ->with(['activeEnrollment', 'enquiries' => fn ($q) => $q->latest('id')])
+                    ->whereIn('id', $repeatStudentIds->keys()->all())
+                    ->get();
+
+                foreach ($students as $student) {
+                    $count = (int) ($repeatStudentIds[$student->id] ?? $student->enquiries->count());
+                    $latest = $student->enquiries->first();
+                    $sources = $student->enquiries
+                        ->map(fn (Enquiry $e): ?string => $e->lead_source?->label())
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all();
+                    $reason = "{$count} Enquiries";
+
+                    if (isset($items[$student->id])) {
+                        $items[$student->id]['reasons'][] = $reason;
+                        $items[$student->id]['sources'] = array_values(array_unique(array_merge($items[$student->id]['sources'], $sources)));
+                    } else {
+                        $items[$student->id] = [
+                            'student_id' => $student->id,
+                            'ref_number' => $latest?->enquiry_number ?: ('STU-'.$student->id),
+                            'name' => $student->name,
+                            'mobile' => $student->mobile,
+                            'city' => $student->city,
+                            'is_enrolled' => $student->status === StudentStatus::Enrolled || $student->activeEnrollment !== null,
+                            'reasons' => [$reason],
+                            'sources' => $sources === [] ? ['Enquiry'] : $sources,
+                            'detail' => null,
+                            'sort_ts' => ($latest?->leadsquared_modified_at ?? $latest?->created_at)?->timestamp ?? 0,
+                            'activity_label' => ($latest?->leadsquared_modified_at ?? $latest?->created_at)?->format('d M Y, h:i A'),
+                        ];
+                    }
+                }
+            }
+        }
+
+        $collection = collect(array_values($items))
+            ->map(function (array $row): array {
+                $row['reasons'] = array_values(array_unique($row['reasons']));
+
+                return $row;
+            })
+            ->sortByDesc('sort_ts')
+            ->values();
+
+        if (filled($search)) {
+            $needle = mb_strtolower(trim($search));
+            $digits = preg_replace('/\D+/', '', $search) ?? '';
+
+            $collection = $collection->filter(function (array $row) use ($needle, $digits): bool {
+                $haystack = mb_strtolower(implode(' ', [
+                    $row['name'] ?? '',
+                    $row['ref_number'] ?? '',
+                    $row['city'] ?? '',
+                    $row['detail'] ?? '',
+                    implode(' ', $row['sources'] ?? []),
+                    implode(' ', $row['reasons'] ?? []),
+                ]));
+
+                if (str_contains($haystack, $needle)) {
+                    return true;
+                }
+
+                return strlen($digits) >= 4 && str_contains((string) ($row['mobile'] ?? ''), $digits);
+            })->values();
+        }
+
+        return $collection;
     }
 }

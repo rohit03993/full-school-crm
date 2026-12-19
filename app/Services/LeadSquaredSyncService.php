@@ -281,6 +281,8 @@ class LeadSquaredSyncService
         $isProtectedStudent = $this->isProtectedStudent($student);
 
         if ($isProtectedStudent && ! ($existingEnquiry instanceof Enquiry && $existingEnquiry->latest_visit_status !== VisitStatus::Joined)) {
+            $this->storeCentralTeamMetaOnStudent($student, $meta, $prospectKey);
+
             $alreadyNoted = $student->visits()
                 ->where('remarks', 'like', Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.'%')
                 ->exists();
@@ -519,6 +521,34 @@ class LeadSquaredSyncService
 
         if ($viewsSeen !== []) {
             $mergedMeta['views_seen'] = array_slice($viewsSeen, 0, 10);
+        }
+
+        // Track duplicate prospect IDs / duplicate page occurrences on the same mobile
+        $dupProspects = is_array($existingMeta['duplicate_prospect_ids'] ?? null) ? $existingMeta['duplicate_prospect_ids'] : [];
+        if (is_array($incomingNonEmpty['duplicate_prospect_ids'] ?? null)) {
+            $dupProspects = array_merge($dupProspects, $incomingNonEmpty['duplicate_prospect_ids']);
+        }
+        $existingPid = (string) ($enquiry->leadsquared_prospect_id ?? '');
+        $incomingPid = (string) ($lead['prospect_id'] ?? '');
+        if (
+            $existingPid !== ''
+            && $incomingPid !== ''
+            && ! str_starts_with($existingPid, 'mobile:')
+            && ! str_starts_with($incomingPid, 'mobile:')
+            && $existingPid !== $incomingPid
+        ) {
+            $dupProspects[] = $incomingPid;
+        }
+        $dupProspects = array_values(array_unique(array_filter($dupProspects)));
+        if ($dupProspects !== []) {
+            $mergedMeta['duplicate_prospect_ids'] = array_slice($dupProspects, 0, 10);
+        }
+
+        $existingDupCount = (int) ($existingMeta['duplicate_count'] ?? 0);
+        $incomingDupCount = (int) ($incomingNonEmpty['duplicate_count'] ?? 0);
+        $computedDupCount = max($existingDupCount, $incomingDupCount, count($dupProspects));
+        if ($computedDupCount > 0) {
+            $mergedMeta['duplicate_count'] = $computedDupCount;
         }
 
         $incomingModifiedAt = $lead['source_modified_at'] ?? null;
@@ -786,6 +816,14 @@ class LeadSquaredSyncService
             'source_modified_at' => $sourceModifiedAt,
             'source_campaign' => $this->truncate($this->cleanText($raw['source_campaign'] ?? $raw['campaign'] ?? null), 160),
             'page_view' => $this->truncate($this->cleanText($raw['page_view'] ?? null), 120),
+            'duplicate_count' => max(
+                0,
+                (int) ($raw['duplicate_count'] ?? 0),
+                isset($raw['duplicate_in_page']) ? max(0, (int) $raw['duplicate_in_page'] - 1) : 0,
+            ),
+            'duplicate_prospect_ids' => is_array($raw['duplicate_prospect_ids'] ?? null)
+                ? array_values(array_unique(array_filter(array_map(fn ($v) => $this->truncate($this->cleanText($v), 191), $raw['duplicate_prospect_ids']))))
+                : [],
             'extra_columns' => $extraColumns,
             'recent_notes' => $recentNotes,
         ];
@@ -822,6 +860,8 @@ class LeadSquaredSyncService
             'page_view' => $lead['page_view'] ?? null,
             'city' => $lead['city'] ?? null,
             'school_name' => $lead['school_name'] ?? null,
+            'duplicate_count' => ($lead['duplicate_count'] ?? 0) > 0 ? $lead['duplicate_count'] : null,
+            'duplicate_prospect_ids' => ($lead['duplicate_prospect_ids'] ?? []) !== [] ? $lead['duplicate_prospect_ids'] : null,
             'extra_columns' => ($lead['extra_columns'] ?? []) !== [] ? $lead['extra_columns'] : null,
             'recent_notes' => $lead['recent_notes'] !== [] ? $lead['recent_notes'] : null,
             'last_seen_at' => now()->toIso8601String(),
@@ -1157,10 +1197,45 @@ class LeadSquaredSyncService
                 }
             }
 
+            $existing['duplicate_count'] = (int) ($existing['duplicate_count'] ?? 0) + 1;
+            $dupIds = is_array($existing['duplicate_prospect_ids'] ?? null) ? $existing['duplicate_prospect_ids'] : [];
+            $rowPid = $this->cleanText($row['prospect_id'] ?? null);
+            $existingPid = $this->cleanText($existing['prospect_id'] ?? null);
+            if ($rowPid !== null && $rowPid !== $existingPid) {
+                $dupIds[] = $rowPid;
+            }
+            if ($dupIds !== []) {
+                $existing['duplicate_prospect_ids'] = array_values(array_unique($dupIds));
+            }
+
             $result[$existingIdx] = $existing;
         }
 
         return $result;
+    }
+
+    /**
+     * Store compact Central Team sync metadata on an already-enrolled student so they appear cleanly
+     * in the "Already Students" tab with their Student ID, even if they were bulk-imported without an enquiry.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    protected function storeCentralTeamMetaOnStudent(Student $student, array $meta, string $prospectKey): void
+    {
+        try {
+            $custom = is_array($student->custom_data) ? $student->custom_data : [];
+            $existingCt = is_array($custom['central_team'] ?? null) ? $custom['central_team'] : [];
+            $incomingClean = array_filter($meta, fn ($v): bool => $v !== null && $v !== '' && $v !== []);
+
+            $custom['central_team'] = array_merge($existingCt, $incomingClean, [
+                'prospect_id' => $prospectKey,
+                'matched_at' => now()->toIso8601String(),
+            ]);
+
+            $student->forceFill(['custom_data' => $custom])->save();
+        } catch (\Throwable) {
+            // Never fail sync if student custom_data cannot be saved
+        }
     }
 
     /**
