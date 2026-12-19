@@ -14,11 +14,12 @@ php artisan crm:deploy
 ```
 
 ### When Composer Security / Vendor Updates Changed (`composer.lock`)
-*(Installs exact locked PHP dependency versions and refreshes Filament assets without touching `.env`, database, or `storage/`.)*
+*(Installs exact locked PHP dependency versions, refreshes Filament assets, and rebuilds the custom Vite Filament theme CSS against the new Filament version — never touches `.env`, database, or `storage/`.)*
 ```bash
 cd /home/<site-user>/htdocs/<domain>
 git pull origin main
-composer install --no-dev --optimize-autoloader
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
+npm run build
 php artisan crm:deploy
 ```
 
