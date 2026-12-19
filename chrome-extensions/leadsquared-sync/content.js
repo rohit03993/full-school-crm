@@ -2,17 +2,21 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.2';
+  const EXT_VERSION = '1.3';
   const IS_TOP_FRAME = window.self === window.top;
   const PHONE_REGEX = /(?:\+?91[\s\-]?)?([6-9]\d{9})/;
   const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
   const DATE_LIKE_REGEX = /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/;
-  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v4:';
+  const FULL_DATE_TIME_REGEX = /\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?\b/i;
+  const ENRICH_CACHE_PREFIX = 'lsq_crm_enrich_v5:';
 
   let lastFingerprint = '';
+  let lastHref = window.location.href;
   let autoTimer = null;
   let mutationTimer = null;
+  let bootstrapTimer = null;
+  let bootstrapAttempts = 0;
   let isSyncing = false;
   let childFrameHasLeads = false;
   let cachedConfig = {
@@ -24,11 +28,16 @@
   };
 
   function isDetailsPage() {
-    return /\/LeadManagement\/LeadDetails/i.test(window.location.pathname);
+    return /\/LeadManagement\/LeadDetails|\/ContactDetails|LeadID=/i.test(window.location.href);
   }
 
-  function isLeadManagementFrame() {
-    return /\/LeadManagement|\/SmartViews|LeadGrid|SmartView/i.test(window.location.href);
+  function isLikelyLeadListingUrl() {
+    if (/\/Account\/Login|\/Login|\/Logout|\/ForgotPassword/i.test(window.location.pathname)) {
+      return false;
+    }
+    return /\/LeadManagement|\/SmartViews|\/LeadLists|\/report|\/Contacts|\/Search|\/Opportunity|\/Activity|LeadGrid|SmartView/i.test(
+      window.location.href
+    );
   }
 
   function cleanText(value) {
@@ -44,17 +53,31 @@
 
   function isEmptyDisplay(value) {
     const t = cleanText(value).toLowerCase();
-    return !t || t === '-' || t === '--' || t === '—' || t === 'na' || t === 'n/a' || t === 'null' || t === 'none';
+    return (
+      !t ||
+      t === '-' ||
+      t === '--' ||
+      t === '—' ||
+      t === 'na' ||
+      t === 'n/a' ||
+      t === 'null' ||
+      t === 'none' ||
+      t === 'not available'
+    );
   }
 
   function extractIndianPhone(text) {
     const raw = cleanText(text);
     if (!raw) return '';
-    // Avoid matching 7-8 digit Contact Numbers like 9551883 or 10078387
+    // Avoid matching 7-8 digit Contact Numbers like 6279424 or 9551883
     if (/^\d{1,9}$/.test(raw)) return '';
     const digitsOnly = raw.replace(/\D/g, '');
     if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
       const ten = digitsOnly.slice(2);
+      if (/^[6-9]\d{9}$/.test(ten)) return ten;
+    }
+    if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+      const ten = digitsOnly.slice(1);
       if (/^[6-9]\d{9}$/.test(ten)) return ten;
     }
     if (digitsOnly.length === 10 && /^[6-9]\d{9}$/.test(digitsOnly)) {
@@ -77,21 +100,27 @@
   function extractLeadIdFromRow(el) {
     if (!el) return '';
 
-    // 1. Check links (href / onclick)
     const links = Array.from(el.querySelectorAll('a'));
     for (const a of links) {
-      const id = extractLeadIdFromString(a.getAttribute('href') || a.getAttribute('onclick') || a.getAttribute('data-id') || a.getAttribute('data-leadid') || '');
+      const id = extractLeadIdFromString(
+        a.getAttribute('href') ||
+          a.getAttribute('onclick') ||
+          a.getAttribute('data-id') ||
+          a.getAttribute('data-leadid') ||
+          a.getAttribute('data-prospectid') ||
+          ''
+      );
       if (id) return id;
     }
 
-    // 2. Check checkbox value or data-* attributes (LeadSquared puts ProspectID UUID on row checkboxes!)
-    const inputs = Array.from(el.querySelectorAll('input[type="checkbox"]'));
+    const inputs = Array.from(el.querySelectorAll('input[type="checkbox"], input[type="hidden"]'));
     for (const inp of inputs) {
-      const id = extractLeadIdFromString(inp.value || inp.getAttribute('data-id') || inp.getAttribute('data-leadid') || inp.id || '');
+      const id = extractLeadIdFromString(
+        inp.value || inp.getAttribute('data-id') || inp.getAttribute('data-leadid') || inp.id || ''
+      );
       if (id) return id;
     }
 
-    // 3. Check row attributes
     const rowAttrs = [
       el.getAttribute('data-leadid'),
       el.getAttribute('data-prospectid'),
@@ -110,7 +139,6 @@
   function extractNameFromElement(el) {
     if (!el) return '';
 
-    // Prefer clickable contact name links (even if href="javascript:void(0)")
     const anchors = Array.from(el.querySelectorAll('a'));
     for (const a of anchors) {
       const txt = cleanName(a.getAttribute('title') || a.innerText || a.textContent || '');
@@ -126,6 +154,21 @@
     return txt;
   }
 
+  function isIgnoredHeader(headerText) {
+    const h = cleanText(headerText).toLowerCase();
+    return (
+      !h ||
+      h === 'actions' ||
+      h === 'action' ||
+      h === 'select' ||
+      h === 'select all' ||
+      h === '#' ||
+      h === 'sr no' ||
+      h === 's.no' ||
+      h === 'sno'
+    );
+  }
+
   function mapHeaderToField(headerText) {
     const h = cleanText(headerText)
       .toLowerCase()
@@ -133,46 +176,65 @@
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (!h) return null;
+    if (!h || isIgnoredHeader(h)) return null;
 
     if (h === 'contact number' || h === 'lead number' || h === 'prospect auto id') return 'contact_number';
     if (h.includes('prospect') || h === 'lead id' || h === 'contact id') return 'prospect_id';
-    if (h.includes('alternate phone') || h.includes('alternate mobile') || h.includes('other mobile') || h.includes('fathers phone')) {
+    if (
+      h.includes('alternate phone') ||
+      h.includes('alternate mobile') ||
+      h.includes('other mobile') ||
+      h.includes('other phone') ||
+      h.includes('fathers phone') ||
+      h.includes('father phone') ||
+      h.includes('father mobile') ||
+      h.includes('parent phone') ||
+      h.includes('parent mobile')
+    ) {
       return 'alternate_mobile';
     }
-    if (h.includes('father') || h.includes('parent')) return 'father_name';
+    if (h.includes('father') || h.includes('parent name') || h.includes('guardian')) return 'father_name';
+    if (h === 'student name' || h.includes('student name')) return 'student_name';
     if (
       h.includes('contact name') ||
-      h.includes('student name') ||
       h === 'lead name' ||
       h === 'full name' ||
       h === 'name' ||
       h.includes('first name')
-    ) return 'student_name';
+    ) {
+      return 'contact_name';
+    }
     if (h.includes('email')) return 'email';
-    if (h.includes('student phone') || h === 'phone' || h === 'phone number' || h === 'mobile' || h === 'mobile number' || h.includes('whatsapp')) {
+    if (
+      h.includes('student phone') ||
+      h === 'phone' ||
+      h === 'phone number' ||
+      h === 'mobile' ||
+      h === 'mobile number' ||
+      h.includes('whatsapp')
+    ) {
       return 'phone';
     }
     if (h === 'stream' || h.includes('stream')) return 'stream';
-    if (h.includes('current class') || h === 'class') return 'current_class';
+    if (h.includes('current class') || h === 'class' || h === 'student class' || h === 'grade') return 'current_class';
     if (h.includes('utm_source') || h.includes('utm source')) return 'utm_source';
     if (h === 'course' || h.includes('course')) return 'course';
-    if (h === 'city' || h === 'place') return 'city';
-    if (h === 'state') return 'state';
-    if (h.includes('contact origin')) return 'contact_origin';
-    if (h.includes('contact source')) return 'contact_source';
+    if (h === 'city' || h === 'place' || h.includes('city')) return 'city';
+    if (h === 'state' || h.includes('state')) return 'state';
+    if (h.includes('contact origin') || h === 'origin') return 'contact_origin';
+    if (h.includes('contact source') || h === 'lead source') return 'contact_source';
     if (h.includes('intent justification')) return 'intent_justification';
     if (h.includes('objection') && h.includes('concern')) return 'objection_concern';
     if (h.includes('call quality score')) return 'call_quality_score';
     if (h.includes('intent score')) return 'intent_score';
     if (h === 'intent') return 'intent';
-    if (h === 'scholarship') return 'scholarship';
+    if (h === 'scholarship' || h.includes('scholarship')) return 'scholarship';
     if (h.includes('stage')) return 'contact_stage';
-    if (h.includes('contact score') || h === 'score') return 'contact_score';
+    if (h.includes('contact score') || h === 'lead score' || h === 'score') return 'contact_score';
     if (h.includes('owner')) return 'owner';
-    if (h.includes('modified')) return 'modified_on';
+    if (h.includes('modified') || h.includes('last activity date') || h.includes('updated on')) return 'modified_on';
     if (h.includes('created')) return 'created_on';
-    if (h.includes('source') || h.includes('camp')) return 'source_campaign';
+    if (h.includes('campaign') || h === 'source') return 'source_campaign';
 
     return null;
   }
@@ -180,7 +242,7 @@
   function extractCellValue(cell, field) {
     if (!cell) return '';
 
-    if (field === 'student_name') {
+    if (field === 'student_name' || field === 'contact_name') {
       return extractNameFromElement(cell);
     }
 
@@ -202,36 +264,63 @@
     return text;
   }
 
-  function getAccessibleDocuments() {
-    const docs = [document];
-    const iframes = Array.from(document.querySelectorAll('iframe'));
+  function getAccessibleDocuments(rootDoc = document, visited = new Set()) {
+    const docs = [];
+    if (!rootDoc || visited.has(rootDoc)) return docs;
+    visited.add(rootDoc);
+    docs.push(rootDoc);
+
+    const iframes = Array.from(rootDoc.querySelectorAll('iframe'));
     for (const iframe of iframes) {
       try {
         const subDoc = iframe.contentDocument;
         if (subDoc && subDoc.body) {
-          docs.push(subDoc);
+          docs.push(...getAccessibleDocuments(subDoc, visited));
         }
       } catch {
-        // Cross-origin iframe — handled by its own all_frames content.js instance!
+        // Cross-origin iframe — handled by its own all_frames content.js instance
       }
     }
     return docs;
   }
 
+  function extractHeaderLabel(el) {
+    if (!el) return '';
+    // Avoid sort arrow icons / hidden helper text where possible
+    const link = el.querySelector('a.t-link, a.k-link, .ag-header-cell-text, .header-text, span[title]');
+    const raw =
+      (link ? link.getAttribute('title') || link.innerText || link.textContent : '') ||
+      el.getAttribute('aria-label') ||
+      el.getAttribute('title') ||
+      el.innerText ||
+      el.textContent ||
+      '';
+    return cleanText(raw);
+  }
+
   function collectHeadersInDoc(doc) {
     const headerEls = Array.from(
-      doc.querySelectorAll('th, [role="columnheader"], .ag-header-cell, .k-header')
+      doc.querySelectorAll(
+        'th, [role="columnheader"], .ag-header-cell, .k-header, .t-header, .t-grid-header th, .k-grid-header th, .dataTables_scrollHead th, thead td'
+      )
     );
 
+    const seen = new Set();
     const headers = [];
     for (const el of headerEls) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+
       const rect = el.getBoundingClientRect();
-      if (rect.width < 12 || rect.height < 8) continue;
-      const text = cleanText(el.getAttribute('aria-label') || el.innerText || el.textContent || '');
-      const field = mapHeaderToField(text);
-      if (!field) continue;
+      if (rect.width < 10 || rect.height < 6) continue;
+
+      const label = extractHeaderLabel(el);
+      if (!label || isIgnoredHeader(label)) continue;
+
+      const field = mapHeaderToField(label);
       headers.push({
         field,
+        label,
         left: rect.left,
         right: rect.right,
         center: (rect.left + rect.right) / 2,
@@ -241,7 +330,7 @@
     return headers;
   }
 
-  function matchFieldByRect(cell, visibleHeaders) {
+  function matchHeaderByRect(cell, visibleHeaders) {
     if (!visibleHeaders || visibleHeaders.length === 0) return null;
     const rect = cell.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) return null;
@@ -256,12 +345,12 @@
         best = h;
       }
     }
-    if (best && bestOverlap >= Math.min(rect.width, best.right - best.left) * 0.3) {
-      return best.field;
+    if (best && bestOverlap >= Math.min(rect.width, best.right - best.left) * 0.25) {
+      return best;
     }
 
     let nearest = null;
-    let minDist = 60;
+    let minDist = 65;
     for (const h of visibleHeaders) {
       const d = Math.abs(center - h.center);
       if (d < minDist) {
@@ -269,27 +358,175 @@
         nearest = h;
       }
     }
-    return nearest ? nearest.field : null;
+    return nearest;
   }
 
-  function getTableHeaderFields(table) {
-    const ownTh = Array.from(table.querySelectorAll('thead th, thead td'));
+  function headerMetaListFromCells(thCells) {
+    return thCells.map((th) => {
+      const label = extractHeaderLabel(th);
+      if (!label || isIgnoredHeader(label)) return null;
+      return {
+        field: mapHeaderToField(label),
+        label
+      };
+    });
+  }
+
+  function getTableHeaderMeta(table) {
+    if (!table) return [];
+
+    // 1. Direct thead inside the same table
+    const ownTh = Array.from(table.querySelectorAll('thead tr:last-child th, thead tr:last-child td'));
     if (ownTh.length >= 2) {
-      return ownTh.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
+      return headerMetaListFromCells(ownTh);
     }
+
     const firstRowTh = Array.from(table.querySelectorAll('tr:first-child th'));
     if (firstRowTh.length >= 2) {
-      return firstRowTh.map((th) => mapHeaderToField(th.innerText || th.textContent || ''));
+      return headerMetaListFromCells(firstRowTh);
     }
+
+    // 2. Sibling header table inside Telerik (.t-grid), Kendo (.k-grid), DataTables, or split-scroll grids!
+    const gridWrapper = table.closest(
+      '.t-grid, .k-grid, .dataTables_wrapper, .lsq-grid, [id*="LeadGrid" i], [id*="Grid" i], [class*="grid-wrapper" i], [class*="grid-container" i]'
+    ) || table.parentElement?.parentElement;
+
+    if (gridWrapper) {
+      const headerTables = Array.from(
+        gridWrapper.querySelectorAll(
+          '.t-grid-header table, .k-grid-header table, .dataTables_scrollHead table, [class*="grid-header" i] table, [class*="table-header" i] table'
+        )
+      );
+      for (const hTable of headerTables) {
+        if (hTable === table) continue;
+        const ths = Array.from(hTable.querySelectorAll('thead tr:last-child th, tr:first-child th, th'));
+        if (ths.length >= 2) {
+          return headerMetaListFromCells(ths);
+        }
+      }
+    }
+
     return [];
   }
 
-  // ---- Visual Y-Band Row Merger: seamlessly unifies single tables, locked+unlocked split tables, Smart Views, and ARIA grids ----
+  function assignFieldValue(mapped, field, label, val) {
+    if (isEmptyDisplay(val)) return;
+
+    if (field === 'phone') {
+      if (!extractIndianPhone(mapped.phone || '')) {
+        mapped.phone = val;
+      }
+      return;
+    }
+
+    if (field === 'alternate_mobile') {
+      if (!extractIndianPhone(mapped.alternate_mobile || '')) {
+        mapped.alternate_mobile = val;
+      }
+      return;
+    }
+
+    if (field === 'student_name') {
+      if (isEmptyDisplay(mapped.student_name)) {
+        mapped.student_name = val;
+      }
+      return;
+    }
+
+    if (field === 'contact_name') {
+      if (isEmptyDisplay(mapped.contact_name)) {
+        mapped.contact_name = val;
+      }
+      return;
+    }
+
+    if (field) {
+      if (isEmptyDisplay(mapped[field])) {
+        mapped[field] = val;
+      }
+      return;
+    }
+
+    // Unmapped visible column -> capture into extra_columns so no useful info is lost!
+    if (label && !isIgnoredHeader(label) && val.length <= 300) {
+      if (!mapped.extra_columns) mapped.extra_columns = {};
+      if (!mapped.extra_columns[label]) {
+        mapped.extra_columns[label] = val;
+      }
+    }
+  }
+
+  function inferFieldsFromRawRow(mapped, rawTexts) {
+    // Fallback heuristics when a page has missing/unrecognized headers
+    const dateCandidates = [];
+    for (const raw of rawTexts) {
+      if (isEmptyDisplay(raw)) continue;
+
+      if (!mapped.stream && /^(jee|neet|foundation|boards?|commerce|arts|science|cuet|nda|iit[\s\-]?jee)$/i.test(raw)) {
+        mapped.stream = raw;
+        continue;
+      }
+
+      if (!mapped.current_class && /^(?:class\s*)?(?:[6-9]|1[0-3])(?:th|st|nd|rd)?(?:\s*pass)?$|^dropper$|^repeater$/i.test(raw)) {
+        mapped.current_class = raw;
+        continue;
+      }
+
+      if (FULL_DATE_TIME_REGEX.test(raw) && raw.length <= 32) {
+        dateCandidates.push(raw);
+      }
+    }
+
+    if (dateCandidates.length === 1 && !mapped.modified_on && !mapped.created_on) {
+      mapped.modified_on = dateCandidates[0];
+    } else if (dateCandidates.length >= 2) {
+      if (!mapped.created_on) mapped.created_on = dateCandidates[0];
+      if (!mapped.modified_on) mapped.modified_on = dateCandidates[dateCandidates.length - 1];
+    }
+  }
+
+  function detectPageViewLabel() {
+    if (isDetailsPage()) return 'Contact Details';
+
+    // Check active Smart View tab first
+    const activeTabSelectors = [
+      '.smartview-tab.active',
+      '.sv-tab.active',
+      '[role="tab"][aria-selected="true"]',
+      '.nav-tabs li.active a',
+      '.k-tabstrip-items .k-state-active',
+      '[class*="smartview" i] [class*="active" i]'
+    ];
+    for (const sel of activeTabSelectors) {
+      const el = document.querySelector(sel);
+      if (el) {
+        const txt = cleanText(el.innerText || el.textContent || '')
+          .replace(/\b\d{1,3}(?:,\d{3})+\b/g, '')
+          .replace(/\bDetails\b/gi, '')
+          .trim();
+        if (txt && txt.length >= 2 && txt.length <= 60) {
+          return /SmartViews/i.test(window.location.href) ? `Smart Views · ${txt}` : txt;
+        }
+      }
+    }
+
+    if (/SmartViews/i.test(window.location.href)) return 'Smart Views';
+    if (/LeadLists/i.test(window.location.href)) return 'Lead Lists';
+    if (/\/report/i.test(window.location.href)) return 'Reports';
+    if (/\/LeadManagement/i.test(window.location.href)) return 'Manage Contacts';
+
+    const h1 = document.querySelector('h1, h2, .page-title, .heading');
+    const heading = cleanText(h1?.innerText || h1?.textContent || '');
+    if (heading && heading.length <= 60) return heading;
+
+    return 'LeadSquared';
+  }
+
+  // ---- Visual Y-Band Row Merger + Sibling-Header Index Mapper + Phone-Row Fallback ----
   function extractLeadsFromDocument(doc) {
     const visibleHeaders = collectHeadersInDoc(doc);
-    if (visibleHeaders.length === 0) return [];
+    const pageView = detectPageViewLabel();
 
-    // Collect all candidate data rows (both <tr> and [role="row"])
     const rowElements = [
       ...Array.from(doc.querySelectorAll('tbody tr, table tr')).filter(
         (tr) => !tr.querySelector('th') && tr.querySelectorAll('td').length > 0
@@ -301,40 +538,47 @@
 
     if (rowElements.length === 0) return [];
 
-    // Group rows that sit on the exact same vertical Y line (merges left locked Contact Name row + right scrollable data row!)
+    // Group rows sitting on the same horizontal band (handles split locked-left + scrollable-right tables & wrapped multi-line rows!)
     const rowGroups = [];
     for (const el of rowElements) {
       const rect = el.getBoundingClientRect();
-      if (rect.height < 12 || rect.width < 20) continue;
+      if (rect.height < 10 || rect.width < 20) continue;
 
-      const yCenter = (rect.top + rect.bottom) / 2;
-      let group = rowGroups.find((g) => Math.abs(g.yCenter - yCenter) <= 12);
+      let group = rowGroups.find((g) => {
+        const overlap = Math.min(rect.bottom, g.bottom) - Math.max(rect.top, g.top);
+        return overlap >= 6 || Math.abs(rect.top - g.top) <= 12;
+      });
       if (!group) {
-        group = { yCenter, elements: [] };
+        group = { top: rect.top, bottom: rect.bottom, elements: [] };
         rowGroups.push(group);
+      } else {
+        group.top = Math.min(group.top, rect.top);
+        group.bottom = Math.max(group.bottom, rect.bottom);
       }
       if (!group.elements.includes(el)) {
         group.elements.push(el);
       }
     }
 
+    // Sort groups top-to-bottom so page order is preserved accurately
+    rowGroups.sort((a, b) => a.top - b.top);
+
     const leads = [];
 
     for (const group of rowGroups) {
-      const mapped = {};
+      const mapped = { page_view: pageView, extra_columns: {} };
       const rawTexts = [];
       let foundLeadId = '';
       let foundDetailHref = '';
 
       for (const rowEl of group.elements) {
         const table = rowEl.closest('table');
-        const tableHeaderFields = table ? getTableHeaderFields(table) : [];
+        const tableHeaderMeta = table ? getTableHeaderMeta(table) : [];
 
         const cells = rowEl.matches('tr')
           ? Array.from(rowEl.querySelectorAll('td'))
           : Array.from(rowEl.querySelectorAll('[role="gridcell"], [role="cell"], .ag-cell'));
 
-        // Try direct LeadID / detail URL on the row
         if (!foundLeadId) {
           foundLeadId = extractLeadIdFromRow(rowEl);
         }
@@ -348,29 +592,38 @@
           }
         }
 
-        const useIndexMap = tableHeaderFields.length === cells.length && tableHeaderFields.some(Boolean);
+        const hasHeaderMatch = tableHeaderMeta.length > 0 && tableHeaderMeta.some(Boolean);
+        // Handle slight offset if header table omits/includes a leading checkbox column
+        let idxOffset = 0;
+        if (hasHeaderMatch && tableHeaderMeta.length !== cells.length) {
+          const firstCellHasCheckbox = Boolean(cells[0]?.querySelector('input[type="checkbox"]'));
+          if (firstCellHasCheckbox && tableHeaderMeta.length === cells.length - 1) {
+            idxOffset = -1;
+          }
+        }
+        const useIndexMap =
+          hasHeaderMatch &&
+          (tableHeaderMeta.length === cells.length || idxOffset === -1);
 
         cells.forEach((cell, idx) => {
           const raw = cleanText(cell.innerText || cell.textContent || '');
           rawTexts.push(raw);
 
-          const field = (useIndexMap ? tableHeaderFields[idx] : null) || matchFieldByRect(cell, visibleHeaders);
-          if (!field) return;
-
-          const val = extractCellValue(cell, field);
-          if (isEmptyDisplay(val)) return;
-
-          if (field === 'phone') {
-            if (!extractIndianPhone(mapped.phone || '')) {
-              mapped.phone = val;
+          let headerMeta = null;
+          if (useIndexMap) {
+            const mappedIdx = idx + idxOffset;
+            if (mappedIdx >= 0 && mappedIdx < tableHeaderMeta.length) {
+              headerMeta = tableHeaderMeta[mappedIdx];
             }
-          } else if (field === 'alternate_mobile') {
-            if (!extractIndianPhone(mapped.alternate_mobile || '')) {
-              mapped.alternate_mobile = val;
-            }
-          } else if (isEmptyDisplay(mapped[field])) {
-            mapped[field] = val;
           }
+          if (!headerMeta && visibleHeaders.length > 0) {
+            headerMeta = matchHeaderByRect(cell, visibleHeaders);
+          }
+
+          if (!headerMeta) return;
+
+          const val = extractCellValue(cell, headerMeta.field);
+          assignFieldValue(mapped, headerMeta.field, headerMeta.label, val);
         });
       }
 
@@ -388,21 +641,36 @@
         mapped._detail_url = `${window.location.origin}/LeadManagement/LeadDetails?LeadID=${encodeURIComponent(foundLeadId)}`;
       }
 
+      // Prefer Student Name if present, else Contact Name
+      if (isEmptyDisplay(mapped.student_name) && !isEmptyDisplay(mapped.contact_name)) {
+        mapped.student_name = mapped.contact_name;
+      }
+
       // If student_name is still blank, scan the leftmost cell(s) of the row group for a contact name link/text
       if (isEmptyDisplay(mapped.student_name)) {
         for (const rowEl of group.elements) {
           const candidate = extractNameFromElement(rowEl);
-          if (candidate && !/^(agra center|prospect|under counselling|jee|neet|direct|facebook|google|influencer)$/i.test(candidate)) {
+          if (
+            candidate &&
+            !/^(agra center|prospect|under counselling|jee|neet|direct|facebook|google|influencer|actions?)$/i.test(
+              candidate
+            )
+          ) {
             mapped.student_name = candidate;
             break;
           }
         }
       }
 
-      // If primary phone is blank but alternate/other phone has a valid Indian mobile (common in Smart Views!), promote it!
+      // Promote alternate phone if primary phone is blank
       if (!extractIndianPhone(mapped.phone || '') && extractIndianPhone(mapped.alternate_mobile || '')) {
         mapped.phone = mapped.alternate_mobile;
         mapped.alternate_mobile = '';
+      }
+
+      // Apply fallback inference if headers were missing on a custom view
+      if (visibleHeaders.length === 0 || (!mapped.modified_on && !mapped.created_on)) {
+        inferFieldsFromRawRow(mapped, rawTexts);
       }
 
       const lead = finalizeLead(mapped, rawTexts);
@@ -414,25 +682,29 @@
 
   // ---- Direct parser for Contact Details page (/LeadManagement/LeadDetails?LeadID=...) ----
   function parseDetailsDocument(doc, pageUrl) {
-    const mapped = {};
+    const mapped = { page_view: 'Contact Details', extra_columns: {} };
     const leadId = extractLeadIdFromString(pageUrl);
     if (leadId) mapped.prospect_id = leadId;
 
-    const rows = Array.from(doc.querySelectorAll('tr, .property-row, .lead-property-row, [class*="detail-row"], [class*="field-row"]'));
+    const rows = Array.from(
+      doc.querySelectorAll('tr, .property-row, .lead-property-row, [class*="detail-row"], [class*="field-row"]')
+    );
     for (const row of rows) {
       const cells = row.matches('tr')
         ? Array.from(row.querySelectorAll('th, td'))
         : Array.from(row.children);
       if (cells.length < 2) continue;
 
-      const labelText = cleanText(cells[0].innerText || cells[0].textContent || '');
+      const labelText = cleanText(cells[0].innerText || cells[0].textContent || '').replace(/:$/, '');
       const valueText = cleanText(cells[1].innerText || cells[1].textContent || '');
-      if (!labelText || isEmptyDisplay(valueText)) continue;
+      if (!labelText || labelText.length > 60 || isEmptyDisplay(valueText)) continue;
 
       const field = mapHeaderToField(labelText);
-      if (field && !mapped[field]) {
-        mapped[field] = valueText;
-      }
+      assignFieldValue(mapped, field, labelText, valueText);
+    }
+
+    if (isEmptyDisplay(mapped.student_name) && !isEmptyDisplay(mapped.contact_name)) {
+      mapped.student_name = mapped.contact_name;
     }
 
     const bodyText = cleanText(doc.body?.innerText || '');
@@ -446,13 +718,17 @@
     }
 
     if (!mapped.student_name) {
-      const nameEl = doc.querySelector('.lead-name, .contact-name, [class*="vcard"] h1, [class*="vcard"] h2, [class*="vcard"] h3, #leadName, .lsq-lead-name');
+      const nameEl = doc.querySelector(
+        '.lead-name, .contact-name, [class*="vcard"] h1, [class*="vcard"] h2, [class*="vcard"] h3, #leadName, .lsq-lead-name'
+      );
       const nameVal = cleanName(nameEl?.innerText || nameEl?.textContent || '');
       if (nameVal) mapped.student_name = nameVal;
     }
 
     if (!mapped.contact_stage) {
-      const stageEl = doc.querySelector('.lead-stage, .contact-stage, [class*="vcard"] em, [class*="vcard"] i, #leadStage');
+      const stageEl = doc.querySelector(
+        '.lead-stage, .contact-stage, [class*="vcard"] em, [class*="vcard"] i, #leadStage'
+      );
       const stageVal = cleanText(stageEl?.innerText || stageEl?.textContent || '');
       if (stageVal && stageVal.length <= 50) mapped.contact_stage = stageVal;
     }
@@ -513,10 +789,12 @@
 
       mapped.email = mapped.email || extractJsonStr(['EmailAddress']);
       mapped.phone = mapped.phone || extractIndianPhone(extractJsonStr(['Phone', 'Mobile', 'mx_Student_Phone_Number']));
-      mapped.alternate_mobile = mapped.alternate_mobile || extractIndianPhone(extractJsonStr(['mx_Alternate_Phone_Number', 'Mobile']));
+      mapped.alternate_mobile =
+        mapped.alternate_mobile || extractIndianPhone(extractJsonStr(['mx_Alternate_Phone_Number', 'Mobile']));
       mapped.father_name = mapped.father_name || extractJsonStr(['mx_Fathers_Name', 'mx_Father_Name']);
       mapped.stream = mapped.stream || extractJsonStr(['mx_Stream']);
       mapped.current_class = mapped.current_class || extractJsonStr(['mx_Current_Class', 'mx_Class']);
+      mapped.course = mapped.course || extractJsonStr(['mx_Course', 'mx_Course_Name']);
       mapped.city = mapped.city || extractJsonStr(['mx_City', 'mx_Place', 'City']);
       mapped.state = mapped.state || extractJsonStr(['mx_State', 'State']);
       mapped.contact_stage = mapped.contact_stage || extractJsonStr(['ProspectStage']);
@@ -525,16 +803,24 @@
       mapped.contact_source = mapped.contact_source || extractJsonStr(['Source']);
       mapped.utm_source = mapped.utm_source || extractJsonStr(['mx_utm_source', 'SourceMedium']);
       mapped.intent = mapped.intent || extractJsonStr(['mx_Intent']);
-      mapped.intent_score = mapped.intent_score || extractJsonStr(['mx_Intent_Score_ZipAI']) || extractJsonNum(['mx_Intent_Score_ZipAI']);
-      mapped.call_quality_score = mapped.call_quality_score || extractJsonStr(['mx_Call_Quality_Score_ZipAI']) || extractJsonNum(['mx_Call_Quality_Score_ZipAI']);
+      mapped.intent_score =
+        mapped.intent_score || extractJsonStr(['mx_Intent_Score_ZipAI']) || extractJsonNum(['mx_Intent_Score_ZipAI']);
+      mapped.call_quality_score =
+        mapped.call_quality_score ||
+        extractJsonStr(['mx_Call_Quality_Score_ZipAI']) ||
+        extractJsonNum(['mx_Call_Quality_Score_ZipAI']);
       mapped.intent_justification = mapped.intent_justification || extractJsonStr(['mx_Intent_Justification_ZipAI']);
       mapped.objection_concern = mapped.objection_concern || extractJsonStr(['mx_Objection_Concern_ZipAI']);
       mapped.scholarship = mapped.scholarship || extractJsonStr(['mx_Scholarship']);
       mapped.owner = mapped.owner || extractJsonStr(['OwnerIdName', 'OwnerName']);
       mapped.created_on = mapped.created_on || extractJsonStr(['CreatedOn']);
+      mapped.modified_on =
+        mapped.modified_on || extractJsonStr(['ModifiedOn', 'LastModifiedOn', 'ProspectActivityDate_Max']);
     }
 
-    const activityNodes = Array.from(doc.querySelectorAll('.activity-item, .timeline-item, [class*="activity-row"], [class*="activity-card"]'));
+    const activityNodes = Array.from(
+      doc.querySelectorAll('.activity-item, .timeline-item, [class*="activity-row"], [class*="activity-card"]')
+    );
     const notes = [];
     for (const node of activityNodes) {
       const txt = cleanText(node.innerText || node.textContent || '');
@@ -548,6 +834,21 @@
     }
 
     return finalizeLead(mapped, []);
+  }
+
+  function sanitizeExtraColumns(extra) {
+    if (!extra || typeof extra !== 'object') return {};
+    const out = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(extra)) {
+      if (count >= 25) break;
+      const key = cleanText(k).slice(0, 80);
+      const val = cleanText(v).slice(0, 300);
+      if (!key || isEmptyDisplay(val) || isIgnoredHeader(key)) continue;
+      out[key] = val;
+      count++;
+    }
+    return out;
   }
 
   function finalizeLead(mapped, rawCellTexts) {
@@ -566,8 +867,13 @@
 
     if (!phone) return null;
 
-    let studentName = cleanName(mapped.student_name || '');
-    if (!studentName && mapped.prospect_id && !UUID_REGEX.test(mapped.prospect_id) && !mapped.prospect_id.startsWith('lsq_contact:')) {
+    let studentName = cleanName(mapped.student_name || mapped.contact_name || '');
+    if (
+      !studentName &&
+      mapped.prospect_id &&
+      !UUID_REGEX.test(mapped.prospect_id) &&
+      !mapped.prospect_id.startsWith('lsq_contact:')
+    ) {
       studentName = cleanName(mapped.prospect_id.split('(')[0]);
     }
 
@@ -583,7 +889,7 @@
     return {
       prospect_id: prospectId,
       contact_number: contactNumber,
-      student_name: studentName || 'LeadSquared Lead',
+      student_name: studentName || 'Central Team Lead',
       father_name: cleanText(mapped.father_name || ''),
       email,
       phone,
@@ -608,6 +914,8 @@
       created_on: cleanText(mapped.created_on || ''),
       modified_on: cleanText(mapped.modified_on || ''),
       source_campaign: cleanText(mapped.source_campaign || ''),
+      page_view: cleanText(mapped.page_view || ''),
+      extra_columns: sanitizeExtraColumns(mapped.extra_columns),
       recent_notes: Array.isArray(mapped.recent_notes) ? mapped.recent_notes : [],
       _detail_url: mapped._detail_url || ''
     };
@@ -615,14 +923,22 @@
 
   function mergeEnrichment(baseLead, enriched) {
     if (!enriched) return baseLead;
-    const merged = { ...baseLead };
+    const merged = {
+      ...baseLead,
+      extra_columns: { ...(enriched.extra_columns || {}), ...(baseLead.extra_columns || {}) }
+    };
     for (const [k, v] of Object.entries(enriched)) {
-      if (k === '_detail_url' || k === 'phone') continue;
+      if (k === '_detail_url' || k === 'phone' || k === 'extra_columns' || k === 'page_view') continue;
       if (Array.isArray(v)) {
         if ((!merged[k] || merged[k].length === 0) && v.length > 0) merged[k] = v;
         continue;
       }
-      const isPlaceholder = k === 'student_name' && (!merged[k] || merged[k] === 'LeadSquared Lead' || merged[k].toLowerCase() === 'student');
+      const isPlaceholder =
+        k === 'student_name' &&
+        (!merged[k] ||
+          merged[k] === 'LeadSquared Lead' ||
+          merged[k] === 'Central Team Lead' ||
+          merged[k].toLowerCase() === 'student');
       if ((isPlaceholder || isEmptyDisplay(merged[k])) && !isEmptyDisplay(v)) {
         merged[k] = v;
       }
@@ -659,7 +975,10 @@
       }
 
       try {
-        setPillStatus(`Fetching details (${fetchedCount + 1}/${Math.min(leads.length, 30)}): ${lead.student_name}...`, 'busy');
+        setPillStatus(
+          `Fetching details (${fetchedCount + 1}/${Math.min(leads.length, 30)}): ${lead.student_name}...`,
+          'busy'
+        );
         const res = await fetch(detailUrl, { credentials: 'same-origin' });
         if (res.ok) {
           const html = await res.text();
@@ -684,7 +1003,7 @@
       }
 
       fetchedCount++;
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 140));
     }
 
     return results.map(({ _detail_url, ...clean }) => clean);
@@ -696,7 +1015,7 @@
       return detailLead ? [detailLead] : [];
     }
 
-    const docs = getAccessibleDocuments();
+    const docs = getAccessibleDocuments(document);
     const unique = new Map();
 
     for (const doc of docs) {
@@ -705,6 +1024,9 @@
         if (!lead.phone) continue;
         if (!unique.has(lead.phone)) {
           unique.set(lead.phone, lead);
+        } else {
+          // Merge extra columns/fields if same phone appeared in split frame/doc
+          unique.set(lead.phone, mergeEnrichment(unique.get(lead.phone), lead));
         }
       }
     }
@@ -713,27 +1035,35 @@
   }
 
   function findNextPageButton() {
-    const docs = getAccessibleDocuments();
+    const docs = getAccessibleDocuments(document);
     for (const doc of docs) {
       const candidates = [
-        ...Array.from(doc.querySelectorAll('a[title*="Next" i], button[title*="Next" i], li.next a, .k-pager-nav[title*="next" i], .pagination-next a, [aria-label*="Next" i]')),
-        ...Array.from(doc.querySelectorAll('.pagination a, .pagination button, .pager button, .pager a')).filter((el) => {
-          const txt = cleanText(el.innerText || el.textContent || '');
-          return txt === '>' || txt === '›' || txt.toLowerCase() === 'next';
-        })
+        ...Array.from(
+          doc.querySelectorAll(
+            'a[title*="Next" i], button[title*="Next" i], li.next a, .t-arrow-next, .k-pager-nav[title*="next" i], .k-i-arrow-e, .pagination-next a, [aria-label*="Next" i], [class*="pagination" i] [class*="next" i]'
+          )
+        ),
+        ...Array.from(doc.querySelectorAll('.pagination a, .pagination button, .pager button, .pager a, .t-pager a')).filter(
+          (el) => {
+            const txt = cleanText(el.innerText || el.textContent || '');
+            return txt === '>' || txt === '›' || txt.toLowerCase() === 'next';
+          }
+        )
       ];
 
       for (const el of candidates) {
         if (!el) continue;
-        const li = el.closest('li');
+        const clickable = el.closest('a, button, [role="button"]') || el;
+        const li = clickable.closest('li');
         const isDisabled =
-          el.disabled ||
-          el.getAttribute('aria-disabled') === 'true' ||
-          el.classList.contains('disabled') ||
-          el.classList.contains('k-state-disabled') ||
+          clickable.disabled ||
+          clickable.getAttribute('aria-disabled') === 'true' ||
+          clickable.classList.contains('disabled') ||
+          clickable.classList.contains('t-state-disabled') ||
+          clickable.classList.contains('k-state-disabled') ||
           li?.classList.contains('disabled');
-        if (!isDisabled && el.offsetParent !== null) {
-          return el;
+        if (!isDisabled && clickable.offsetParent !== null) {
+          return clickable;
         }
       }
     }
@@ -741,26 +1071,27 @@
   }
 
   function detectLoggedInLabel() {
-    if (isDetailsPage()) return 'LeadSquared Contact Details';
-    if (/SmartViews/i.test(window.location.href)) return 'LeadSquared Smart Views';
-    return 'LeadSquared Manage Contacts';
+    return `Central Team (${detectPageViewLabel()})`;
   }
 
   function computeFingerprint(leads) {
     return leads
-      .map((l) => `${l.phone}|${l.student_name}|${l.prospect_id}|${l.contact_number}|${l.stream}|${l.current_class}|${l.email}|${l.intent}|${l.modified_on}`)
-      .sort()
+      .map((l) => {
+        const extraKeys = Object.keys(l.extra_columns || {}).sort().map((k) => `${k}:${l.extra_columns[k]}`).join(',');
+        return `${l.phone}|${l.student_name}|${l.prospect_id}|${l.contact_number}|${l.stream}|${l.current_class}|${l.course}|${l.city}|${l.contact_source}|${l.utm_source}|${l.contact_stage}|${l.contact_score}|${l.modified_on}|${extraKeys}`;
+      })
       .join(';');
   }
 
   function maybeClickRefreshButton() {
-    const docs = getAccessibleDocuments();
+    const docs = getAccessibleDocuments(document);
     const selectors = [
       'button[title*="Refresh" i]',
       'a[title*="Refresh" i]',
       '[aria-label*="Refresh" i]',
       '.fa-refresh',
       '.icon-refresh',
+      '.t-refresh',
       '#btnRefresh'
     ];
     for (const doc of docs) {
@@ -818,9 +1149,9 @@
     });
 
     statusEl = document.createElement('span');
-    statusEl.textContent = `CRM Sync v${EXT_VERSION} ready`;
+    statusEl.textContent = `Central Team Sync v${EXT_VERSION} ready`;
     Object.assign(statusEl.style, {
-      maxWidth: '380px',
+      maxWidth: '400px',
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap'
@@ -833,7 +1164,7 @@
       border: 'none',
       borderRadius: '999px',
       padding: '5px 11px',
-      background: '#2563eb',
+      background: '#d97706',
       color: '#ffffff',
       fontWeight: '600',
       fontSize: '12px',
@@ -858,7 +1189,7 @@
     } else if (tone === 'error') {
       pillEl.style.borderColor = '#ef4444';
     } else if (tone === 'busy') {
-      pillEl.style.borderColor = '#3b82f6';
+      pillEl.style.borderColor = '#f59e0b';
     } else {
       pillEl.style.borderColor = 'rgba(255,255,255,0.16)';
     }
@@ -977,7 +1308,7 @@
     let totalNoted = 0;
     const seenFingerprints = new Set();
 
-    while (pagesDone < 20) {
+    while (pagesDone < 25) {
       const currentLeads = extractVisibleLeads();
       const fp = computeFingerprint(currentLeads);
       if (currentLeads.length === 0 || seenFingerprints.has(fp)) break;
@@ -998,7 +1329,7 @@
 
       nextBtn.click();
       let changed = false;
-      for (let wait = 0; wait < 20; wait++) {
+      for (let wait = 0; wait < 25; wait++) {
         await new Promise((r) => setTimeout(r, 400));
         const nextFp = computeFingerprint(extractVisibleLeads());
         if (nextFp && nextFp !== fp) {
@@ -1012,6 +1343,34 @@
     const msg = `Synced ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`;
     setPillStatus(`v${EXT_VERSION} ${msg}`, 'success');
     return { success: true, message: msg };
+  }
+
+  function scheduleBootstrapScan() {
+    if (bootstrapTimer) {
+      clearInterval(bootstrapTimer);
+      bootstrapTimer = null;
+    }
+    bootstrapAttempts = 0;
+    bootstrapTimer = setInterval(() => {
+      bootstrapAttempts++;
+      const leads = extractVisibleLeads();
+      if (leads.length > 0) {
+        clearInterval(bootstrapTimer);
+        bootstrapTimer = null;
+        notifyParentThatChildHasLeads();
+        ensurePill();
+        if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
+          runSync({ force: false, source: 'bootstrap' });
+        } else {
+          setPillStatus(formatReadyLabel(leads));
+        }
+        return;
+      }
+      if (bootstrapAttempts >= 15) {
+        clearInterval(bootstrapTimer);
+        bootstrapTimer = null;
+      }
+    }, 1500);
   }
 
   async function refreshConfigAndTimers() {
@@ -1035,9 +1394,12 @@
       notifyParentThatChildHasLeads();
       ensurePill();
       setPillStatus(`${formatReadyLabel(leadsOnPage)}${cachedConfig.autoSync ? ' · Auto' : ''}`);
-    } else if (IS_TOP_FRAME && isLeadManagementFrame() && !childFrameHasLeads) {
-      ensurePill();
-      setPillStatus(`v${EXT_VERSION} · Waiting for leads table...`);
+    } else {
+      if (IS_TOP_FRAME && isLikelyLeadListingUrl() && !childFrameHasLeads) {
+        ensurePill();
+        setPillStatus(`v${EXT_VERSION} · Waiting for leads table...`);
+      }
+      scheduleBootstrapScan();
     }
 
     if (cachedConfig.autoSync && cachedConfig.crmUrl && cachedConfig.apiKey) {
@@ -1056,12 +1418,20 @@
       }
 
       if (leadsOnPage.length > 0) {
-        setTimeout(() => runSync({ force: false, source: 'initial' }), 2500);
+        setTimeout(() => runSync({ force: false, source: 'initial' }), 2000);
       }
     }
   }
 
-  const observer = new MutationObserver(() => {
+  function handleNavigationOrDomChange() {
+    if (window.location.href !== lastHref) {
+      lastHref = window.location.href;
+      lastFingerprint = '';
+      if (syncBtnEl) {
+        syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
+      }
+    }
+
     if (mutationTimer) clearTimeout(mutationTimer);
     mutationTimer = setTimeout(() => {
       const leads = extractVisibleLeads();
@@ -1074,27 +1444,32 @@
           setPillStatus(formatReadyLabel(leads));
         }
       }
-    }, 1800);
-  });
+    }, 1500);
+  }
 
+  const observer = new MutationObserver(handleNavigationOrDomChange);
   if (document.body) {
     observer.observe(document.body, { childList: true, subtree: true });
   }
+
+  window.addEventListener('hashchange', handleNavigationOrDomChange);
+  window.addEventListener('popstate', handleNavigationOrDomChange);
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const leads = extractVisibleLeads();
 
     if (message?.type === 'LSQ_PREVIEW_COUNT') {
-      // Only respond from a frame that actually found leads (or top frame as fallback if no child found any)
       if (leads.length > 0) {
         sendResponse({
           count: leads.length,
+          view: detectPageViewLabel(),
           url: window.location.href,
           samples: leads.slice(0, 3).map((l) => ({
             name: l.student_name,
             phone: l.phone,
             stream: l.stream,
-            current_class: l.current_class
+            current_class: l.current_class,
+            modified_on: l.modified_on
           }))
         });
         return false;

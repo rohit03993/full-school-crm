@@ -27,6 +27,7 @@ class Enquiry extends Model
         'website_form_id',
         'leadsquared_prospect_id',
         'leadsquared_meta',
+        'leadsquared_modified_at',
         'meeting_with_user_id',
         'calling_assigned_at',
         'calling_assigned_by_user_id',
@@ -47,6 +48,7 @@ class Enquiry extends Model
             'calling_assigned_at' => 'datetime',
             'custom_data' => 'array',
             'leadsquared_meta' => 'array',
+            'leadsquared_modified_at' => 'datetime',
         ];
     }
 

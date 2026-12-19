@@ -39,7 +39,7 @@ enum LeadSource: string
             self::Other => 'Other',
             self::WhatsApp => 'WhatsApp',
             self::WhatsAppAd => 'WhatsApp ad',
-            self::LeadSquared => 'LeadSquared',
+            self::LeadSquared => 'Central Team',
         };
     }
 

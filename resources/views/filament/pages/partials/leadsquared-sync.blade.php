@@ -1,15 +1,15 @@
 <div class="mx-auto max-w-5xl space-y-6 pb-24 lg:pb-8">
     <div class="grid gap-4 sm:grid-cols-3">
         <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">New from LeadSquared</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">New from Central Team</p>
             <p class="mt-2 text-2xl font-bold text-gray-950 dark:text-white">{{ number_format($fromLeadSquaredCount) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Active leads created from LeadSquared (unassigned by default)</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Active leads created from Central Team (unassigned by default)</p>
         </div>
 
         <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">In Both CRM &amp; LeadSquared</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">In Both CRM &amp; Central Team</p>
             <p class="mt-2 text-2xl font-bold text-primary-600 dark:text-primary-400">{{ number_format($overlapCount) }}</p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Existing CRM leads noted as also present on LeadSquared</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Existing CRM leads noted as also synced with Central Team</p>
         </div>
 
         <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
@@ -39,7 +39,7 @@
                     @endif
                 </div>
                 <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
-                    Sync leads directly from your open LeadSquared Chrome tab. No LeadSquared password is stored in this CRM.
+                    Sync leads directly from any open LeadSquared Chrome tab (Manage Contacts, Smart Views, Lists, Reports, or Contact Details) tagged as <strong>Central Team</strong>. No LeadSquared password is stored in this CRM.
                 </p>
             </div>
 
@@ -134,7 +134,7 @@
                         <li>Click <strong>Download Chrome Extension (.zip)</strong> and extract the folder on the office PC.</li>
                         <li>Open Chrome and go to <code>chrome://extensions</code>, then turn on <strong>Developer mode</strong> (top right).</li>
                         <li>Click <strong>Load unpacked</strong> and select the extracted <code>leadsquared-crm-sync</code> folder.</li>
-                        <li>Click the extension icon, paste the <strong>CRM URL</strong> and <strong>Sync API Key</strong> above, click <strong>Save &amp; Test</strong>, and open LeadSquared <strong>Manage Contacts</strong> (<code>in21.leadsquared.com/LeadManagement</code>) — it will sync automatically or on 1 click.</li>
+                        <li>Click the extension icon, paste the <strong>CRM URL</strong> and <strong>Sync API Key</strong> above, click <strong>Save &amp; Test</strong>, and open any LeadSquared page (<strong>Manage Contacts</strong>, <strong>Smart Views</strong>, <strong>Lists</strong>, <strong>Reports</strong>, or <strong>Contact Details</strong>) — it captures all visible columns automatically or on 1 click.</li>
                     </ol>
                 </div>
                 <a
@@ -150,12 +150,12 @@
     <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-gray-900">
         <h2 class="text-base font-semibold text-gray-950 dark:text-white">Recent Sync History</h2>
         <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
-            Every batch pushed from Chrome is logged here. Duplicates are automatically skipped; existing CRM leads receive one note confirming they are on both CRM and LeadSquared.
+            Every batch pushed from Chrome is logged here. Duplicates are automatically skipped; existing CRM leads receive one note confirming they are on both CRM and Central Team.
         </p>
 
         @if ($recentRuns->isEmpty())
             <div class="mt-5 rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-white/15 dark:text-gray-400">
-                No LeadSquared syncs received yet.
+                No Central Team syncs received yet.
             </div>
         @else
             <div class="mt-4 overflow-x-auto">

@@ -3,16 +3,17 @@
 namespace App\Filament\Resources\Enquiries;
 
 use App\Enums\CrmPermission;
-use App\Enums\LicenseFeature;
-use App\Filament\Concerns\RequiresCrmPermission;
 use App\Enums\LeadSource;
 use App\Enums\LeadTagKind;
+use App\Enums\LicenseFeature;
 use App\Enums\VisitStatus;
+use App\Filament\Concerns\RequiresCrmPermission;
 use App\Filament\Pages\StudentProfilePage;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Filament\Support\CrmTable;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
+use App\Models\Student;
 use App\Models\User;
 use App\Services\LeadAssignmentService;
 use App\Services\UncalledExcelLeadDeleteService;
@@ -25,8 +26,8 @@ use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -76,7 +77,7 @@ class EnquiryResource extends Resource
 
     protected static ?int $navigationSort = 20;
 
-    protected static string | UnitEnum | null $navigationGroup = CrmNavigation::GROUP_LEADS;
+    protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 
     public static function getNavigationTooltip(): ?string
     {
@@ -93,7 +94,7 @@ class EnquiryResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
-            ->searchPlaceholder('Name, father, mobile, or enquiry no.')
+            ->searchPlaceholder('Name, mobile, city, stream, source, or enquiry no.')
             ->columns([
                 TextColumn::make('enquiry_number')
                     ->label('Enquiry No.')
@@ -111,9 +112,11 @@ class EnquiryResource extends Resource
 
                         $query->where(function (Builder $inner) use ($term, $digits): void {
                             $inner->where('enquiry_number', 'like', $term)
+                                ->orWhere('leadsquared_meta', 'like', $term)
                                 ->orWhereHas('student', function (Builder $student) use ($term, $digits): void {
                                     $student->where('name', 'like', $term)
-                                        ->orWhere('father_name', 'like', $term);
+                                        ->orWhere('father_name', 'like', $term)
+                                        ->orWhere('city', 'like', $term);
 
                                     if (strlen($digits) >= 4) {
                                         $student->orWhere('mobile', 'like', '%'.$digits.'%')
@@ -127,10 +130,17 @@ class EnquiryResource extends Resource
                         ? StudentProfilePage::getUrl(['record' => $record->student_id])
                         : null)
                     ->color('primary')
-                    ->description(fn (Enquiry $record): string => \App\Support\CrmAccess::studentMobileLabel(
-                        auth()->user(),
-                        $record->student?->mobile,
-                    )),
+                    ->description(function (Enquiry $record): string {
+                        $mobile = CrmAccess::studentMobileLabel(
+                            auth()->user(),
+                            $record->student?->mobile,
+                        );
+                        $city = trim((string) ($record->student?->city ?: ($record->leadsquared_meta['city'] ?? '')));
+
+                        $bits = array_filter([$mobile, $city]);
+
+                        return implode(' · ', $bits);
+                    }),
                 TextColumn::make('schoolTag.name')
                     ->label('School')
                     ->placeholder('—')
@@ -142,10 +152,15 @@ class EnquiryResource extends Resource
                     ->placeholder('—')
                     ->badge()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('course.name')
-                    ->label('Course')
-                    ->placeholder('Not decided')
-                    ->limit(30)
+                TextColumn::make('student.city')
+                    ->label('City')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('course_display')
+                    ->label('Course / Class')
+                    ->state(fn (Enquiry $record): string => self::formatCourseOrStreamLabel($record))
+                    ->description(fn (Enquiry $record): ?string => self::formatCourseSubtitle($record))
+                    ->limit(32)
                     ->toggleable(),
                 TextColumn::make('websiteForm.name')
                     ->label('Form')
@@ -165,9 +180,7 @@ class EnquiryResource extends Resource
                         default => 'gray',
                     })
                     ->formatStateUsing(fn (LeadSource $state): string => $state->label())
-                    ->description(fn (Enquiry $record): ?string => $record->lead_source !== LeadSource::LeadSquared && filled($record->leadsquared_prospect_id)
-                        ? 'Also on LeadSquared'
-                        : null),
+                    ->description(fn (Enquiry $record): ?string => self::formatSourceSubtitle($record)),
                 TextColumn::make('meeting_for')
                     ->label('Meeting for')
                     ->badge()
@@ -194,14 +207,33 @@ class EnquiryResource extends Resource
                     ->description(fn (Enquiry $record): ?string => $record->calling_assigned_at
                         ? $record->calling_assigned_at->format('d M Y')
                         : null),
-                TextColumn::make('created_at')
-                    ->label('Submitted')
-                    ->since()
-                    ->sortable()
-                    ->dateTimeTooltip('d M Y, h:i A'),
+                TextColumn::make('last_activity_at')
+                    ->label('Last Modified')
+                    ->state(fn (Enquiry $record): ?Carbon => $record->leadsquared_modified_at ?? $record->created_at)
+                    ->formatStateUsing(fn (?Carbon $state): string => $state ? $state->format('d M, h:i A') : '—')
+                    ->description(function (Enquiry $record): ?string {
+                        if ($record->leadsquared_modified_at !== null) {
+                            return 'Modified · '.$record->leadsquared_modified_at->diffForHumans();
+                        }
+
+                        return $record->created_at?->diffForHumans();
+                    })
+                    ->tooltip(fn (Enquiry $record): ?string => ($record->leadsquared_modified_at ?? $record->created_at)?->format('d M Y, h:i A'))
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $dir = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+
+                        return $query
+                            ->orderByRaw('COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at) '.$dir)
+                            ->orderBy('enquiries.id', $dir);
+                    }),
             ])
-            ->defaultSort('created_at', 'desc')
+            ->defaultSort('last_activity_at', 'desc')
             ->filters([
+                SelectFilter::make('lead_source')
+                    ->label('Source')
+                    ->options(collect(LeadSource::cases())
+                        ->mapWithKeys(fn (LeadSource $source): array => [$source->value => $source->label()])
+                        ->all()),
                 TernaryFilter::make('assigned_for_calling')
                     ->label('Assigned for calling')
                     ->placeholder('All leads')
@@ -212,11 +244,133 @@ class EnquiryResource extends Resource
                         false: fn (Builder $query): Builder => $query->whereNull('calling_assigned_at'),
                         blank: fn (Builder $query): Builder => $query,
                     ),
+                SelectFilter::make('central_team_stream')
+                    ->label('Stream (Central Team)')
+                    ->options(fn (): array => self::distinctMetaOptions('stream', ['JEE', 'NEET', 'Foundation']))
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $inner): Builder => self::whereJsonFieldEquals($inner, 'stream', (string) $data['value']),
+                    )),
+                SelectFilter::make('lead_class_tag_id')
+                    ->label('Class')
+                    ->options(function (): array {
+                        return LeadTag::query()
+                            ->where('kind', LeadTagKind::ClassName->value)
+                            ->get()
+                            ->sortBy(fn (LeadTag $tag): string => ctype_digit($tag->name)
+                                ? str_pad($tag->name, 2, '0', STR_PAD_LEFT)
+                                : $tag->name)
+                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => $tag->name])
+                            ->all();
+                    })
+                    ->searchable(),
+                SelectFilter::make('city')
+                    ->label('City')
+                    ->options(fn (): array => self::distinctCityOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->whereRaw('LOWER(city) = ?', [mb_strtolower(trim((string) $data['value']))]),
+                        ),
+                    )),
+                SelectFilter::make('central_team_sub_source')
+                    ->label('Sub-source / UTM')
+                    ->options(fn (): array => self::distinctSubSourceOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        function (Builder $inner) use ($data): Builder {
+                            $val = (string) $data['value'];
+
+                            return $inner->where(function (Builder $or) use ($val): void {
+                                self::whereJsonFieldEquals($or, 'contact_source', $val, 'or');
+                                self::whereJsonFieldEquals($or, 'utm_source', $val, 'or');
+                                self::whereJsonFieldEquals($or, 'source_campaign', $val, 'or');
+                            });
+                        },
+                    )),
+                Filter::make('modified_at')
+                    ->label('Modified / Activity date')
+                    ->schema([
+                        DatePicker::make('from')
+                            ->label('From')
+                            ->native(false),
+                        DatePicker::make('until')
+                            ->label('Until')
+                            ->native(false),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(
+                                $data['from'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereRaw(
+                                    'DATE(COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at)) >= ?',
+                                    [Carbon::parse($date)->toDateString()],
+                                ),
+                            )
+                            ->when(
+                                $data['until'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereRaw(
+                                    'DATE(COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at)) <= ?',
+                                    [Carbon::parse($date)->toDateString()],
+                                ),
+                            );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if (filled($data['from'] ?? null)) {
+                            $indicators[] = Indicator::make(
+                                'From '.Carbon::parse($data['from'])->format('d M Y'),
+                            )->removeField('from');
+                        }
+
+                        if (filled($data['until'] ?? null)) {
+                            $indicators[] = Indicator::make(
+                                'Until '.Carbon::parse($data['until'])->format('d M Y'),
+                            )->removeField('until');
+                        }
+
+                        return $indicators;
+                    }),
                 SelectFilter::make('latest_visit_status')
                     ->label('Visit status')
                     ->options(collect(VisitStatus::cases())
                         ->mapWithKeys(fn (VisitStatus $status): array => [$status->value => $status->label()])
                         ->all()),
+                TernaryFilter::make('on_leadsquared')
+                    ->label('Central Team')
+                    ->placeholder('All leads')
+                    ->trueLabel('From / synced with Central Team')
+                    ->falseLabel('Not from Central Team')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                            $inner->where('lead_source', LeadSource::LeadSquared->value)
+                                ->orWhereNotNull('leadsquared_prospect_id');
+                        }),
+                        false: fn (Builder $query): Builder => $query
+                            ->where('lead_source', '!=', LeadSource::LeadSquared->value)
+                            ->whereNull('leadsquared_prospect_id'),
+                        blank: fn (Builder $query): Builder => $query,
+                    ),
+                SelectFilter::make('meeting_with_user_id')
+                    ->label('Assigned staff')
+                    ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $inner): Builder => $inner
+                            ->where('meeting_with_user_id', $data['value'])
+                            ->whereNotNull('calling_assigned_at'),
+                    )),
+                SelectFilter::make('course_id')
+                    ->label('Course')
+                    ->relationship('course', 'name')
+                    ->searchable()
+                    ->preload(),
                 TernaryFilter::make('has_school')
                     ->label('School name')
                     ->placeholder('All')
@@ -276,98 +430,12 @@ class EnquiryResource extends Resource
                                 ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
                         });
                     }),
-                SelectFilter::make('course_id')
-                    ->label('Course')
-                    ->relationship('course', 'name')
-                    ->searchable()
-                    ->preload(),
-                SelectFilter::make('lead_class_tag_id')
-                    ->label('Class')
-                    ->options(function (): array {
-                        return LeadTag::query()
-                            ->where('kind', LeadTagKind::ClassName->value)
-                            ->get()
-                            ->sortBy(fn (LeadTag $tag): string => ctype_digit($tag->name)
-                                ? str_pad($tag->name, 2, '0', STR_PAD_LEFT)
-                                : $tag->name)
-                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => $tag->name])
-                            ->all();
-                    })
-                    ->searchable(),
-                SelectFilter::make('meeting_with_user_id')
-                    ->label('Assigned staff')
-                    ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
-                    ->searchable()
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
-                        filled($data['value'] ?? null),
-                        fn (Builder $inner): Builder => $inner
-                            ->where('meeting_with_user_id', $data['value'])
-                            ->whereNotNull('calling_assigned_at'),
-                    )),
                 SelectFilter::make('website_form_id')
                     ->label('Website form')
                     ->relationship('websiteForm', 'name'),
-                SelectFilter::make('lead_source')
-                    ->label('Source')
-                    ->options(collect(LeadSource::cases())
-                        ->mapWithKeys(fn (LeadSource $source): array => [$source->value => $source->label()])
-                        ->all()),
-                TernaryFilter::make('on_leadsquared')
-                    ->label('On LeadSquared')
-                    ->placeholder('All leads')
-                    ->trueLabel('Present on LeadSquared')
-                    ->falseLabel('Not on LeadSquared')
-                    ->queries(
-                        true: fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
-                            $inner->where('lead_source', LeadSource::LeadSquared->value)
-                                ->orWhereNotNull('leadsquared_prospect_id');
-                        }),
-                        false: fn (Builder $query): Builder => $query
-                            ->where('lead_source', '!=', LeadSource::LeadSquared->value)
-                            ->whereNull('leadsquared_prospect_id'),
-                        blank: fn (Builder $query): Builder => $query,
-                    ),
                 SelectFilter::make('meeting_for')
                     ->label('Meeting for')
                     ->options(MeetingForOptions::formOptions()),
-                Filter::make('created_at')
-                    ->label('Date')
-                    ->schema([
-                        DatePicker::make('from')
-                            ->label('From')
-                            ->native(false),
-                        DatePicker::make('until')
-                            ->label('Until')
-                            ->native(false),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        return $query
-                            ->when(
-                                $data['from'] ?? null,
-                                fn (Builder $query, $date): Builder => $query->whereDate('created_at', '>=', $date),
-                            )
-                            ->when(
-                                $data['until'] ?? null,
-                                fn (Builder $query, $date): Builder => $query->whereDate('created_at', '<=', $date),
-                            );
-                    })
-                    ->indicateUsing(function (array $data): array {
-                        $indicators = [];
-
-                        if (filled($data['from'] ?? null)) {
-                            $indicators[] = Indicator::make(
-                                'From '.Carbon::parse($data['from'])->format('d M Y'),
-                            )->removeField('from');
-                        }
-
-                        if (filled($data['until'] ?? null)) {
-                            $indicators[] = Indicator::make(
-                                'Until '.Carbon::parse($data['until'])->format('d M Y'),
-                            )->removeField('until');
-                        }
-
-                        return $indicators;
-                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -509,5 +577,168 @@ class EnquiryResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    protected static function formatCourseOrStreamLabel(Enquiry $record): string
+    {
+        $courseName = trim((string) ($record->course?->name ?? ''));
+        $isUndecided = $courseName === '' || strcasecmp($courseName, 'Course Not Decided') === 0;
+
+        if (! $isUndecided) {
+            return $courseName;
+        }
+
+        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
+        $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
+        $classVal = $record->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
+        $classLabel = filled($classVal)
+            ? (ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal)
+            : null;
+
+        $bits = array_filter([$stream, $classLabel]);
+
+        if ($bits !== []) {
+            return implode(' · ', $bits);
+        }
+
+        return 'Not decided';
+    }
+
+    protected static function formatCourseSubtitle(Enquiry $record): ?string
+    {
+        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
+        $courseName = trim((string) ($record->course?->name ?? ''));
+        $isUndecided = $courseName === '' || strcasecmp($courseName, 'Course Not Decided') === 0;
+
+        $bits = [];
+
+        if (! $isUndecided) {
+            $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
+            $classVal = $record->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
+            if ($stream) {
+                $bits[] = $stream;
+            }
+            if ($classVal) {
+                $bits[] = ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal;
+            }
+        }
+
+        if (filled($meta['contact_stage'] ?? null)) {
+            $bits[] = (string) $meta['contact_stage'];
+        }
+
+        if (filled($meta['contact_score'] ?? null)) {
+            $bits[] = 'Score '.$meta['contact_score'];
+        }
+
+        return $bits === [] ? null : implode(' · ', array_slice($bits, 0, 3));
+    }
+
+    protected static function formatSourceSubtitle(Enquiry $record): ?string
+    {
+        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
+        $subBits = [];
+
+        if ($record->lead_source !== LeadSource::LeadSquared && filled($record->leadsquared_prospect_id)) {
+            $subBits[] = 'Also with Central Team';
+        }
+
+        $subSource = trim((string) ($meta['contact_source'] ?? $meta['utm_source'] ?? $meta['source_campaign'] ?? ''));
+
+        if ($subSource !== '') {
+            $subBits[] = $subSource;
+        }
+
+        return $subBits === [] ? null : implode(' · ', $subBits);
+    }
+
+    protected static function whereJsonFieldEquals(Builder $query, string $key, string $value, string $boolean = 'and'): Builder
+    {
+        $driver = $query->getConnection()->getDriverName();
+        $normalized = mb_strtolower(trim($value));
+
+        $expr = $driver === 'sqlite'
+            ? "LOWER(COALESCE(json_extract(enquiries.leadsquared_meta, '$.{$key}'), '')) = ?"
+            : "LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(enquiries.leadsquared_meta, '$.{$key}')), '')) = ?";
+
+        return $query->whereRaw($expr, [$normalized], $boolean);
+    }
+
+    /**
+     * @param  list<string>  $defaults
+     * @return array<string, string>
+     */
+    protected static function distinctMetaOptions(string $key, array $defaults = []): array
+    {
+        $values = collect($defaults);
+
+        Enquiry::query()
+            ->activeLeads()
+            ->whereNotNull('leadsquared_meta')
+            ->select('leadsquared_meta')
+            ->limit(1000)
+            ->pluck('leadsquared_meta')
+            ->each(function ($meta) use ($key, &$values): void {
+                if (is_array($meta) && filled($meta[$key] ?? null)) {
+                    $values->push(trim((string) $meta[$key]));
+                }
+            });
+
+        return $values
+            ->filter(fn ($v): bool => trim((string) $v) !== '')
+            ->unique(fn ($v): string => mb_strtolower((string) $v))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->mapWithKeys(fn ($v): array => [(string) $v => (string) $v])
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function distinctSubSourceOptions(): array
+    {
+        $values = collect();
+
+        Enquiry::query()
+            ->activeLeads()
+            ->whereNotNull('leadsquared_meta')
+            ->select('leadsquared_meta')
+            ->limit(1000)
+            ->pluck('leadsquared_meta')
+            ->each(function ($meta) use (&$values): void {
+                if (! is_array($meta)) {
+                    return;
+                }
+
+                foreach (['contact_source', 'utm_source', 'source_campaign'] as $field) {
+                    if (filled($meta[$field] ?? null)) {
+                        $values->push(trim((string) $meta[$field]));
+                    }
+                }
+            });
+
+        return $values
+            ->filter(fn ($v): bool => trim((string) $v) !== '')
+            ->unique(fn ($v): string => mb_strtolower((string) $v))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->mapWithKeys(fn ($v): array => [(string) $v => (string) $v])
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function distinctCityOptions(): array
+    {
+        return Student::query()
+            ->whereHas('enquiries', fn (Builder $q): Builder => $q->activeLeads())
+            ->whereNotNull('city')
+            ->where('city', '!=', '')
+            ->distinct()
+            ->orderBy('city')
+            ->limit(300)
+            ->pluck('city')
+            ->mapWithKeys(fn ($city): array => [trim((string) $city) => trim((string) $city)])
+            ->all();
     }
 }

@@ -95,7 +95,7 @@ class LeadSquaredSyncController extends Controller
         if (! $settings->isEnabled()) {
             return response()->json([
                 'success' => false,
-                'message' => 'LeadSquared sync is currently disabled in CRM settings.',
+                'message' => 'Central Team sync is currently disabled in CRM settings.',
             ], 403);
         }
 
@@ -104,7 +104,7 @@ class LeadSquaredSyncController extends Controller
         if (! $settings->matchesKey($providedKey)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Invalid LeadSquared sync API key.',
+                'message' => 'Invalid Central Team sync API key.',
             ], 401);
         }
 

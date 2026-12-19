@@ -75,7 +75,7 @@ final class CrmMenuLabels
 
     public static function leadSquaredSync(): string
     {
-        return 'LeadSquared sync';
+        return 'Central Team sync';
     }
 
     public static function campusVisits(): string

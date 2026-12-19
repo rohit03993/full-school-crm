@@ -69,7 +69,7 @@ class LeadSquaredSyncPage extends Page
         $this->freshApiKey = $settings->rotateKey();
 
         Notification::make()
-            ->title('New LeadSquared sync key created')
+            ->title('New Central Team sync key created')
             ->body('Copy this key into your Chrome extension now. For security, it will not be shown again once you leave this page.')
             ->success()
             ->send();
@@ -81,7 +81,7 @@ class LeadSquaredSyncPage extends Page
             $this->freshApiKey = $settings->rotateKey();
 
             Notification::make()
-                ->title('LeadSquared sync enabled')
+                ->title('Central Team sync enabled')
                 ->body('A new API key was generated — paste it into the Chrome extension.')
                 ->success()
                 ->send();
@@ -93,10 +93,10 @@ class LeadSquaredSyncPage extends Page
         $settings->setEnabled($next);
 
         Notification::make()
-            ->title($next ? 'LeadSquared sync enabled' : 'LeadSquared sync paused')
+            ->title($next ? 'Central Team sync enabled' : 'Central Team sync paused')
             ->body($next
-                ? 'Your Chrome extension can now push leads into All leads.'
-                : 'Incoming LeadSquared sync requests are paused until you turn this back on.')
+                ? 'Your Chrome extension can now push Central Team leads into All leads.'
+                : 'Incoming Central Team sync requests are paused until you turn this back on.')
             ->success()
             ->send();
     }

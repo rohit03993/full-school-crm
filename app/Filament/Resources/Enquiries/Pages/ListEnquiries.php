@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\Enquiries\Pages;
 
 use App\Enums\CrmPermission;
+use App\Enums\LeadSource;
 use App\Filament\Concerns\ShowsCrmPageHint;
 use App\Filament\Pages\StudentSearchPage;
 use App\Filament\Resources\Enquiries\EnquiryResource;
+use App\Models\Enquiry;
 use App\Models\User;
 use App\Services\LeadAssignmentService;
 use App\Services\UncalledExcelLeadDeleteService;
@@ -14,7 +16,9 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class ListEnquiries extends ListRecords
@@ -27,6 +31,48 @@ class ListEnquiries extends ListRecords
     }
 
     protected static string $resource = EnquiryResource::class;
+
+    public function getTabs(): array
+    {
+        return [
+            'all' => Tab::make('All Leads')
+                ->badge(fn (): int => Enquiry::query()->activeLeads()->count()),
+            'central_team' => Tab::make('Central Team')
+                ->icon(Heroicon::OutlinedUserGroup)
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                    $inner->where('lead_source', LeadSource::LeadSquared->value)
+                        ->orWhereNotNull('leadsquared_prospect_id');
+                }))
+                ->badge(fn (): int => Enquiry::query()
+                    ->activeLeads()
+                    ->where(function (Builder $inner): void {
+                        $inner->where('lead_source', LeadSource::LeadSquared->value)
+                            ->orWhereNotNull('leadsquared_prospect_id');
+                    })
+                    ->count())
+                ->badgeColor('primary'),
+            'unassigned' => Tab::make('Unassigned')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNull('calling_assigned_at'))
+                ->badge(fn (): int => Enquiry::query()->activeLeads()->whereNull('calling_assigned_at')->count())
+                ->badgeColor('warning'),
+            'direct' => Tab::make('Website & Walk-in')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('lead_source', [
+                    LeadSource::Website->value,
+                    LeadSource::WalkIn->value,
+                    LeadSource::WhatsApp->value,
+                    LeadSource::WhatsAppAd->value,
+                ]))
+                ->badge(fn (): int => Enquiry::query()
+                    ->activeLeads()
+                    ->whereIn('lead_source', [
+                        LeadSource::Website->value,
+                        LeadSource::WalkIn->value,
+                        LeadSource::WhatsApp->value,
+                        LeadSource::WhatsAppAd->value,
+                    ])
+                    ->count()),
+        ];
+    }
 
     protected function getHeaderActions(): array
     {
@@ -44,16 +90,21 @@ class ListEnquiries extends ListRecords
                         ->native(false),
                 ])
                 ->modalHeading('Assign these leads')
-                ->modalDescription('Every lead in the current filter that is not assigned yet goes to this caller. Choose a school or a class first, then press the filter Apply button.')
+                ->modalDescription('Every lead in the current filter or tab that is not assigned yet goes to this caller. Choose a tab (like Central Team) or a filter (school, class, stream, city, source) first.')
                 ->action(function (array $data): void {
                     $filters = $this->tableFilters ?? [];
-                    $school = $filters['lead_school_tag_id']['value'] ?? null;
-                    $class = $filters['lead_class_tag_id']['value'] ?? null;
+                    $hasNarrowFilter = filled($filters['lead_school_tag_id']['value'] ?? null)
+                        || filled($filters['lead_class_tag_id']['value'] ?? null)
+                        || filled($filters['lead_source']['value'] ?? null)
+                        || filled($filters['central_team_stream']['value'] ?? null)
+                        || filled($filters['city']['value'] ?? null)
+                        || filled($filters['central_team_sub_source']['value'] ?? null)
+                        || in_array($this->activeTab, ['central_team', 'direct'], true);
 
-                    if (blank($school) && blank($class)) {
+                    if (! $hasNarrowFilter) {
                         Notification::make()
-                            ->title('Choose a school or class')
-                            ->body('Filter by a school or a class, press Apply, then assign. This keeps the rest of the lead list as it is.')
+                            ->title('Choose a tab or filter first')
+                            ->body('Pick a tab (like Central Team) or filter by school, class, stream, city, or source before bulk assigning.')
                             ->warning()
                             ->send();
 
@@ -84,7 +135,7 @@ class ListEnquiries extends ListRecords
                                 $enquiries,
                                 $staff,
                                 $assignedBy,
-                                'Assigned from the school and class filter.',
+                                'Assigned from the filtered leads list.',
                             );
                         });
 

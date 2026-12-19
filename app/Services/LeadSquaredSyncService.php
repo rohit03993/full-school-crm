@@ -16,6 +16,7 @@ use App\Models\Visit;
 use App\Support\CrmCacheInvalidator;
 use App\Support\DefaultCourse;
 use App\Support\IndianMobileNumber;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class LeadSquaredSyncService
@@ -165,8 +166,8 @@ class LeadSquaredSyncService
                     'mobile' => $mobile,
                     'enquiry_number' => $byProspect->enquiry_number,
                     'reason' => $didEnrich
-                        ? 'Updated LeadSquared details on existing synced lead.'
-                        : 'Already synced from LeadSquared.',
+                        ? 'Updated Central Team details on existing synced lead.'
+                        : 'Already synced from Central Team.',
                 ];
             }
         }
@@ -207,6 +208,7 @@ class LeadSquaredSyncService
         $enquiry->forceFill([
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
+            'leadsquared_modified_at' => $lead['source_modified_at'],
             'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
         ])->save();
 
@@ -215,7 +217,7 @@ class LeadSquaredSyncService
             'name' => $lead['student_name'],
             'mobile' => $mobile,
             'enquiry_number' => $enquiry->enquiry_number,
-            'reason' => 'Created as unassigned LeadSquared lead.',
+            'reason' => 'Created as unassigned Central Team lead.',
         ];
     }
 
@@ -254,7 +256,7 @@ class LeadSquaredSyncService
                     'name' => $student->name,
                     'mobile' => $mobile,
                     'enquiry_number' => $existingEnquiry?->enquiry_number,
-                    'reason' => 'Student already linked with LeadSquared.',
+                    'reason' => 'Student already linked with Central Team.',
                 ];
             }
 
@@ -273,6 +275,7 @@ class LeadSquaredSyncService
                     $existingEnquiry->forceFill([
                         'leadsquared_prospect_id' => $prospectKey,
                         'leadsquared_meta' => $meta,
+                        'leadsquared_modified_at' => $lead['source_modified_at'],
                     ])->save();
                 }
 
@@ -281,7 +284,7 @@ class LeadSquaredSyncService
                     'name' => $student->name,
                     'mobile' => $mobile,
                     'enquiry_number' => $existingEnquiry?->enquiry_number,
-                    'reason' => 'Already a student in CRM — added CRM + LeadSquared note.',
+                    'reason' => 'Already a student in CRM — added CRM + Central Team note.',
                 ];
             }
 
@@ -312,8 +315,8 @@ class LeadSquaredSyncService
                     'mobile' => $mobile,
                     'enquiry_number' => $existingEnquiry->enquiry_number,
                     'reason' => $didEnrich
-                        ? 'Updated LeadSquared details on existing synced lead.'
-                        : 'Already in CRM and linked to LeadSquared.',
+                        ? 'Updated Central Team details on existing synced lead.'
+                        : 'Already in CRM and linked to Central Team.',
                 ];
             }
 
@@ -334,6 +337,10 @@ class LeadSquaredSyncService
                 'leadsquared_meta' => $meta,
             ];
 
+            if ($lead['source_modified_at'] instanceof Carbon) {
+                $enquiryUpdates['leadsquared_modified_at'] = $lead['source_modified_at'];
+            }
+
             if ($existingEnquiry->lead_class_tag_id === null) {
                 $classTagId = $this->resolveClassTagId($lead['current_class']);
 
@@ -349,7 +356,7 @@ class LeadSquaredSyncService
                 'name' => $student->name,
                 'mobile' => $mobile,
                 'enquiry_number' => $existingEnquiry->enquiry_number,
-                'reason' => 'Already in CRM — added note that lead is on CRM & LeadSquared.',
+                'reason' => 'Already in CRM — added note that lead is on CRM & Central Team.',
             ];
         }
 
@@ -374,6 +381,7 @@ class LeadSquaredSyncService
         $enquiry->forceFill([
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
+            'leadsquared_modified_at' => $lead['source_modified_at'],
             'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
         ])->save();
 
@@ -382,7 +390,7 @@ class LeadSquaredSyncService
             'name' => $student->fresh()?->name ?? $lead['student_name'],
             'mobile' => $mobile,
             'enquiry_number' => $enquiry->enquiry_number,
-            'reason' => 'Created as unassigned LeadSquared lead.',
+            'reason' => 'Created as unassigned Central Team lead.',
         ];
     }
 
@@ -432,8 +440,26 @@ class LeadSquaredSyncService
         }
 
         $existingMeta = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+        $existingExtra = is_array($existingMeta['extra_columns'] ?? null) ? $existingMeta['extra_columns'] : [];
         $incomingNonEmpty = array_filter($meta, fn ($v, $k): bool => $k !== 'last_seen_at' && $v !== null && $v !== '' && $v !== [], ARRAY_FILTER_USE_BOTH);
         $mergedMeta = array_merge($existingMeta, $incomingNonEmpty);
+
+        if ($existingExtra !== [] || is_array($incomingNonEmpty['extra_columns'] ?? null)) {
+            $mergedMeta['extra_columns'] = array_merge(
+                $existingExtra,
+                is_array($incomingNonEmpty['extra_columns'] ?? null) ? $incomingNonEmpty['extra_columns'] : [],
+            );
+        }
+
+        $incomingModifiedAt = $lead['source_modified_at'] ?? null;
+
+        if (
+            $incomingModifiedAt instanceof Carbon
+            && ($enquiry->leadsquared_modified_at === null || $incomingModifiedAt->greaterThan($enquiry->leadsquared_modified_at))
+        ) {
+            $updates['leadsquared_modified_at'] = $incomingModifiedAt;
+            $changed = true;
+        }
 
         $existingComparable = $existingMeta;
         unset($existingComparable['last_seen_at']);
@@ -452,6 +478,7 @@ class LeadSquaredSyncService
             if (array_key_exists('leadsquared_prospect_id', $updates)
                 || array_key_exists('lead_class_tag_id', $updates)
                 || array_key_exists('course_id', $updates)
+                || array_key_exists('leadsquared_modified_at', $updates)
             ) {
                 $changed = true;
             }
@@ -554,7 +581,7 @@ class LeadSquaredSyncService
     {
         $clean = mb_strtolower(trim((string) $name));
 
-        return $clean === '' || in_array($clean, ['leadsquared lead', 'student', 'unknown', 'na', 'n/a', '-'], true);
+        return $clean === '' || in_array($clean, ['leadsquared lead', 'central team lead', 'student', 'unknown', 'na', 'n/a', '-'], true);
     }
 
     protected function bestStudentName(?string $existingName, ?string $incomingName): string
@@ -563,7 +590,7 @@ class LeadSquaredSyncService
             return (string) $existingName;
         }
 
-        return filled($incomingName) ? (string) $incomingName : 'LeadSquared Lead';
+        return filled($incomingName) ? (string) $incomingName : 'Central Team Lead';
     }
 
     /**
@@ -587,7 +614,7 @@ class LeadSquaredSyncService
         $studentName = $this->cleanText($raw['student_name'] ?? $raw['name'] ?? null);
 
         if ($studentName === null) {
-            $studentName = 'LeadSquared Lead';
+            $studentName = 'Central Team Lead';
         }
 
         $emailRaw = $this->cleanText($raw['email'] ?? $raw['students_email'] ?? null);
@@ -617,6 +644,28 @@ class LeadSquaredSyncService
             }
         }
 
+        $extraColumns = [];
+
+        if (isset($raw['extra_columns']) && is_array($raw['extra_columns'])) {
+            foreach ($raw['extra_columns'] as $colKey => $colVal) {
+                if (count($extraColumns) >= 25) {
+                    break;
+                }
+
+                $cleanKey = $this->truncate($this->cleanText($colKey), 80);
+                $cleanVal = $this->truncate($this->cleanText($colVal), 300);
+
+                if ($cleanKey !== null && $cleanVal !== null) {
+                    $extraColumns[$cleanKey] = $cleanVal;
+                }
+            }
+        }
+
+        $createdOn = $this->truncate($this->cleanText($raw['created_on'] ?? null), 60);
+        $modifiedOn = $this->truncate($this->cleanText($raw['modified_on'] ?? null), 60);
+        $sourceModifiedAt = $this->parseLeadSquaredDateTime($modifiedOn)
+            ?? $this->parseLeadSquaredDateTime($createdOn);
+
         return [
             'prospect_id' => $prospectId,
             'contact_number' => $contactNumber,
@@ -642,9 +691,12 @@ class LeadSquaredSyncService
             'objection_concern' => $this->truncate($this->cleanText($raw['objection_concern'] ?? null), 400),
             'scholarship' => $this->truncate($this->cleanText($raw['scholarship'] ?? null), 160),
             'owner' => $this->truncate($this->cleanText($raw['owner'] ?? null), 160),
-            'created_on' => $this->truncate($this->cleanText($raw['created_on'] ?? null), 60),
-            'modified_on' => $this->truncate($this->cleanText($raw['modified_on'] ?? null), 60),
+            'created_on' => $createdOn,
+            'modified_on' => $modifiedOn,
+            'source_modified_at' => $sourceModifiedAt,
             'source_campaign' => $this->truncate($this->cleanText($raw['source_campaign'] ?? $raw['campaign'] ?? null), 160),
+            'page_view' => $this->truncate($this->cleanText($raw['page_view'] ?? null), 120),
+            'extra_columns' => $extraColumns,
             'recent_notes' => $recentNotes,
         ];
     }
@@ -677,6 +729,9 @@ class LeadSquaredSyncService
             'created_on' => $lead['created_on'],
             'modified_on' => $lead['modified_on'],
             'source_campaign' => $lead['source_campaign'],
+            'page_view' => $lead['page_view'] ?? null,
+            'city' => $lead['city'] ?? null,
+            'extra_columns' => ($lead['extra_columns'] ?? []) !== [] ? $lead['extra_columns'] : null,
             'recent_notes' => $lead['recent_notes'] !== [] ? $lead['recent_notes'] : null,
             'last_seen_at' => now()->toIso8601String(),
         ], fn ($value): bool => $value !== null && $value !== '' && $value !== []);
@@ -707,7 +762,7 @@ class LeadSquaredSyncService
      */
     protected function newLeadSummary(array $lead): string
     {
-        return $this->buildSummary('Synced from LeadSquared.', $lead);
+        return $this->buildSummary('Synced from Central Team.', $lead);
     }
 
     /**
@@ -716,8 +771,8 @@ class LeadSquaredSyncService
     protected function duplicateNoteSummary(array $lead, bool $isStudent): string
     {
         $header = $isStudent
-            ? 'Already in CRM (Student) and also on LeadSquared.'
-            : 'Already in CRM and also on LeadSquared.';
+            ? 'Already in CRM (Student) and also with Central Team.'
+            : 'Already in CRM and also with Central Team.';
 
         return $this->buildSummary($header, $lead, includeName: true);
     }
@@ -730,7 +785,7 @@ class LeadSquaredSyncService
         $lines = [$header];
 
         if ($includeName && ! $this->isPlaceholderName($lead['student_name'] ?? null)) {
-            $lines[] = 'LeadSquared Name: '.$lead['student_name'];
+            $lines[] = 'Central Team Name: '.$lead['student_name'];
         }
 
         $details = $this->detailParts($lead);
@@ -765,8 +820,20 @@ class LeadSquaredSyncService
             $lines[] = 'Objection/Concern: '.$lead['objection_concern'];
         }
 
+        if (! empty($lead['extra_columns']) && is_array($lead['extra_columns'])) {
+            $extraBits = [];
+            foreach (array_slice($lead['extra_columns'], 0, 10, true) as $k => $v) {
+                if (filled($k) && filled($v)) {
+                    $extraBits[] = $k.': '.$v;
+                }
+            }
+            if ($extraBits !== []) {
+                $lines[] = 'Other Details: '.implode(' · ', $extraBits);
+            }
+        }
+
         if (! empty($lead['recent_notes']) && is_array($lead['recent_notes'])) {
-            $lines[] = 'LeadSquared Activity: '.implode(' | ', array_slice($lead['recent_notes'], 0, 4));
+            $lines[] = 'Central Team Activity: '.implode(' | ', array_slice($lead['recent_notes'], 0, 4));
         }
 
         return implode("\n", $lines);
@@ -814,12 +881,24 @@ class LeadSquaredSyncService
             $parts[] = 'Campaign: '.$lead['source_campaign'];
         }
 
+        if (filled($lead['city'] ?? null)) {
+            $parts[] = 'City: '.$lead['city'];
+        }
+
         if (filled($lead['owner'] ?? null)) {
             $parts[] = 'Owner: '.$lead['owner'];
         }
 
+        if (filled($lead['page_view'] ?? null)) {
+            $parts[] = 'View: '.$lead['page_view'];
+        }
+
+        if (filled($lead['modified_on'] ?? null)) {
+            $parts[] = 'Modified: '.$lead['modified_on'];
+        }
+
         if (filled($lead['created_on'] ?? null)) {
-            $parts[] = 'LeadSquared Created: '.$lead['created_on'];
+            $parts[] = 'Created: '.$lead['created_on'];
         }
 
         if (filled($lead['contact_number'] ?? null)) {
@@ -906,6 +985,62 @@ class LeadSquaredSyncService
         $normalized = preg_replace('/\s+/u', ' ', trim($normalized)) ?? '';
 
         return $normalized === '' ? null : ucwords(mb_strtolower($normalized));
+    }
+
+    public function parseLeadSquaredDateTime(?string $raw): ?Carbon
+    {
+        if (! filled($raw)) {
+            return null;
+        }
+
+        $value = trim(preg_replace('/\s+/', ' ', (string) $raw) ?? '');
+
+        if ($value === '') {
+            return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Kolkata');
+
+        $formats = [
+            'd/m/Y h:i A',
+            'd/m/Y h:i:s A',
+            'd/m/Y H:i:s',
+            'd/m/Y H:i',
+            'd-m-Y h:i A',
+            'd-m-Y h:i:s A',
+            'd-m-Y H:i:s',
+            'd-m-Y H:i',
+            'Y-m-d H:i:s',
+            'Y-m-d H:i',
+            'd M Y h:i A',
+            'd M Y, h:i A',
+            'd/m/Y',
+            'Y-m-d',
+        ];
+
+        foreach ($formats as $format) {
+            try {
+                $dt = Carbon::createFromFormat($format, $value, $tz);
+
+                if ($dt !== false && $dt->year >= 2015 && $dt->year <= 2035) {
+                    return $dt;
+                }
+            } catch (\Throwable) {
+                // try next format
+            }
+        }
+
+        try {
+            $dt = Carbon::parse($value, $tz);
+
+            if ($dt->year >= 2015 && $dt->year <= 2035) {
+                return $dt;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
     }
 
     protected function cleanText(mixed $value): ?string

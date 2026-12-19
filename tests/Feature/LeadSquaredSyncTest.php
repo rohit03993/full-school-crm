@@ -3,15 +3,20 @@
 namespace Tests\Feature;
 
 use App\Enums\LeadSource;
+use App\Enums\RoleName;
 use App\Enums\StudentStatus;
+use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Models\Enquiry;
 use App\Models\LeadSquaredSyncRun;
 use App\Models\Setting;
 use App\Models\Student;
+use App\Models\User;
 use App\Services\EnquiryService;
 use App\Services\LeadSquaredSyncSettingsService;
 use App\Services\LeadTimelineService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class LeadSquaredSyncTest extends TestCase
@@ -153,11 +158,11 @@ class LeadSquaredSyncTest extends TestCase
         $noteVisit = $existing->visits()->latest('id')->first();
         $this->assertNotNull($noteVisit);
         $this->assertTrue($noteVisit->isLeadSquaredNote());
-        $this->assertStringContainsString('Already in CRM and also on LeadSquared.', (string) $noteVisit->discussion_summary);
+        $this->assertStringContainsString('Already in CRM and also with Central Team.', (string) $noteVisit->discussion_summary);
         $this->assertStringContainsString('Meta Dec Campaign', (string) $noteVisit->discussion_summary);
 
         $timeline = app(LeadTimelineService::class)->forStudent($existing->student);
-        $this->assertTrue($timeline->contains(fn (array $item): bool => $item['label'] === 'LeadSquared' && $item['detail'] === 'CRM + LeadSquared'));
+        $this->assertTrue($timeline->contains(fn (array $item): bool => $item['label'] === 'Central Team' && $item['detail'] === 'CRM + Central Team'));
 
         // Second sync of the same lead should skip without adding a duplicate note
         $this->postJson(route('api.leadsquared.sync'), $payload, ['X-Api-Key' => $key])
@@ -204,7 +209,7 @@ class LeadSquaredSyncTest extends TestCase
         $this->assertSame(StudentStatus::Enrolled, $student->status);
         $this->assertSame(0, Enquiry::query()->count());
         $this->assertSame(1, $student->visits()->count());
-        $this->assertStringContainsString('Already in CRM (Student) and also on LeadSquared.', (string) $student->visits()->first()->discussion_summary);
+        $this->assertStringContainsString('Already in CRM (Student) and also with Central Team.', (string) $student->visits()->first()->discussion_summary);
     }
 
     public function test_manage_contacts_fields_map_class_tag_stream_utm_and_contact_number(): void
@@ -305,5 +310,156 @@ class LeadSquaredSyncTest extends TestCase
         $this->assertStringContainsString('Intent Score: 74', $summary);
         $this->assertStringContainsString('Customer explicitly stated they need to prepare for NIT.', $summary);
         $this->assertStringContainsString('First Call Done: Center enquiry Agra.', $summary);
+    }
+
+    public function test_central_team_tag_latest_modified_ordering_and_extra_columns_capture(): void
+    {
+        $this->assertSame('Central Team', LeadSource::LeadSquared->label());
+        $this->assertSame('leadsquared', LeadSource::LeadSquared->value);
+
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        // Row 1 is newer (12:11 PM), Row 2 is older (10:09 AM) — mimics Smart Views top-to-bottom sync
+        $this->postJson(route('api.leadsquared.sync'), [
+            'source_url' => 'https://in21.leadsquared.com/LeadManagement/SmartViews',
+            'synced_by' => 'Central Team (Smart Views · P2 - Pending Calls)',
+            'leads' => [
+                [
+                    'prospect_id' => 'lsq-uuid-priyanka',
+                    'student_name' => 'Priyanka Swarnkar',
+                    'phone' => '+91-8218951154',
+                    'current_class' => '10th',
+                    'city' => 'Agra',
+                    'contact_source' => 'MTSE',
+                    'contact_score' => '47',
+                    'contact_stage' => 'Prospect',
+                    'created_on' => '05/10/2026 08:29 PM',
+                    'modified_on' => '19/12/2026 12:11 PM',
+                    'page_view' => 'Smart Views · P2 - Pending Calls',
+                    'extra_columns' => [
+                        'Board' => 'CBSE',
+                        'School Name' => 'DPS Agra',
+                    ],
+                ],
+                [
+                    'prospect_id' => 'lsq-uuid-harsh',
+                    'student_name' => 'Harsh',
+                    'phone' => '+91-9368922700',
+                    'current_class' => '12th',
+                    'contact_source' => 'JEE Nurture',
+                    'contact_score' => '450',
+                    'contact_stage' => 'Prospect',
+                    'created_on' => '07/04/2025 12:45 PM',
+                    'modified_on' => '19/12/2026 10:09 AM',
+                    'page_view' => 'Smart Views · P2 - Pending Calls',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 2);
+
+        $orderedNames = Enquiry::query()
+            ->with('student')
+            ->orderByRaw('COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at) desc')
+            ->orderByDesc('enquiries.id')
+            ->get()
+            ->map(fn (Enquiry $e): string => (string) $e->student?->name)
+            ->all();
+
+        // Priyanka (12:11 PM) MUST appear strictly before Harsh (10:09 AM)
+        $this->assertSame(['Priyanka Swarnkar', 'Harsh'], $orderedNames);
+
+        $priyanka = Enquiry::query()->where('leadsquared_prospect_id', 'lsq-uuid-priyanka')->firstOrFail();
+        $this->assertSame('2026-12-19 12:11:00', $priyanka->leadsquared_modified_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('Agra', $priyanka->student->city);
+        $this->assertSame('CBSE', $priyanka->leadsquared_meta['extra_columns']['Board']);
+        $this->assertSame('DPS Agra', $priyanka->leadsquared_meta['extra_columns']['School Name']);
+        $this->assertStringContainsString('Board: CBSE', (string) $priyanka->visits()->first()->discussion_summary);
+        $this->assertStringContainsString('Modified: 19/12/2026 12:11 PM', (string) $priyanka->visits()->first()->discussion_summary);
+
+        // Re-syncing Harsh with a newer Modified On (02:30 PM) from Manage Contacts enriches extra_columns & moves Harsh to top
+        $this->postJson(route('api.leadsquared.sync'), [
+            'source_url' => 'https://in21.leadsquared.com/LeadManagement',
+            'synced_by' => 'Central Team (Manage Contacts)',
+            'leads' => [
+                [
+                    'prospect_id' => 'lsq-uuid-harsh',
+                    'student_name' => 'Harsh',
+                    'phone' => '+91-9368922700',
+                    'stream' => 'JEE',
+                    'utm_source' => 'google',
+                    'modified_on' => '19/12/2026 02:30 PM',
+                    'extra_columns' => [
+                        'Medium' => 'English',
+                    ],
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.updated', 1);
+
+        $reorderedNames = Enquiry::query()
+            ->with('student')
+            ->orderByRaw('COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at) desc')
+            ->orderByDesc('enquiries.id')
+            ->get()
+            ->map(fn (Enquiry $e): string => (string) $e->student?->name)
+            ->all();
+
+        $this->assertSame(['Harsh', 'Priyanka Swarnkar'], $reorderedNames);
+    }
+
+    public function test_all_leads_table_shows_central_team_tag_latest_modified_first_and_easy_filters(): void
+    {
+        Role::query()->firstOrCreate(['name' => RoleName::SuperAdmin->value, 'guard_name' => 'web']);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        $this->postJson(route('api.leadsquared.sync'), [
+            'leads' => [
+                [
+                    'prospect_id' => 'lsq-ui-1',
+                    'student_name' => 'Priyanka Swarnkar',
+                    'phone' => '+91-8218951154',
+                    'stream' => 'NEET',
+                    'current_class' => '10th',
+                    'city' => 'Agra',
+                    'contact_source' => 'MTSE',
+                    'modified_on' => '19/12/2026 12:11 PM',
+                ],
+                [
+                    'prospect_id' => 'lsq-ui-2',
+                    'student_name' => 'Harsh',
+                    'phone' => '+91-9368922700',
+                    'stream' => 'JEE',
+                    'current_class' => '12th',
+                    'city' => 'Mathura',
+                    'utm_source' => 'google',
+                    'modified_on' => '19/12/2026 10:09 AM',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])->assertOk();
+
+        $priyanka = Enquiry::query()->where('leadsquared_prospect_id', 'lsq-ui-1')->firstOrFail();
+        $harsh = Enquiry::query()->where('leadsquared_prospect_id', 'lsq-ui-2')->firstOrFail();
+
+        Livewire::actingAs($admin)
+            ->test(ListEnquiries::class)
+            ->assertOk()
+            ->assertSee('Central Team')
+            ->assertCanSeeTableRecords([$priyanka, $harsh], inOrder: true)
+            ->filterTable('central_team_stream', 'JEE')
+            ->assertCanSeeTableRecords([$harsh])
+            ->assertCanNotSeeTableRecords([$priyanka])
+            ->resetTableFilters()
+            ->filterTable('city', 'Agra')
+            ->assertCanSeeTableRecords([$priyanka])
+            ->assertCanNotSeeTableRecords([$harsh])
+            ->resetTableFilters()
+            ->filterTable('central_team_sub_source', 'MTSE')
+            ->assertCanSeeTableRecords([$priyanka])
+            ->assertCanNotSeeTableRecords([$harsh]);
     }
 }

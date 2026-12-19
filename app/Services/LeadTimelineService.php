@@ -40,7 +40,7 @@ class LeadTimelineService
                             ? 'school_list'
                             : ($visit->isCampusVisit() ? 'campus_visit' : 'visit')),
                     'label' => $visit->isLeadSquaredNote()
-                        ? 'LeadSquared'
+                        ? 'Central Team'
                         : ($visit->isSchoolListNote()
                             ? 'School list'
                             : ($visit->isCampusVisit()
@@ -49,7 +49,7 @@ class LeadTimelineService
                     'occurred_at' => Carbon::parse($visit->visit_date)->startOfDay(),
                     'summary' => $visit->discussion_summary,
                     'detail' => $visit->isLeadSquaredNote()
-                        ? 'CRM + LeadSquared'
+                        ? 'CRM + Central Team'
                         : $visit->remarks,
                     'staff_name' => $visit->staff?->name,
                     'follow_up_at' => $visit->next_follow_up_date

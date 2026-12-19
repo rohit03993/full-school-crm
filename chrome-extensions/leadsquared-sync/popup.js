@@ -88,7 +88,7 @@ syncBtn.addEventListener('click', async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
-      showStatus('Open your LeadSquared Manage Contacts or Smart Views tab first, then click Sync.', 'err');
+      showStatus('Open any LeadSquared contacts page first, then click Sync.', 'err');
       return;
     }
 
@@ -118,7 +118,7 @@ syncAllBtn.addEventListener('click', async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
-      showStatus('Open LeadSquared Manage Contacts or Smart Views first, then click Sync All Pages.', 'err');
+      showStatus('Open any LeadSquared contacts page first, then click Sync All Pages.', 'err');
       return;
     }
 
@@ -158,7 +158,8 @@ syncAllBtn.addEventListener('click', async () => {
         const sampleText = (preview.samples || [])
           .map((s) => `${s.name} (${s.phone})`)
           .join(', ');
-        previewBox.textContent = `Detected ${preview.count} leads on this page: ${sampleText}`;
+        const viewLabel = preview.view ? `[${preview.view}] ` : '';
+        previewBox.textContent = `${viewLabel}Detected ${preview.count} leads: ${sampleText}`;
         previewBox.className = 'status info';
       }
     }
