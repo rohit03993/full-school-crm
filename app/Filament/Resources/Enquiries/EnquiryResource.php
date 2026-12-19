@@ -154,6 +154,33 @@ class EnquiryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.city')
                     ->label('City')
+                    ->state(fn (Enquiry $record): ?string => $record->student?->city ?: ($record->leadsquared_meta['city'] ?? null))
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student.state')
+                    ->label('State')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student.father_name')
+                    ->label('Father Name')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student.email')
+                    ->label('Email')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('student.alternate_mobile')
+                    ->label('Alt. Mobile')
+                    ->formatStateUsing(fn (?string $state): string => CrmAccess::studentMobileLabel(auth()->user(), $state))
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_stream')
+                    ->label('Stream')
+                    ->state(fn (Enquiry $record): ?string => filled($record->leadsquared_meta['stream'] ?? null)
+                        ? strtoupper((string) $record->leadsquared_meta['stream'])
+                        : null)
+                    ->badge()
+                    ->color('info')
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('course_display')
@@ -162,6 +189,74 @@ class EnquiryResource extends Resource
                     ->description(fn (Enquiry $record): ?string => self::formatCourseSubtitle($record))
                     ->limit(32)
                     ->toggleable(),
+                TextColumn::make('meta_contact_source')
+                    ->label('Contact Source')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['contact_source'] ?? $record->leadsquared_meta['contact_origin'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_utm_source')
+                    ->label('UTM Source')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['utm_source'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_stage')
+                    ->label('Contact Stage')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['contact_stage'] ?? null)
+                    ->badge()
+                    ->color('gray')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_score')
+                    ->label('Score')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['contact_score'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_owner')
+                    ->label('Owner')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['owner'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_contact_number')
+                    ->label('Contact #')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['contact_number'] ?? null)
+                    ->fontFamily('mono')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_intent')
+                    ->label('Intent / AI')
+                    ->state(function (Enquiry $record): ?string {
+                        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
+                        $bits = array_filter([
+                            $meta['intent'] ?? null,
+                            filled($meta['intent_score'] ?? null) ? 'Score '.$meta['intent_score'] : null,
+                        ]);
+
+                        return $bits === [] ? null : implode(' · ', $bits);
+                    })
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_page_view')
+                    ->label('Synced View')
+                    ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['page_view'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('meta_extra_columns')
+                    ->label('Other Columns')
+                    ->state(function (Enquiry $record): ?string {
+                        $extra = $record->leadsquared_meta['extra_columns'] ?? null;
+                        if (! is_array($extra) || $extra === []) {
+                            return null;
+                        }
+                        $parts = [];
+                        foreach (array_slice($extra, 0, 4, true) as $k => $v) {
+                            $parts[] = $k.': '.$v;
+                        }
+
+                        return implode(' · ', $parts);
+                    })
+                    ->limit(60)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('websiteForm.name')
                     ->label('Form')
                     ->placeholder('—')
@@ -207,6 +302,24 @@ class EnquiryResource extends Resource
                     ->description(fn (Enquiry $record): ?string => $record->calling_assigned_at
                         ? $record->calling_assigned_at->format('d M Y')
                         : null),
+                TextColumn::make('lead_created_at')
+                    ->label('Date Created')
+                    ->state(fn (Enquiry $record): ?Carbon => $record->leadsquared_created_at ?? $record->created_at)
+                    ->formatStateUsing(fn (?Carbon $state): string => $state ? $state->format('d M Y, h:i A') : '—')
+                    ->description(function (Enquiry $record): ?string {
+                        $dt = $record->leadsquared_created_at ?? $record->created_at;
+
+                        return $dt?->diffForHumans();
+                    })
+                    ->tooltip(fn (Enquiry $record): ?string => ($record->leadsquared_created_at ?? $record->created_at)?->format('d M Y, h:i A'))
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $dir = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+
+                        return $query
+                            ->orderByRaw('COALESCE(enquiries.leadsquared_created_at, enquiries.created_at) '.$dir)
+                            ->orderBy('enquiries.id', $dir);
+                    })
+                    ->toggleable(),
                 TextColumn::make('last_activity_at')
                     ->label('Last Modified')
                     ->state(fn (Enquiry $record): ?Carbon => $record->leadsquared_modified_at ?? $record->created_at)
@@ -292,6 +405,50 @@ class EnquiryResource extends Resource
                             });
                         },
                     )),
+                Filter::make('lead_created_at')
+                    ->label('Date created')
+                    ->schema([
+                        DatePicker::make('from')
+                            ->label('From')
+                            ->native(false),
+                        DatePicker::make('until')
+                            ->label('Until')
+                            ->native(false),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(
+                                $data['from'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereRaw(
+                                    'DATE(COALESCE(enquiries.leadsquared_created_at, enquiries.created_at)) >= ?',
+                                    [Carbon::parse($date)->toDateString()],
+                                ),
+                            )
+                            ->when(
+                                $data['until'] ?? null,
+                                fn (Builder $query, $date): Builder => $query->whereRaw(
+                                    'DATE(COALESCE(enquiries.leadsquared_created_at, enquiries.created_at)) <= ?',
+                                    [Carbon::parse($date)->toDateString()],
+                                ),
+                            );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if (filled($data['from'] ?? null)) {
+                            $indicators[] = Indicator::make(
+                                'Created from '.Carbon::parse($data['from'])->format('d M Y'),
+                            )->removeField('from');
+                        }
+
+                        if (filled($data['until'] ?? null)) {
+                            $indicators[] = Indicator::make(
+                                'Created until '.Carbon::parse($data['until'])->format('d M Y'),
+                            )->removeField('until');
+                        }
+
+                        return $indicators;
+                    }),
                 Filter::make('modified_at')
                     ->label('Modified / Activity date')
                     ->schema([

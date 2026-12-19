@@ -52,6 +52,11 @@
                             <span class="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">
                                 {{ $status->label() }}
                             </span>
+                            @if (($leadSources['latest_source'] ?? null) === \App\Enums\LeadSource::LeadSquared)
+                                <span class="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                                    Central Team
+                                </span>
+                            @endif
                             @include('filament.pages.partials.student-sibling-links', ['siblings' => $siblings ?? collect()])
                         </div>
 

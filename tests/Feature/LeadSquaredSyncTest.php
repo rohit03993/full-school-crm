@@ -330,6 +330,9 @@ class LeadSquaredSyncTest extends TestCase
                     'student_name' => 'Priyanka Swarnkar',
                     'phone' => '+91-8218951154',
                     'current_class' => '10th',
+                    'school_name' => 'DPS Agra',
+                    'address' => 'Civil Lines',
+                    'pincode' => '282002',
                     'city' => 'Agra',
                     'contact_source' => 'MTSE',
                     'contact_score' => '47',
@@ -339,7 +342,7 @@ class LeadSquaredSyncTest extends TestCase
                     'page_view' => 'Smart Views · P2 - Pending Calls',
                     'extra_columns' => [
                         'Board' => 'CBSE',
-                        'School Name' => 'DPS Agra',
+                        'Target Exam' => 'NEET 2028',
                     ],
                 ],
                 [
@@ -372,9 +375,13 @@ class LeadSquaredSyncTest extends TestCase
 
         $priyanka = Enquiry::query()->where('leadsquared_prospect_id', 'lsq-uuid-priyanka')->firstOrFail();
         $this->assertSame('2026-12-19 12:11:00', $priyanka->leadsquared_modified_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-05 20:29:00', $priyanka->leadsquared_created_at?->format('Y-m-d H:i:s'));
         $this->assertSame('Agra', $priyanka->student->city);
+        $this->assertSame('Civil Lines', $priyanka->student->address);
+        $this->assertSame('282002', $priyanka->student->pincode);
+        $this->assertSame('DPS Agra', $priyanka->schoolTag?->name);
         $this->assertSame('CBSE', $priyanka->leadsquared_meta['extra_columns']['Board']);
-        $this->assertSame('DPS Agra', $priyanka->leadsquared_meta['extra_columns']['School Name']);
+        $this->assertSame('NEET 2028', $priyanka->leadsquared_meta['extra_columns']['Target Exam']);
         $this->assertStringContainsString('Board: CBSE', (string) $priyanka->visits()->first()->discussion_summary);
         $this->assertStringContainsString('Modified: 19/12/2026 12:11 PM', (string) $priyanka->visits()->first()->discussion_summary);
 
@@ -428,6 +435,7 @@ class LeadSquaredSyncTest extends TestCase
                     'current_class' => '10th',
                     'city' => 'Agra',
                     'contact_source' => 'MTSE',
+                    'created_on' => '05/10/2026 08:29 PM',
                     'modified_on' => '19/12/2026 12:11 PM',
                 ],
                 [
@@ -438,6 +446,7 @@ class LeadSquaredSyncTest extends TestCase
                     'current_class' => '12th',
                     'city' => 'Mathura',
                     'utm_source' => 'google',
+                    'created_on' => '07/04/2025 12:45 PM',
                     'modified_on' => '19/12/2026 10:09 AM',
                 ],
             ],
@@ -450,6 +459,7 @@ class LeadSquaredSyncTest extends TestCase
             ->test(ListEnquiries::class)
             ->assertOk()
             ->assertSee('Central Team')
+            ->assertSee('05 Oct 2026, 08:29 PM')
             ->assertCanSeeTableRecords([$priyanka, $harsh], inOrder: true)
             ->filterTable('central_team_stream', 'JEE')
             ->assertCanSeeTableRecords([$harsh])

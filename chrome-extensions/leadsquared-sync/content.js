@@ -2,7 +2,7 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.3.1';
+  const EXT_VERSION = '1.3.4';
   const IS_TOP_FRAME = window.self === window.top;
 
   // If this is a SAME-ORIGIN child iframe, the top frame's content.js already reads our DOM
@@ -29,6 +29,11 @@
   let bootstrapTimer = null;
   let bootstrapAttempts = 0;
   let isSyncing = false;
+  let isAllPagesSyncing = false;
+  let isEnriching = false;
+  let stopRequested = false;
+  let activeAbortController = null;
+  let enrichGeneration = 0;
   let childFrameHasLeads = false;
   let cachedConfig = {
     crmUrl: '',
@@ -228,8 +233,11 @@
     }
     if (h === 'stream' || h.includes('stream')) return 'stream';
     if (h.includes('current class') || h === 'class' || h === 'student class' || h === 'grade') return 'current_class';
+    if (h === 'school' || h.includes('school name') || h.includes('current school')) return 'school_name';
     if (h.includes('utm_source') || h.includes('utm source')) return 'utm_source';
     if (h === 'course' || h.includes('course')) return 'course';
+    if (h === 'address' || h.includes('street address')) return 'address';
+    if (h === 'pincode' || h === 'pin code' || h === 'zip' || h === 'postal code') return 'pincode';
     if (h === 'city' || h === 'place' || h.includes('city')) return 'city';
     if (h === 'state' || h.includes('state')) return 'state';
     if (h.includes('contact origin') || h === 'origin') return 'contact_origin';
@@ -824,9 +832,63 @@
       mapped.objection_concern = mapped.objection_concern || extractJsonStr(['mx_Objection_Concern_ZipAI']);
       mapped.scholarship = mapped.scholarship || extractJsonStr(['mx_Scholarship']);
       mapped.owner = mapped.owner || extractJsonStr(['OwnerIdName', 'OwnerName']);
+      mapped.school_name = mapped.school_name || extractJsonStr(['mx_School_Name', 'mx_School', 'mx_Current_School']);
+      mapped.address = mapped.address || extractJsonStr(['mx_Address', 'Address1', 'Address']);
+      mapped.pincode = mapped.pincode || extractJsonStr(['mx_Pin_Code', 'mx_Pincode', 'mx_Zip', 'Zip']);
+      mapped.source_campaign = mapped.source_campaign || extractJsonStr(['SourceCampaign', 'SourceContent']);
       mapped.created_on = mapped.created_on || extractJsonStr(['CreatedOn']);
       mapped.modified_on =
         mapped.modified_on || extractJsonStr(['ModifiedOn', 'LastModifiedOn', 'ProspectActivityDate_Max']);
+
+      // Automatically capture ANY other non-empty mx_* custom fields from LeadSquared's embedded JSON!
+      const handledMxKeys = new Set([
+        'mx_student_phone_number',
+        'mx_alternate_phone_number',
+        'mx_fathers_name',
+        'mx_father_name',
+        'mx_stream',
+        'mx_current_class',
+        'mx_class',
+        'mx_course',
+        'mx_course_name',
+        'mx_city',
+        'mx_place',
+        'mx_state',
+        'mx_utm_source',
+        'mx_intent',
+        'mx_intent_score_zipai',
+        'mx_call_quality_score_zipai',
+        'mx_intent_justification_zipai',
+        'mx_objection_concern_zipai',
+        'mx_scholarship',
+        'mx_school_name',
+        'mx_school',
+        'mx_current_school',
+        'mx_address',
+        'mx_pin_code',
+        'mx_pincode',
+        'mx_zip'
+      ]);
+      const mxRegex = /["'](mx_[A-Za-z0-9_]{2,60})["']\s*:\s*["']([^"'\\]{1,280})["']/g;
+      let mxMatch;
+      let mxCaptured = 0;
+      while ((mxMatch = mxRegex.exec(scripts)) !== null && mxCaptured < 60) {
+        const rawKey = mxMatch[1];
+        const lowerKey = rawKey.toLowerCase();
+        if (handledMxKeys.has(lowerKey)) continue;
+        if (/(?:id|guid|uuid|token|hash|url|json|html|script|password|secret|flag)$/i.test(lowerKey)) continue;
+        const val = cleanText(mxMatch[2].replace(/\\n/g, ' ').replace(/\\u0026/g, '&'));
+        if (isEmptyDisplay(val) || UUID_REGEX.test(val) || /^(true|false)$/i.test(val)) continue;
+        const prettyLabel = rawKey
+          .replace(/^mx_/i, '')
+          .replace(/_/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (prettyLabel && !mapped.extra_columns[prettyLabel]) {
+          mapped.extra_columns[prettyLabel] = val;
+          mxCaptured++;
+        }
+      }
     }
 
     const activityNodes = Array.from(
@@ -852,7 +914,7 @@
     const out = {};
     let count = 0;
     for (const [k, v] of Object.entries(extra)) {
-      if (count >= 25) break;
+      if (count >= 80) break;
       const key = cleanText(k).slice(0, 80);
       const val = cleanText(v).slice(0, 300);
       if (!key || isEmptyDisplay(val) || isIgnoredHeader(key)) continue;
@@ -905,8 +967,11 @@
       email,
       phone,
       alternate_mobile: extractIndianPhone(mapped.alternate_mobile || ''),
+      address: cleanText(mapped.address || ''),
+      pincode: cleanText(mapped.pincode || ''),
       city: cleanText(mapped.city || ''),
       state: cleanText(mapped.state || ''),
+      school_name: cleanText(mapped.school_name || ''),
       stream: cleanText(mapped.stream || ''),
       current_class: cleanText(mapped.current_class || ''),
       utm_source: cleanText(mapped.utm_source || ''),
@@ -957,67 +1022,191 @@
     return merged;
   }
 
-  async function enrichLeadsFromDetails(leads) {
-    const parser = new DOMParser();
-    const results = [];
-    let fetchedCount = 0;
-
-    for (const lead of leads) {
-      const detailUrl = lead._detail_url;
-      if (!detailUrl) {
-        results.push(lead);
-        continue;
-      }
-
+  function applyCachedEnrichment(leads) {
+    return leads.map((lead) => {
       const cacheKey = `${ENRICH_CACHE_PREFIX}${lead.prospect_id || lead.phone}`;
       try {
         const cachedRaw = sessionStorage.getItem(cacheKey);
         if (cachedRaw) {
-          results.push(mergeEnrichment(lead, JSON.parse(cachedRaw)));
-          continue;
+          return mergeEnrichment(lead, JSON.parse(cachedRaw));
         }
       } catch {
         // ignore storage errors
       }
+      return lead;
+    });
+  }
 
-      if (fetchedCount >= 30) {
-        results.push(lead);
-        continue;
+  async function sendLeadsInChunks(leads, chunkSize = 100, progressPrefix = 'Sending') {
+    const totals = {
+      received: 0,
+      created: 0,
+      updated: 0,
+      existing_noted: 0,
+      already_synced: 0,
+      invalid: 0
+    };
+    let lastResponse = null;
+
+    for (let i = 0; i < leads.length; i += chunkSize) {
+      if (stopRequested) {
+        return {
+          success: true,
+          stopped: true,
+          message: `Sync stopped (${totals.received}/${leads.length} sent).`,
+          summary: totals
+        };
       }
 
-      try {
-        setPillStatus(
-          `Fetching details (${fetchedCount + 1}/${Math.min(leads.length, 30)}): ${lead.student_name}...`,
-          'busy'
-        );
-        const res = await fetch(detailUrl, { credentials: 'same-origin' });
-        if (res.ok) {
-          const html = await res.text();
-          const doc = parser.parseFromString(html, 'text/html');
-          const parsed = parseDetailsDocument(doc, detailUrl);
-          if (parsed) {
-            delete parsed._detail_url;
-            try {
-              sessionStorage.setItem(cacheKey, JSON.stringify(parsed));
-            } catch {
-              // ignore quota
-            }
-            results.push(mergeEnrichment(lead, parsed));
-          } else {
-            results.push(lead);
-          }
-        } else {
-          results.push(lead);
+      const chunk = leads.slice(i, i + chunkSize).map(({ _detail_url, ...clean }) => clean);
+      const sentSoFar = Math.min(i + chunk.length, leads.length);
+      if (progressPrefix) {
+        setPillStatus(`${progressPrefix} ${sentSoFar}/${leads.length} leads to CRM...`, 'busy');
+      }
+
+      const response = await chrome.runtime.sendMessage({
+        type: 'LSQ_SYNC_LEADS',
+        payload: {
+          leads: chunk,
+          sourceUrl: window.location.href,
+          syncedBy: detectLoggedInLabel()
         }
-      } catch {
-        results.push(lead);
+      });
+
+      if (!response?.success) {
+        return response || { success: false, message: 'CRM sync failed.' };
       }
 
-      fetchedCount++;
-      await new Promise((r) => setTimeout(r, 140));
+      lastResponse = response;
+      const s = response.summary || {};
+      totals.received += s.received || chunk.length;
+      totals.created += s.created || 0;
+      totals.updated += s.updated || 0;
+      totals.existing_noted += s.existing_noted || 0;
+      totals.already_synced += s.already_synced || 0;
+      totals.invalid += s.invalid || 0;
     }
 
-    return results.map(({ _detail_url, ...clean }) => clean);
+    const parts = [];
+    if (totals.created) parts.push(`${totals.created} new`);
+    if (totals.updated) parts.push(`${totals.updated} updated`);
+    if (totals.existing_noted) parts.push(`${totals.existing_noted} noted`);
+    if (totals.already_synced) parts.push(`${totals.already_synced} up to date`);
+
+    return {
+      success: true,
+      message: parts.length > 0 ? `Synced ${leads.length} leads: ${parts.join(', ')}.` : lastResponse?.message || 'Sync complete.',
+      summary: totals
+    };
+  }
+
+  async function fetchOneDetail(lead, parser) {
+    const detailUrl = lead._detail_url;
+    if (!detailUrl) return null;
+
+    const cacheKey = `${ENRICH_CACHE_PREFIX}${lead.prospect_id || lead.phone}`;
+    try {
+      const cachedRaw = sessionStorage.getItem(cacheKey);
+      if (cachedRaw) return null; // already cached & sent in phase 1
+    } catch {
+      // ignore
+    }
+
+    try {
+      const res = await fetch(detailUrl, {
+        credentials: 'same-origin',
+        signal: activeAbortController ? activeAbortController.signal : undefined
+      });
+      if (!res.ok) return null;
+      const html = await res.text();
+      const doc = parser.parseFromString(html, 'text/html');
+      const parsed = parseDetailsDocument(doc, detailUrl);
+      if (!parsed) return null;
+      delete parsed._detail_url;
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(parsed));
+      } catch {
+        // ignore quota
+      }
+      return mergeEnrichment(lead, parsed);
+    } catch {
+      return null;
+    }
+  }
+
+  async function enrichLeadsInBackground(rawLeads, generation) {
+    const candidates = rawLeads.filter((l) => {
+      if (!l._detail_url) return false;
+      const cacheKey = `${ENRICH_CACHE_PREFIX}${l.prospect_id || l.phone}`;
+      try {
+        return !sessionStorage.getItem(cacheKey);
+      } catch {
+        return true;
+      }
+    });
+
+    if (candidates.length === 0) return;
+
+    isEnriching = true;
+    activeAbortController = new AbortController();
+    updateStopButtonVisibility();
+
+    const parser = new DOMParser();
+    const total = candidates.length;
+    const concurrency = 4;
+    const flushEvery = 25;
+    let processed = 0;
+    let pendingBatch = [];
+    let totalEnriched = 0;
+
+    try {
+      for (let i = 0; i < candidates.length; i += concurrency) {
+        if (generation !== enrichGeneration || stopRequested) return;
+
+        const slice = candidates.slice(i, i + concurrency);
+        const settled = await Promise.all(slice.map((lead) => fetchOneDetail(lead, parser)));
+
+        if (generation !== enrichGeneration || stopRequested) return;
+
+        processed += slice.length;
+        for (const item of settled) {
+          if (item) {
+            pendingBatch.push(item);
+            totalEnriched++;
+          }
+        }
+
+        if (!isSyncing) {
+          setPillStatus(
+            `v${EXT_VERSION} · ${rawLeads.length} synced · full details ${processed}/${total}...`,
+            'busy'
+          );
+        }
+
+        if (pendingBatch.length >= flushEvery || i + concurrency >= candidates.length) {
+          if (pendingBatch.length > 0 && !stopRequested) {
+            const toSend = pendingBatch;
+            pendingBatch = [];
+            await sendLeadsInChunks(toSend, 50, '');
+          }
+        }
+
+        await new Promise((r) => setTimeout(r, 80));
+      }
+
+      if (generation === enrichGeneration && !isSyncing && !stopRequested) {
+        setPillStatus(
+          `v${EXT_VERSION} · All ${rawLeads.length} leads synced${totalEnriched > 0 ? ` (+${totalEnriched} full details)` : ''}`,
+          'success'
+        );
+      }
+    } finally {
+      if (generation === enrichGeneration) {
+        isEnriching = false;
+        activeAbortController = null;
+        updateStopButtonVisibility();
+      }
+    }
   }
 
   function extractVisibleLeads() {
@@ -1121,6 +1310,30 @@
   let pillEl = null;
   let statusEl = null;
   let syncBtnEl = null;
+  let stopBtnEl = null;
+
+  function updateStopButtonVisibility() {
+    if (!stopBtnEl) return;
+    const active = isSyncing || isAllPagesSyncing || isEnriching;
+    stopBtnEl.style.display = active ? 'inline-flex' : 'none';
+  }
+
+  function requestStopSync() {
+    stopRequested = true;
+    enrichGeneration++;
+    isEnriching = false;
+    if (activeAbortController) {
+      try {
+        activeAbortController.abort();
+      } catch {
+        // ignore
+      }
+      activeAbortController = null;
+    }
+    updateStopButtonVisibility();
+    setPillStatus(`v${EXT_VERSION} · Sync stopped`, 'neutral');
+    return { success: true, stopped: true, message: 'Sync stopped.' };
+  }
 
   function hidePill() {
     if (pillEl) {
@@ -1186,9 +1399,31 @@
       runSync({ force: true, source: 'manual' });
     });
 
+    stopBtnEl = document.createElement('button');
+    stopBtnEl.type = 'button';
+    stopBtnEl.textContent = 'Stop';
+    Object.assign(stopBtnEl.style, {
+      display: 'none',
+      alignItems: 'center',
+      border: 'none',
+      borderRadius: '999px',
+      padding: '5px 10px',
+      background: '#dc2626',
+      color: '#ffffff',
+      fontWeight: '600',
+      fontSize: '12px',
+      cursor: 'pointer'
+    });
+
+    stopBtnEl.addEventListener('click', () => {
+      requestStopSync();
+    });
+
     pillEl.appendChild(statusEl);
     pillEl.appendChild(syncBtnEl);
+    pillEl.appendChild(stopBtnEl);
     document.body.appendChild(pillEl);
+    updateStopButtonVisibility();
   }
 
   function setPillStatus(text, tone = 'neutral') {
@@ -1258,38 +1493,41 @@
       return { success: true, skipped: true, message: `Up to date (${rawLeads.length} contact(s)).` };
     }
 
+    stopRequested = false;
     isSyncing = true;
+    const myGeneration = ++enrichGeneration;
     ensurePill();
+    updateStopButtonVisibility();
     if (syncBtnEl) {
       syncBtnEl.disabled = true;
       syncBtnEl.textContent = 'Syncing...';
     }
 
     try {
-      const leads = isDetailsPage()
-        ? rawLeads.map(({ _detail_url, ...clean }) => clean)
-        : await enrichLeadsFromDetails(rawLeads);
+      // Phase 1: Immediately push ALL visible leads (50, 100, 200, 300+) in chunks of 100!
+      const preparedLeads = isDetailsPage() ? rawLeads : applyCachedEnrichment(rawLeads);
+      const response = await sendLeadsInChunks(preparedLeads, 100, 'Syncing');
 
-      setPillStatus(`Sending ${leads.length} contact(s) to CRM...`, 'busy');
-
-      const response = await chrome.runtime.sendMessage({
-        type: 'LSQ_SYNC_LEADS',
-        payload: {
-          leads,
-          sourceUrl: window.location.href,
-          syncedBy: detectLoggedInLabel()
-        }
-      });
-
-      if (response?.success) {
+      if (response?.stopped) {
+        setPillStatus(`v${EXT_VERSION} · ${response.message}`, 'neutral');
+      } else if (response?.success) {
         lastFingerprint = preFingerprint;
         const s = response.summary || {};
         const bits = [];
         if (s.created) bits.push(`+${s.created} new`);
         if (s.updated) bits.push(`${s.updated} updated`);
         if (s.existing_noted) bits.push(`${s.existing_noted} noted`);
-        if (bits.length === 0) bits.push(`${leads.length} up to date`);
-        setPillStatus(`v${EXT_VERSION} Synced: ${bits.join(', ')}`, 'success');
+        if (bits.length === 0) bits.push(`${preparedLeads.length} up to date`);
+        setPillStatus(`v${EXT_VERSION} Synced ${preparedLeads.length} leads (${bits.join(', ')})`, 'success');
+
+        // Phase 2: Non-blocking background enrichment for ALL leads (no 30 cap!) on single-page syncs
+        if (!isDetailsPage() && source !== 'all-pages' && !stopRequested) {
+          setTimeout(() => {
+            if (!stopRequested) {
+              enrichLeadsInBackground(preparedLeads, myGeneration);
+            }
+          }, 200);
+        }
       } else {
         setPillStatus(response?.message || 'CRM sync failed', 'error');
       }
@@ -1301,6 +1539,7 @@
       return { success: false, message: msg };
     } finally {
       isSyncing = false;
+      updateStopButtonVisibility();
       if (syncBtnEl) {
         syncBtnEl.disabled = false;
         syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
@@ -1313,47 +1552,66 @@
       return runSync({ force: true, source: 'all-pages' });
     }
 
+    stopRequested = false;
+    isAllPagesSyncing = true;
+    updateStopButtonVisibility();
+
     let pagesDone = 0;
     let totalCreated = 0;
     let totalUpdated = 0;
     let totalNoted = 0;
     const seenFingerprints = new Set();
 
-    while (pagesDone < 25) {
-      const currentLeads = extractVisibleLeads();
-      const fp = computeFingerprint(currentLeads);
-      if (currentLeads.length === 0 || seenFingerprints.has(fp)) break;
-      seenFingerprints.add(fp);
+    try {
+      while (pagesDone < 25) {
+        if (stopRequested) break;
 
-      setPillStatus(`Syncing page ${pagesDone + 1} (${currentLeads.length} leads)...`, 'busy');
-      const res = await runSync({ force: true, source: 'all-pages' });
-      if (!res?.success) return res;
+        const currentLeads = extractVisibleLeads();
+        const fp = computeFingerprint(currentLeads);
+        if (currentLeads.length === 0 || seenFingerprints.has(fp)) break;
+        seenFingerprints.add(fp);
 
-      const s = res.summary || {};
-      totalCreated += s.created || 0;
-      totalUpdated += s.updated || 0;
-      totalNoted += s.existing_noted || 0;
-      pagesDone++;
-
-      const nextBtn = findNextPageButton();
-      if (!nextBtn) break;
-
-      nextBtn.click();
-      let changed = false;
-      for (let wait = 0; wait < 25; wait++) {
-        await new Promise((r) => setTimeout(r, 400));
-        const nextFp = computeFingerprint(extractVisibleLeads());
-        if (nextFp && nextFp !== fp) {
-          changed = true;
-          break;
+        setPillStatus(`Syncing page ${pagesDone + 1} (${currentLeads.length} leads)...`, 'busy');
+        const res = await runSync({ force: true, source: 'all-pages' });
+        if (!res?.success || res?.stopped || stopRequested) {
+          if (stopRequested || res?.stopped) break;
+          return res;
         }
-      }
-      if (!changed) break;
-    }
 
-    const msg = `Synced ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`;
-    setPillStatus(`v${EXT_VERSION} ${msg}`, 'success');
-    return { success: true, message: msg };
+        const s = res.summary || {};
+        totalCreated += s.created || 0;
+        totalUpdated += s.updated || 0;
+        totalNoted += s.existing_noted || 0;
+        pagesDone++;
+
+        if (stopRequested) break;
+
+        const nextBtn = findNextPageButton();
+        if (!nextBtn) break;
+
+        nextBtn.click();
+        let changed = false;
+        for (let wait = 0; wait < 25; wait++) {
+          if (stopRequested) break;
+          await new Promise((r) => setTimeout(r, 400));
+          const nextFp = computeFingerprint(extractVisibleLeads());
+          if (nextFp && nextFp !== fp) {
+            changed = true;
+            break;
+          }
+        }
+        if (!changed || stopRequested) break;
+      }
+
+      const msg = stopRequested
+        ? `Stopped after ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`
+        : `Synced ${pagesDone} page(s): +${totalCreated} new, ${totalUpdated} updated, ${totalNoted} noted.`;
+      setPillStatus(`v${EXT_VERSION} ${msg}`, stopRequested ? 'neutral' : 'success');
+      return { success: true, stopped: stopRequested, message: msg };
+    } finally {
+      isAllPagesSyncing = false;
+      updateStopButtonVisibility();
+    }
   }
 
   function scheduleBootstrapScan() {
@@ -1438,6 +1696,7 @@
     if (window.location.href !== lastHref) {
       lastHref = window.location.href;
       lastFingerprint = '';
+      enrichGeneration++;
       if (syncBtnEl) {
         syncBtnEl.textContent = isDetailsPage() ? 'Sync Contact to CRM' : 'Sync to CRM';
       }
@@ -1500,6 +1759,11 @@
       if (leads.length === 0 && childFrameHasLeads) return false;
       runSyncAllPages().then(sendResponse);
       return true;
+    }
+
+    if (message?.type === 'LSQ_STOP_SYNC') {
+      sendResponse(requestStopSync());
+      return false;
     }
 
     if (message?.type === 'LSQ_CONFIG_UPDATED') {

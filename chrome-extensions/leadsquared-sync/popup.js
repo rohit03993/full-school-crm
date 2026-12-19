@@ -6,6 +6,7 @@ const autoRefreshEl = document.getElementById('autoClickRefresh');
 const saveBtn = document.getElementById('saveBtn');
 const syncBtn = document.getElementById('syncBtn');
 const syncAllBtn = document.getElementById('syncAllBtn');
+const stopBtn = document.getElementById('stopBtn');
 const statusBox = document.getElementById('statusBox');
 const previewBox = document.getElementById('previewBox');
 const lastSyncCard = document.getElementById('lastSyncCard');
@@ -136,6 +137,24 @@ syncAllBtn.addEventListener('click', async () => {
   } finally {
     syncAllBtn.disabled = false;
     syncBtn.disabled = false;
+  }
+});
+
+stopBtn.addEventListener('click', async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url || !/leadsquared\.com/i.test(tab.url)) {
+      showStatus('Open your LeadSquared tab to stop an active sync.', 'info');
+      return;
+    }
+
+    const res = await chrome.tabs.sendMessage(tab.id, { type: 'LSQ_STOP_SYNC' });
+    showStatus(res?.message || 'Sync stopped.', 'info');
+  } catch {
+    showStatus('Sync stop signal sent.', 'info');
+  } finally {
+    syncBtn.disabled = false;
+    syncAllBtn.disabled = false;
   }
 });
 

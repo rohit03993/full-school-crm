@@ -135,6 +135,15 @@ body {
   background: #cbd5e1;
 }
 
+.btn.danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn.danger:hover {
+  background: #b91c1c;
+}
+
 .btn:disabled {
   opacity: 0.6;
   cursor: wait;

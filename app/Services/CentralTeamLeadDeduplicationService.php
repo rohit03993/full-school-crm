@@ -217,6 +217,11 @@ class CentralTeamLeadDeduplicationService
             $updates['leadsquared_modified_at'] = $dupMod;
         }
 
+        $dupCreated = $duplicate->leadsquared_created_at;
+        if ($dupCreated instanceof Carbon && ($keeper->leadsquared_created_at === null || $dupCreated->lessThan($keeper->leadsquared_created_at))) {
+            $updates['leadsquared_created_at'] = $dupCreated;
+        }
+
         $keeper->forceFill($updates)->save();
     }
 

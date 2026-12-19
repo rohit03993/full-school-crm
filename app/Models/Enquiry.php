@@ -28,6 +28,7 @@ class Enquiry extends Model
         'leadsquared_prospect_id',
         'leadsquared_meta',
         'leadsquared_modified_at',
+        'leadsquared_created_at',
         'meeting_with_user_id',
         'calling_assigned_at',
         'calling_assigned_by_user_id',
@@ -49,6 +50,7 @@ class Enquiry extends Model
             'custom_data' => 'array',
             'leadsquared_meta' => 'array',
             'leadsquared_modified_at' => 'datetime',
+            'leadsquared_created_at' => 'datetime',
         ];
     }
 

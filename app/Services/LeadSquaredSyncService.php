@@ -216,6 +216,8 @@ class LeadSquaredSyncService
                 'email' => $lead['email'],
                 'mobile' => $mobile,
                 'alternate_mobile' => $lead['alternate_mobile'],
+                'address' => $lead['address'],
+                'pincode' => $lead['pincode'],
                 'city' => $lead['city'],
                 'state' => $lead['state'],
                 'course_id' => $this->resolveCourseId($lead['course']),
@@ -240,7 +242,9 @@ class LeadSquaredSyncService
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
             'leadsquared_modified_at' => $lead['source_modified_at'],
+            'leadsquared_created_at' => $lead['source_created_at'],
             'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
+            'lead_school_tag_id' => $this->resolveSchoolTagId($lead['school_name']),
         ])->save();
 
         return [
@@ -307,6 +311,7 @@ class LeadSquaredSyncService
                         'leadsquared_prospect_id' => $prospectKey,
                         'leadsquared_meta' => $meta,
                         'leadsquared_modified_at' => $lead['source_modified_at'],
+                        'leadsquared_created_at' => $lead['source_created_at'],
                     ])->save();
                 }
 
@@ -372,11 +377,23 @@ class LeadSquaredSyncService
                 $enquiryUpdates['leadsquared_modified_at'] = $lead['source_modified_at'];
             }
 
+            if ($lead['source_created_at'] instanceof Carbon) {
+                $enquiryUpdates['leadsquared_created_at'] = $lead['source_created_at'];
+            }
+
             if ($existingEnquiry->lead_class_tag_id === null) {
                 $classTagId = $this->resolveClassTagId($lead['current_class']);
 
                 if ($classTagId !== null) {
                     $enquiryUpdates['lead_class_tag_id'] = $classTagId;
+                }
+            }
+
+            if ($existingEnquiry->lead_school_tag_id === null) {
+                $schoolTagId = $this->resolveSchoolTagId($lead['school_name']);
+
+                if ($schoolTagId !== null) {
+                    $enquiryUpdates['lead_school_tag_id'] = $schoolTagId;
                 }
             }
 
@@ -400,6 +417,8 @@ class LeadSquaredSyncService
             'email' => $student->email ?: $lead['email'],
             'mobile' => $mobile,
             'alternate_mobile' => $student->alternate_mobile ?: $lead['alternate_mobile'],
+            'address' => $student->address ?: $lead['address'],
+            'pincode' => $student->pincode ?: $lead['pincode'],
             'city' => $student->city ?: $lead['city'],
             'state' => $student->state ?: $lead['state'],
             'course_id' => $this->resolveCourseId($lead['course']),
@@ -413,7 +432,9 @@ class LeadSquaredSyncService
             'leadsquared_prospect_id' => $prospectKey,
             'leadsquared_meta' => $meta,
             'leadsquared_modified_at' => $lead['source_modified_at'],
+            'leadsquared_created_at' => $lead['source_created_at'],
             'lead_class_tag_id' => $this->resolveClassTagId($lead['current_class']),
+            'lead_school_tag_id' => $this->resolveSchoolTagId($lead['school_name']),
         ])->save();
 
         return [
@@ -462,6 +483,14 @@ class LeadSquaredSyncService
             }
         }
 
+        if ($enquiry->lead_school_tag_id === null) {
+            $schoolTagId = $this->resolveSchoolTagId($lead['school_name']);
+
+            if ($schoolTagId !== null) {
+                $updates['lead_school_tag_id'] = $schoolTagId;
+            }
+        }
+
         if (filled($lead['course']) && $enquiry->course_id === DefaultCourse::undecided()->id) {
             $resolvedCourseId = $this->resolveCourseId($lead['course']);
 
@@ -499,6 +528,13 @@ class LeadSquaredSyncService
             && ($enquiry->leadsquared_modified_at === null || $incomingModifiedAt->greaterThan($enquiry->leadsquared_modified_at))
         ) {
             $updates['leadsquared_modified_at'] = $incomingModifiedAt;
+            $changed = true;
+        }
+
+        $incomingCreatedAt = $lead['source_created_at'] ?? null;
+
+        if ($incomingCreatedAt instanceof Carbon && $enquiry->leadsquared_created_at === null) {
+            $updates['leadsquared_created_at'] = $incomingCreatedAt;
             $changed = true;
         }
 
@@ -609,6 +645,14 @@ class LeadSquaredSyncService
             $updates['state'] = $lead['state'];
         }
 
+        if (blank($student->address) && filled($lead['address'])) {
+            $updates['address'] = $lead['address'];
+        }
+
+        if (blank($student->pincode) && filled($lead['pincode'])) {
+            $updates['pincode'] = $lead['pincode'];
+        }
+
         if ($updates !== []) {
             $student->update($updates);
 
@@ -689,7 +733,7 @@ class LeadSquaredSyncService
 
         if (isset($raw['extra_columns']) && is_array($raw['extra_columns'])) {
             foreach ($raw['extra_columns'] as $colKey => $colVal) {
-                if (count($extraColumns) >= 25) {
+                if (count($extraColumns) >= 80) {
                     break;
                 }
 
@@ -704,8 +748,9 @@ class LeadSquaredSyncService
 
         $createdOn = $this->truncate($this->cleanText($raw['created_on'] ?? null), 60);
         $modifiedOn = $this->truncate($this->cleanText($raw['modified_on'] ?? null), 60);
+        $sourceCreatedAt = $this->parseLeadSquaredDateTime($createdOn);
         $sourceModifiedAt = $this->parseLeadSquaredDateTime($modifiedOn)
-            ?? $this->parseLeadSquaredDateTime($createdOn);
+            ?? $sourceCreatedAt;
 
         return [
             'prospect_id' => $prospectId,
@@ -715,8 +760,11 @@ class LeadSquaredSyncService
             'email' => $email,
             'mobile' => $mobile,
             'alternate_mobile' => $alternateMobile,
+            'address' => $this->truncate($this->cleanText($raw['address'] ?? null), 255),
+            'pincode' => $this->truncate($this->cleanText($raw['pincode'] ?? null), 20),
             'city' => $this->truncate($city, 120),
             'state' => $this->truncate($state, 120),
+            'school_name' => $this->truncate($this->cleanText($raw['school_name'] ?? $raw['school'] ?? null), 160),
             'stream' => $this->truncate($this->cleanText($raw['stream'] ?? null), 80),
             'current_class' => $this->truncate($this->cleanText($raw['current_class'] ?? $raw['class'] ?? null), 60),
             'utm_source' => $this->truncate($this->cleanText($raw['utm_source'] ?? null), 120),
@@ -734,6 +782,7 @@ class LeadSquaredSyncService
             'owner' => $this->truncate($this->cleanText($raw['owner'] ?? null), 160),
             'created_on' => $createdOn,
             'modified_on' => $modifiedOn,
+            'source_created_at' => $sourceCreatedAt,
             'source_modified_at' => $sourceModifiedAt,
             'source_campaign' => $this->truncate($this->cleanText($raw['source_campaign'] ?? $raw['campaign'] ?? null), 160),
             'page_view' => $this->truncate($this->cleanText($raw['page_view'] ?? null), 120),
@@ -772,6 +821,7 @@ class LeadSquaredSyncService
             'source_campaign' => $lead['source_campaign'],
             'page_view' => $lead['page_view'] ?? null,
             'city' => $lead['city'] ?? null,
+            'school_name' => $lead['school_name'] ?? null,
             'extra_columns' => ($lead['extra_columns'] ?? []) !== [] ? $lead['extra_columns'] : null,
             'recent_notes' => $lead['recent_notes'] !== [] ? $lead['recent_notes'] : null,
             'last_seen_at' => now()->toIso8601String(),
@@ -966,6 +1016,31 @@ class LeadSquaredSyncService
         }
 
         return DefaultCourse::undecided()->id;
+    }
+
+    protected function resolveSchoolTagId(?string $rawSchool): ?int
+    {
+        $clean = $this->cleanText($rawSchool);
+
+        if ($clean === null) {
+            return null;
+        }
+
+        $display = $this->truncate($clean, 120);
+
+        if ($display === null) {
+            return null;
+        }
+
+        return LeadTag::query()->firstOrCreate(
+            [
+                'kind' => LeadTagKind::School->value,
+                'name_key' => mb_strtolower($display),
+            ],
+            [
+                'name' => $display,
+            ],
+        )->id;
     }
 
     protected function resolveClassTagId(?string $rawClass): ?int
