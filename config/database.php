@@ -149,7 +149,13 @@ return [
 
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),
-            'prefix' => env('REDIS_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-database-'),
+            'prefix' => env(
+                'REDIS_PREFIX',
+                Str::slug(
+                    str_replace('.', '_', (string) (parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: env('APP_NAME', 'laravel'))),
+                    '_'
+                ).'_'
+            ),
             'persistent' => env('REDIS_PERSISTENT', false),
         ],
 
