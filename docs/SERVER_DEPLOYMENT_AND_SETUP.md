@@ -41,12 +41,16 @@ php artisan crm:deploy
 ### Step A — Create Site & Database in CloudPanel
 1. Create a new **PHP 8.4 (Laravel)** site for `<institute>.taskbook.co.in` with SSL (Let's Encrypt).
 2. Create a dedicated **MySQL database + user** (1 database per institute).
-3. Under **Site → PHP Settings**, apply safe multi-site PHP-FPM limits (prevents MySQL OOM crashes on 8 GB VPSes):
-   - `pm = ondemand`
-   - `pm.max_children = 30`
-   - `pm.max_requests = 500`
-   - `pm.process_idle_timeout = 20s`
-   - `memory_limit = 512M` (or `768M`)
+3. Apply safe multi-site **PHP-FPM pool limits** via SSH (CloudPanel defaults to `pm.max_children = 250`, which can OOM-kill MySQL during traffic spikes on an 8 GB VPS):
+   ```bash
+   CONF="/etc/php/8.4/fpm/pool.d/<domain>.conf"
+   cp "$CONF" "${CONF}.bak"
+   sed -i 's/^pm\.max_children\s*=.*/pm.max_children = 30/' "$CONF"
+   sed -i 's/^pm\.max_requests\s*=.*/pm.max_requests = 500/' "$CONF"
+   sed -i 's/^pm\.process_idle_timeout\s*=.*/pm.process_idle_timeout = 20s/' "$CONF"
+   php-fpm8.4 -t && systemctl reload php8.4-fpm
+   ```
+   *(Graceful `reload` drops zero active requests. Adjust `pm.max_children` to `50` on a 16 GB VPS.)*
 
 ### Step B — Clone, Install & Configure
 ```bash
@@ -99,7 +103,46 @@ This automatically drives:
 
 ---
 
-## 3. Useful Operations & Health Commands
+## 3. Mandatory VPS Security & Crash-Proofing Checklist (Run Once Per New Server)
+
+Run these once whenever provisioning a **new VPS** for Task Book CRM:
+
+### A. Harden Fail2Ban for SSH (24-Hour Ban After 3 Wrong Attempts, Escalating to 1 Week)
+```bash
+cat <<'EOF' > /etc/fail2ban/jail.d/99-taskbook-sshd.local
+[sshd]
+enabled = true
+maxretry = 3
+findtime = 15m
+bantime = 24h
+bantime.increment = true
+bantime.maxtime = 1w
+EOF
+systemctl restart fail2ban
+sleep 2
+echo "maxretry=$(fail2ban-client get sshd maxretry) | bantime=$(fail2ban-client get sshd bantime)s"
+```
+*(Use a strong 16–20+ char root password or SSH keys. If you ever accidentally trigger a ban, unban via Hostinger Browser Terminal: `fail2ban-client set sshd unbanip <your-ip>`.)*
+
+### B. Verify Firewall, Redis, MySQL & Docker Ports (CRITICAL!)
+Docker ports bound to `0.0.0.0` **bypass UFW** on Linux. Always verify no database (`3306`, `3307`, `5432`, `7496`, `6379`) is exposed publicly:
+```bash
+echo "=== UFW ===" && ufw status
+echo "=== REDIS & MYSQL ===" && ss -tlnp | grep -E ":(3306|3307|5432|7496|6379)\b"
+echo "=== DOCKER PUBLIC ===" && docker ps --format "table {{.Names}}\t{{.Ports}}" 2>/dev/null || true
+```
+- **Rule for any Docker database container** (`docker-compose.yml`): ALWAYS bind to localhost, e.g. `"127.0.0.1:3307:3306"` or `"127.0.0.1:7496:5432"` — NEVER `"3307:3306"`.
+- **Redis (`6379`)** must only bind `127.0.0.1:6379` / `[::1]:6379`.
+
+### C. Optional Edge & Monitoring Protections
+1. **Cloudflare Proxy (Recommended):** Proxy `*.taskbook.co.in` through Cloudflare for free DDoS/WAF + edge caching, then set `TRUSTED_PROXIES=*` in `.env` and run `php artisan config:cache`.
+2. **Vendor Console IP Lock (Optional):** Add `PLATFORM_ALLOWED_IPS=<your-office-ip>` in `.env` to restrict `/_vendor-console` to your IP(s).
+3. **Uptime Monitoring:** Point UptimeRobot / BetterStack at `https://<domain>/up` (every 5 minutes) for instant downtime alerts.
+4. **Per-Institute Student Portal Safety:** Change the default shared portal password under **Setup → Institute settings**, or enable **OTP-Only Login** under WhatsApp settings.
+
+---
+
+## 4. Useful Operations & Health Commands
 
 | Purpose | Command |
 | :--- | :--- |
