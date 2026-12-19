@@ -2,8 +2,19 @@
   if (window.__lsqCrmSyncLoaded) return;
   window.__lsqCrmSyncLoaded = true;
 
-  const EXT_VERSION = '1.3';
+  const EXT_VERSION = '1.3.1';
   const IS_TOP_FRAME = window.self === window.top;
+
+  // If this is a SAME-ORIGIN child iframe, the top frame's content.js already reads our DOM
+  // via getAccessibleDocuments() — exit immediately so the same table is NEVER synced twice!
+  if (!IS_TOP_FRAME) {
+    try {
+      void window.top.document;
+      return;
+    } catch {
+      // Cross-origin iframe — this instance must run and handle its own frame
+    }
+  }
   const PHONE_REGEX = /(?:\+?91[\s\-]?)?([6-9]\d{9})/;
   const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;

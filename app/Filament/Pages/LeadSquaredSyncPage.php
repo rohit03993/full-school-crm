@@ -9,6 +9,7 @@ use App\Filament\Concerns\RequiresCrmPermission;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
 use App\Models\LeadSquaredSyncRun;
+use App\Services\CentralTeamLeadDeduplicationService;
 use App\Services\LeadSquaredSyncSettingsService;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
@@ -101,6 +102,27 @@ class LeadSquaredSyncPage extends Page
             ->send();
     }
 
+    public function mergeDuplicates(CentralTeamLeadDeduplicationService $deduplicator): void
+    {
+        $result = $deduplicator->deduplicate();
+
+        if ($result['duplicates_removed'] > 0) {
+            Notification::make()
+                ->title('Duplicate leads merged')
+                ->body("Merged {$result['duplicates_removed']} duplicate lead(s) across {$result['groups_merged']} mobile number(s). Every captured detail was preserved.")
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('No duplicate Central Team leads found')
+            ->body('Every Central Team mobile number already appears only once.')
+            ->info()
+            ->send();
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -137,6 +159,7 @@ class LeadSquaredSyncPage extends Page
                         'allLeadsUrl' => EnquiryResource::getUrl('index'),
                         'fromLeadSquaredCount' => $fromLeadSquaredCount,
                         'overlapCount' => $overlapCount,
+                        'duplicateCount' => app(CentralTeamLeadDeduplicationService::class)->countDuplicateEnquiries(),
                         'recentRuns' => $recentRuns,
                     ];
                 }),

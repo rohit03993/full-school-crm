@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Central Team (LeadSquared) to CRM Sync",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Syncs contacts and all visible columns from any LeadSquared page (Manage Contacts, Smart Views, Lists, Reports, Contact Details) into your School CRM as Central Team leads.",
   "permissions": [
     "storage",

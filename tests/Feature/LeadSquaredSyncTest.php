@@ -11,6 +11,7 @@ use App\Models\LeadSquaredSyncRun;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\CentralTeamLeadDeduplicationService;
 use App\Services\EnquiryService;
 use App\Services\LeadSquaredSyncSettingsService;
 use App\Services\LeadTimelineService;
@@ -461,5 +462,80 @@ class LeadSquaredSyncTest extends TestCase
             ->filterTable('central_team_sub_source', 'MTSE')
             ->assertCanSeeTableRecords([$priyanka])
             ->assertCanNotSeeTableRecords([$harsh]);
+    }
+
+    public function test_same_mobile_in_batch_and_existing_duplicates_merge_cleanly_to_one_lead(): void
+    {
+        $key = app(LeadSquaredSyncSettingsService::class)->rotateKey();
+
+        // Same mobile appears twice in one batch with complementary columns -> must create only ONE lead
+        $this->postJson(route('api.leadsquared.sync'), [
+            'leads' => [
+                [
+                    'prospect_id' => 'lsq-dup-1',
+                    'student_name' => 'Priyanka Swarnkar',
+                    'phone' => '+91-8218951154',
+                    'current_class' => '10th',
+                    'city' => 'Agra',
+                    'contact_source' => 'MTSE',
+                    'modified_on' => '19/12/2026 12:11 PM',
+                ],
+                [
+                    'prospect_id' => 'lsq-dup-1',
+                    'student_name' => 'Priyanka Swarnkar',
+                    'phone' => '8218951154',
+                    'stream' => 'NEET',
+                    'utm_source' => 'google',
+                    'modified_on' => '19/12/2026 12:11 PM',
+                ],
+            ],
+        ], ['X-Api-Key' => $key])
+            ->assertOk()
+            ->assertJsonPath('summary.created', 1);
+
+        $this->assertSame(1, Enquiry::query()->count());
+        $kept = Enquiry::query()->with('student')->firstOrFail();
+        $this->assertSame('Agra', $kept->student->city);
+        $this->assertSame('NEET', $kept->leadsquared_meta['stream']);
+        $this->assertSame('MTSE', $kept->leadsquared_meta['contact_source']);
+
+        // Simulate a pre-existing race-condition duplicate pair in DB (like before the fix)
+        $dupStudent = Student::query()->create([
+            'name' => 'Priyanka Swarnkar',
+            'mobile' => '8218951154',
+            'email' => 'priyanka@example.com',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
+        Enquiry::query()->create([
+            'student_id' => $dupStudent->id,
+            'enquiry_number' => 'MOT-ENQ-2026-999999',
+            'course_id' => $kept->course_id,
+            'lead_source' => LeadSource::LeadSquared,
+            'leadsquared_prospect_id' => 'lsq-dup-1',
+            'leadsquared_meta' => [
+                'contact_score' => '47',
+                'extra_columns' => ['Board' => 'CBSE'],
+            ],
+            'leadsquared_modified_at' => '2026-12-19 14:00:00',
+        ]);
+
+        $dedup = app(CentralTeamLeadDeduplicationService::class);
+        $this->assertSame(1, $dedup->countDuplicateEnquiries());
+
+        $result = $dedup->deduplicate();
+        $this->assertSame(1, $result['groups_merged']);
+        $this->assertSame(1, $result['duplicates_removed']);
+        $this->assertSame(1, $result['students_cleaned']);
+
+        $this->assertSame(1, Enquiry::query()->activeLeads()->count());
+        $this->assertSame(0, $dedup->countDuplicateEnquiries());
+
+        $kept->refresh();
+        $this->assertSame('priyanka@example.com', $kept->student->email);
+        $this->assertSame('47', $kept->leadsquared_meta['contact_score']);
+        $this->assertSame('CBSE', $kept->leadsquared_meta['extra_columns']['Board']);
+        $this->assertSame('2026-12-19 14:00:00', $kept->leadsquared_modified_at?->format('Y-m-d H:i:s'));
     }
 }

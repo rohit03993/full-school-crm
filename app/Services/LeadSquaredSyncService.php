@@ -17,6 +17,7 @@ use App\Support\CrmCacheInvalidator;
 use App\Support\DefaultCourse;
 use App\Support\IndianMobileNumber;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class LeadSquaredSyncService
@@ -48,7 +49,7 @@ class LeadSquaredSyncService
         ?string $sourceUrl = null,
         ?string $syncedByLabel = null,
     ): array {
-        $rows = array_slice($rows, 0, self::MAX_BATCH_SIZE);
+        $rows = $this->deduplicateBatchRows(array_slice($rows, 0, self::MAX_BATCH_SIZE));
 
         $created = 0;
         $existingNoted = 0;
@@ -148,6 +149,22 @@ class LeadSquaredSyncService
         }
 
         $mobile = $lead['mobile'];
+
+        return $this->withMobileLock($mobile, fn (): array => $this->syncNormalizedLead($lead, $mobile));
+    }
+
+    /**
+     * @param  array<string, mixed>  $lead
+     * @return array{
+     *     status: 'created'|'existing_noted'|'updated'|'already_synced'|'enrolled_noted'|'invalid',
+     *     name: ?string,
+     *     mobile: ?string,
+     *     enquiry_number: ?string,
+     *     reason: ?string,
+     * }
+     */
+    protected function syncNormalizedLead(array $lead, string $mobile): array
+    {
         $prospectKey = $lead['prospect_id'] ?? ('mobile:'.$mobile);
         $meta = $this->metaPayload($lead);
 
@@ -170,6 +187,20 @@ class LeadSquaredSyncService
                         : 'Already synced from Central Team.',
                 ];
             }
+        }
+
+        // Also check any existing enquiry attached to ANY student with this mobile number
+        $existingEnquiryByMobile = Enquiry::query()
+            ->with('student')
+            ->whereHas('student', function ($query) use ($mobile): void {
+                $query->where('mobile', $mobile)
+                    ->orWhere('alternate_mobile', $mobile);
+            })
+            ->orderByDesc('id')
+            ->first();
+
+        if ($existingEnquiryByMobile instanceof Enquiry && $existingEnquiryByMobile->student instanceof Student) {
+            return $this->handleExistingStudent($existingEnquiryByMobile->student, $lead, $prospectKey, $meta);
         }
 
         $student = $this->findStudentByMobile($mobile);
@@ -449,6 +480,16 @@ class LeadSquaredSyncService
                 $existingExtra,
                 is_array($incomingNonEmpty['extra_columns'] ?? null) ? $incomingNonEmpty['extra_columns'] : [],
             );
+        }
+
+        $viewsSeen = array_values(array_unique(array_filter(array_merge(
+            is_array($existingMeta['views_seen'] ?? null) ? $existingMeta['views_seen'] : [],
+            filled($existingMeta['page_view'] ?? null) ? [(string) $existingMeta['page_view']] : [],
+            filled($incomingNonEmpty['page_view'] ?? null) ? [(string) $incomingNonEmpty['page_view']] : [],
+        ))));
+
+        if ($viewsSeen !== []) {
+            $mergedMeta['views_seen'] = array_slice($viewsSeen, 0, 10);
         }
 
         $incomingModifiedAt = $lead['source_modified_at'] ?? null;
@@ -985,6 +1026,84 @@ class LeadSquaredSyncService
         $normalized = preg_replace('/\s+/u', ' ', trim($normalized)) ?? '';
 
         return $normalized === '' ? null : ucwords(mb_strtolower($normalized));
+    }
+
+    /**
+     * Deduplicate rows sharing the same 10-digit mobile within a single incoming batch,
+     * merging non-empty fields so nothing is lost.
+     *
+     * @param  list<mixed>  $rows
+     * @return list<mixed>
+     */
+    protected function deduplicateBatchRows(array $rows): array
+    {
+        $result = [];
+        $mobileIndex = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                $result[] = $row;
+
+                continue;
+            }
+
+            $mobile = IndianMobileNumber::normalize(
+                (string) ($row['phone'] ?? $row['mobile'] ?? $row['student_phone'] ?? '')
+            );
+
+            if ($mobile === null) {
+                $result[] = $row;
+
+                continue;
+            }
+
+            if (! array_key_exists($mobile, $mobileIndex)) {
+                $mobileIndex[$mobile] = count($result);
+                $result[] = $row;
+
+                continue;
+            }
+
+            $existingIdx = $mobileIndex[$mobile];
+            $existing = is_array($result[$existingIdx]) ? $result[$existingIdx] : [];
+
+            foreach ($row as $k => $v) {
+                if ($k === 'extra_columns' && is_array($v)) {
+                    $existing['extra_columns'] = array_merge(
+                        is_array($existing['extra_columns'] ?? null) ? $existing['extra_columns'] : [],
+                        $v,
+                    );
+
+                    continue;
+                }
+
+                if ((! isset($existing[$k]) || $this->cleanText($existing[$k]) === null) && $this->cleanText($v) !== null) {
+                    $existing[$k] = $v;
+                }
+            }
+
+            $result[$existingIdx] = $existing;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Serialize concurrent sync requests for the same mobile number so two browser frames/tabs
+     * can never race and create duplicate leads.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    protected function withMobileLock(string $mobile, callable $callback): mixed
+    {
+        try {
+            return Cache::lock('lsq_sync_mobile:'.$mobile, 15)->block(10, $callback);
+        } catch (\Throwable) {
+            return $callback();
+        }
     }
 
     public function parseLeadSquaredDateTime(?string $raw): ?Carbon

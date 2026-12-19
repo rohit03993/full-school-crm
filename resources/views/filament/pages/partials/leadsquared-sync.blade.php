@@ -44,6 +44,16 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                @if (($duplicateCount ?? 0) > 0)
+                    <button
+                        type="button"
+                        wire:click="mergeDuplicates"
+                        wire:confirm="Safely merge {{ $duplicateCount }} duplicate Central Team lead(s) sharing the same mobile number? All captured details and calls are preserved."
+                        class="inline-flex items-center rounded-lg bg-warning-50 px-3.5 py-2 text-sm font-semibold text-warning-800 ring-1 ring-warning-300 hover:bg-warning-100"
+                    >
+                        Merge {{ $duplicateCount }} duplicate(s)
+                    </button>
+                @endif
                 <a
                     href="{{ $allLeadsUrl }}"
                     class="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50 dark:text-gray-200 dark:ring-white/15 dark:hover:bg-white/5"
