@@ -58,6 +58,11 @@ final class CrmMenuLabels
     }
 
     // —— Leads ——
+    public static function leadsCallingDashboard(): string
+    {
+        return 'Leads & Calling';
+    }
+
     public static function findStudent(): string
     {
         return 'Find student';

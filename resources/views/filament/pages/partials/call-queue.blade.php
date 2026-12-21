@@ -72,13 +72,23 @@
                                 <p class="mt-1 text-sm text-slate-500">Parent: {{ $phoneLead['father_name'] }}</p>
                             @endif
                             <p class="mt-1 text-sm font-medium text-slate-600 dark:text-gray-300">{{ $phoneLead['course'] }} · {{ $phoneLead['status_label'] }}</p>
+                            @if (filled($phoneLead['source_label'] ?? null) || filled($phoneLead['context_line'] ?? null))
+                                <div class="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                                    @if (filled($phoneLead['source_label'] ?? null))
+                                        <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">{{ $phoneLead['source_label'] }}</span>
+                                    @endif
+                                    @if (filled($phoneLead['context_line'] ?? null))
+                                        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">{{ $phoneLead['context_line'] }}</span>
+                                    @endif
+                                </div>
+                            @endif
                             <p class="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-2xl font-bold tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">{{ $phoneLead['mobile_display'] }}</p>
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
                             <div class="rounded-2xl bg-rose-50 px-3 py-2 ring-1 ring-rose-100 dark:bg-rose-500/10 dark:ring-rose-500/20">
                                 <p class="text-[11px] font-semibold uppercase text-rose-700">Failed tries</p>
-                                <p class="text-base font-bold text-rose-950 dark:text-rose-100">{{ $phoneLead['not_connected_attempts_count'] }}/3</p>
+                                <p class="text-base font-bold text-rose-950 dark:text-rose-100">{{ $phoneLead['not_connected_attempts_count'] }}/{{ $phoneLead['max_not_connected_attempts'] ?? 5 }}</p>
                             </div>
                             @if (! empty($phoneLead['is_due_today']) && filled($phoneLead['next_followup_time'] ?? null))
                                 <div class="rounded-2xl bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
@@ -132,7 +142,36 @@
                                 Skip
                             </button>
                         </div>
-                        <a href="{{ $phoneLead['profile_url'] }}" class="block text-center text-sm font-semibold text-primary-600">Open full profile</a>
+
+                        {{-- 1-Tap Fast Missed Call Strip (Mobile) --}}
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                            <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">1-tap missed call (auto-schedules retry)</p>
+                            <div class="mt-2 grid grid-cols-2 gap-1.5">
+                                @foreach ([
+                                    'no_answer' => 'No Answer',
+                                    'busy' => 'Busy (+2h)',
+                                    'switched_off' => 'Switched Off',
+                                    'not_reachable' => 'Not Reachable',
+                                ] as $missVal => $missLabel)
+                                    <button
+                                        type="button"
+                                        wire:click="quickLogMissedCall('{{ $missVal }}')"
+                                        wire:loading.attr="disabled"
+                                        class="min-h-10 touch-manipulation rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 active:scale-[0.98]"
+                                    >
+                                        {{ $missLabel }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-center gap-4 text-sm font-semibold">
+                            <a href="{{ $phoneLead['profile_url'] }}" class="text-primary-600">Open full profile</a>
+                            @if (filled($phoneLead['whatsapp_url'] ?? null))
+                                <span class="text-slate-300">·</span>
+                                <a href="{{ $phoneLead['whatsapp_url'] }}" class="text-emerald-700">WhatsApp chat</a>
+                            @endif
+                        </div>
                     </div>
                 </div>
 
@@ -205,6 +244,16 @@
                     @endif
                     <p class="mt-2 font-mono text-lg font-bold text-primary-600 dark:text-primary-400">{{ $currentLead['mobile_display'] }}</p>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $currentLead['course'] }} · {{ $currentLead['status_label'] }}</p>
+                    @if (filled($currentLead['source_label'] ?? null) || filled($currentLead['context_line'] ?? null))
+                        <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
+                            @if (filled($currentLead['source_label'] ?? null))
+                                <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">{{ $currentLead['source_label'] }}</span>
+                            @endif
+                            @if (filled($currentLead['context_line'] ?? null))
+                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $currentLead['context_line'] }}</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
 
                 <dl class="grid grid-cols-2 gap-3 text-sm">
@@ -214,7 +263,7 @@
                     </div>
                     <div class="rounded-lg bg-gray-50 px-3 py-2 dark:bg-white/5">
                         <dt class="text-xs text-gray-500 dark:text-gray-400">Failed tries</dt>
-                        <dd class="font-semibold text-gray-950 dark:text-white">{{ $currentLead['not_connected_attempts_count'] }}/3</dd>
+                        <dd class="font-semibold text-gray-950 dark:text-white">{{ $currentLead['not_connected_attempts_count'] }}/{{ $currentLead['max_not_connected_attempts'] ?? 5 }}</dd>
                     </div>
                     @if ($currentLead['last_call_at'])
                         <div class="col-span-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-white/5">
@@ -289,15 +338,61 @@
                         Log call result
                     </button>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Tap <strong>Call Now</strong>. Log call result opens only after that. When you return to the CRM, the log form also opens by itself.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Tap <strong>Call Now</strong>. Log call result opens after that, or use a 1-tap missed call button below if nobody answered.</p>
 
-                <div class="flex flex-wrap gap-2">
+                {{-- 1-Tap Fast Missed Call Strip (Desktop) --}}
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">1-tap fast missed call (logs &amp; advances to next lead)</p>
+                    <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        @foreach ([
+                            'no_answer' => 'No Answer',
+                            'busy' => 'Busy (+2h)',
+                            'switched_off' => 'Switched Off',
+                            'not_reachable' => 'Not Reachable',
+                        ] as $missVal => $missLabel)
+                            <button
+                                type="button"
+                                wire:click="quickLogMissedCall('{{ $missVal }}')"
+                                wire:loading.attr="disabled"
+                                class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 dark:border-white/10 dark:bg-gray-900 dark:text-slate-200"
+                            >
+                                {{ $missLabel }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+
+                @if (($recentCalls ?? []) !== [])
+                    <div class="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-white/10 dark:bg-white/[0.02]">
+                        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Recent call history</p>
+                        <div class="mt-2 divide-y divide-slate-100 dark:divide-white/10">
+                            @foreach (array_slice($recentCalls, 0, 3) as $past)
+                                <div class="py-1.5 first:pt-0 last:pb-0">
+                                    <div class="flex items-center justify-between gap-2 text-xs">
+                                        <span class="font-semibold {{ ($past['connected'] ?? false) ? 'text-emerald-700' : 'text-slate-700 dark:text-slate-200' }}">{{ $past['status'] }}@if ($past['by']) · {{ $past['by'] }}@endif</span>
+                                        <span class="text-slate-400">{{ $past['when'] }}</span>
+                                    </div>
+                                    @if ($past['notes'])
+                                        <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{{ $past['notes'] }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-4">
                     <button type="button" wire:click="skipLead" class="text-sm font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
                         Skip to next →
                     </button>
                     <a href="{{ $currentLead['profile_url'] }}" class="text-sm font-semibold text-primary-600 hover:text-primary-500 dark:text-primary-400">
                         Open full profile
                     </a>
+                    @if (filled($currentLead['whatsapp_url'] ?? null))
+                        <a href="{{ $currentLead['whatsapp_url'] }}" class="text-sm font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400">
+                            WhatsApp chat →
+                        </a>
+                    @endif
                 </div>
             </div>
         </div>

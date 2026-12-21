@@ -34,7 +34,13 @@ class CallQueueService
         $limit ??= CrmPagination::PER_PAGE;
 
         return $this->dueQueueQuery($staff)
-            ->with(['enquiries' => fn ($query) => $query->latest()->limit(1), 'enquiries.course', 'enquiries.callingAssignedBy'])
+            ->with([
+                'enquiries' => fn ($query) => $query->latest()->limit(1),
+                'enquiries.course',
+                'enquiries.callingAssignedBy',
+                'enquiries.classTag',
+                'enquiries.schoolTag',
+            ])
             ->withCount([
                 'calls as not_connected_attempts_count' => fn ($query) => $query->whereIn(
                     'call_status',
@@ -58,7 +64,13 @@ class CallQueueService
         $limit ??= CrmPagination::PER_PAGE;
 
         return $this->scheduledQueueQuery($staff)
-            ->with(['enquiries' => fn ($query) => $query->latest()->limit(1), 'enquiries.course', 'enquiries.callingAssignedBy'])
+            ->with([
+                'enquiries' => fn ($query) => $query->latest()->limit(1),
+                'enquiries.course',
+                'enquiries.callingAssignedBy',
+                'enquiries.classTag',
+                'enquiries.schoolTag',
+            ])
             ->withCount([
                 'calls as not_connected_attempts_count' => fn ($query) => $query->whereIn(
                     'call_status',
@@ -220,6 +232,17 @@ class CallQueueService
         $canViewMobile = CrmAccess::canViewStudentMobile(Auth::user());
         $status = $enquiry?->latest_visit_status;
         $followUp = $student->next_call_followup_at;
+        $meta = is_array($enquiry?->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+        $subSource = trim((string) ($meta['contact_source'] ?? $meta['utm_source'] ?? $meta['source_campaign'] ?? ''));
+        $sourceLabel = trim(implode(' · ', array_filter([
+            $enquiry?->lead_source?->label(),
+            $subSource !== '' ? $subSource : null,
+        ])));
+        $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
+        $classVal = $enquiry?->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
+        $classLabel = filled($classVal) ? (ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal) : null;
+        $city = trim((string) ($student->city ?: ($meta['city'] ?? '')));
+        $contextLine = implode(' · ', array_filter([$stream, $classLabel, $city !== '' ? $city : null]));
 
         return [
             'id' => $student->id,
@@ -231,7 +254,9 @@ class CallQueueService
             'mobile_raw' => $canViewMobile ? $mobile : null,
             'can_view_mobile' => $canViewMobile,
             'course' => $enquiry?->course?->name ?? 'Not decided',
-            'status_label' => $status?->label() ?? 'New lead',
+            'source_label' => $sourceLabel !== '' ? $sourceLabel : null,
+            'context_line' => $contextLine !== '' ? $contextLine : null,
+            'status_label' => $status?->label() ?? 'Not Called Yet',
             'total_calls' => (int) $student->total_calls,
             'last_call_notes' => $student->last_call_notes,
             'last_call_at' => $student->last_call_at?->format('d M Y, h:i A'),
@@ -247,7 +272,9 @@ class CallQueueService
             'is_due_today' => $followUp !== null && $followUp->isToday() && (! $student->last_call_at?->isToday() || $followUp->lessThanOrEqualTo(now())),
             'is_scheduled_future' => $followUp !== null && ($followUp->toDateString() > today()->toDateString() || ($followUp->isToday() && $student->last_call_at?->isToday() && $followUp->isFuture())),
             'not_connected_attempts_count' => $this->callLog->failedAttemptsSinceReopen($student),
+            'max_not_connected_attempts' => CallLogService::MAX_NOT_CONNECTED_ATTEMPTS,
             'profile_url' => StudentProfilePage::getUrl(['record' => $student->id]),
+            'whatsapp_url' => StudentProfilePage::getUrl(['record' => $student->id, 'tab' => 'messages']),
         ];
     }
 

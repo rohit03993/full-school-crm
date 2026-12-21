@@ -2,25 +2,28 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HandlesLogCallModal;
+use App\Enums\CallDirection;
+use App\Enums\CallStatus;
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Enums\StaffJobRole;
+use App\Filament\Concerns\HandlesLogCallModal;
 use App\Models\Student;
 use App\Models\StudentCall;
-use App\Support\CrmAccess;
-use App\Support\FeatureGate;
 use App\Services\CallLogService;
 use App\Services\CallQueueService;
+use App\Support\CrmAccess;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
+use App\Support\FeatureGate;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class CallQueuePage extends Page
@@ -164,10 +167,9 @@ class CallQueuePage extends Page
             $pick = $match ?? ($ordered[0] ?? null);
             $this->currentStudentId = $pick['id'] ?? null;
             $this->currentLead = $pick;
-            $this->recentCalls = $this->recentCallsForCurrent();
-        } else {
-            $this->recentCalls = [];
         }
+
+        $this->recentCalls = $this->recentCallsForCurrent();
 
         $this->scheduledLeads = $queue->scheduledQueue($staff, 15)
             ->map(fn (Student $student): array => $queue->leadPayload($student))
@@ -228,6 +230,78 @@ class CallQueuePage extends Page
             ->send();
 
         $this->js("sessionStorage.removeItem('crmCallStartedFor')");
+        $this->currentStudentId = null;
+        $this->dayListPassed = false;
+        $this->refreshQueue($queue);
+    }
+
+    /**
+     * 1-tap missed-call disposition on the Power-Dialer card: logs an outgoing not-connected
+     * attempt, schedules smart retry automatically (or marks Unreachable on the 5th attempt),
+     * and advances directly to the next lead in the queue.
+     */
+    public function quickLogMissedCall(string $statusValue, CallLogService $callLog, CallQueueService $queue): void
+    {
+        if (! $this->currentStudentId) {
+            return;
+        }
+
+        $allowed = [
+            CallStatus::NoAnswer->value,
+            CallStatus::Busy->value,
+            CallStatus::SwitchedOff->value,
+            CallStatus::NotReachable->value,
+        ];
+
+        if (! in_array($statusValue, $allowed, true)) {
+            return;
+        }
+
+        $student = Student::query()->find($this->currentStudentId);
+        $staff = Auth::user();
+
+        if (! $student || ! $staff) {
+            return;
+        }
+
+        try {
+            $call = $callLog->log($student, $staff, [
+                'call_direction' => CallDirection::Outgoing->value,
+                'call_connected' => false,
+                'call_status' => $statusValue,
+            ]);
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('Could not log missed call')
+                ->body(collect($exception->errors())->flatten()->first() ?? 'Please check this lead.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $freshStudent = $student->fresh();
+        $attempts = $callLog->failedAttemptsSinceReopen($freshStudent);
+        $label = CallStatus::from($statusValue)->label();
+
+        if ($freshStudent->is_call_blocked) {
+            Notification::make()
+                ->title("{$label} logged ({$attempts}/".CallLogService::MAX_NOT_CONNECTED_ATTEMPTS.')')
+                ->body($freshStudent->name.' marked Unreachable and moved to Closed / Lost.')
+                ->warning()
+                ->send();
+        } else {
+            $retry = $call->next_followup_at?->format('d M, h:i A');
+            Notification::make()
+                ->title("{$label} logged ({$attempts}/".CallLogService::MAX_NOT_CONNECTED_ATTEMPTS.')')
+                ->body($retry ? "Next retry scheduled for {$retry}." : 'Moved to next lead.')
+                ->success()
+                ->send();
+        }
+
+        $this->showLogCallModal = false;
+        $this->resetLogCallForm();
+        $this->js("sessionStorage.removeItem('crmCallStartedFor'); window.CrmPendingCall?.clearPending?.();");
         $this->currentStudentId = null;
         $this->dayListPassed = false;
         $this->refreshQueue($queue);
