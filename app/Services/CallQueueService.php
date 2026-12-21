@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CallStatus;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Filament\Pages\StudentProfilePage;
 use App\Models\Enquiry;
 use App\Models\Student;
@@ -106,33 +107,43 @@ class CallQueueService
             ->whereNotIn('id', $this->studentIdsExcludedByNotConnectedCap())
             ->whereHas('enquiries', function ($query) use ($staff): void {
                 $query->where('meeting_with_user_id', $staff->id)
-                    ->whereNotNull('calling_assigned_at');
+                    ->whereNotNull('calling_assigned_at')
+                    ->where(function ($statusQuery): void {
+                        $statusQuery->whereNull('latest_visit_status')
+                            ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+                    });
             });
     }
 
     /**
-     * Callable now: uncalled assigned leads, overdue callbacks, or due-today callbacks not yet called today.
+     * Callable now: uncalled assigned leads, overdue callbacks, today's earlier-scheduled
+     * callbacks, or same-day callbacks whose scheduled time has now arrived.
      *
      * @return Builder<Student>
      */
     protected function dueQueueQuery(User $staff): Builder
     {
+        $now = now();
         $today = today();
 
         return $this->assignedLeadQuery($staff)
-            ->where(function ($query) use ($today): void {
+            ->where(function ($query) use ($now, $today): void {
                 $query->where(function ($inner): void {
                     $inner->whereNull('next_call_followup_at')
                         ->where('total_calls', 0);
                 })->orWhere(function ($inner) use ($today): void {
                     $inner->whereNotNull('next_call_followup_at')
                         ->whereDate('next_call_followup_at', '<', $today);
-                })->orWhere(function ($inner) use ($today): void {
+                })->orWhere(function ($inner) use ($now, $today): void {
                     $inner->whereNotNull('next_call_followup_at')
                         ->whereDate('next_call_followup_at', $today)
-                        ->where(function ($called) use ($today): void {
+                        ->where(function ($called) use ($now, $today): void {
                             $called->whereNull('last_call_at')
-                                ->orWhereDate('last_call_at', '<', $today);
+                                ->orWhereDate('last_call_at', '<', $today)
+                                ->orWhere(function ($sameDay) use ($now): void {
+                                    $sameDay->where('next_call_followup_at', '<=', $now)
+                                        ->whereColumn('next_call_followup_at', '>=', 'last_call_at');
+                                });
                         });
                 });
             })
@@ -149,15 +160,28 @@ class CallQueueService
     }
 
     /**
-     * Future-dated callbacks — visible for planning but not in the active call queue.
+     * Future-dated callbacks AND same-day callbacks scheduled for later today — visible for
+     * planning, and automatically move to the due queue once their scheduled time arrives.
      *
      * @return Builder<Student>
      */
     protected function scheduledQueueQuery(User $staff): Builder
     {
+        $now = now();
+        $today = today();
+
         return $this->assignedLeadQuery($staff)
             ->whereNotNull('next_call_followup_at')
-            ->whereDate('next_call_followup_at', '>', today())
+            ->where(function ($query) use ($now, $today): void {
+                $query->whereDate('next_call_followup_at', '>', $today)
+                    ->orWhere(function ($sameDayLater) use ($now, $today): void {
+                        $sameDayLater->whereDate('next_call_followup_at', $today)
+                            ->where('next_call_followup_at', '>', $now)
+                            ->whereNotNull('last_call_at')
+                            ->whereDate('last_call_at', $today)
+                            ->whereColumn('next_call_followup_at', '>', 'last_call_at');
+                    });
+            })
             ->orderBy('next_call_followup_at')
             ->orderBy('name');
     }
@@ -220,9 +244,9 @@ class CallQueueService
             'calling_handoff_note' => $enquiry?->calling_handoff_note,
             'is_new_today' => ($enquiry?->calling_assigned_at?->isToday() ?? false) && (int) $student->total_calls === 0,
             'is_overdue' => $followUp !== null && $followUp->toDateString() < today()->toDateString(),
-            'is_due_today' => $followUp?->isToday() ?? false,
-            'is_scheduled_future' => $followUp !== null && $followUp->toDateString() > today()->toDateString(),
-            'not_connected_attempts_count' => (int) ($student->not_connected_attempts_count ?? 0),
+            'is_due_today' => $followUp !== null && $followUp->isToday() && (! $student->last_call_at?->isToday() || $followUp->lessThanOrEqualTo(now())),
+            'is_scheduled_future' => $followUp !== null && ($followUp->toDateString() > today()->toDateString() || ($followUp->isToday() && $student->last_call_at?->isToday() && $followUp->isFuture())),
+            'not_connected_attempts_count' => $this->callLog->failedAttemptsSinceReopen($student),
             'profile_url' => StudentProfilePage::getUrl(['record' => $student->id]),
         ];
     }
@@ -240,7 +264,7 @@ class CallQueueService
         }
 
         if ($followUp->isToday()) {
-            return 'Due today · '.$followUp->format('h:i A');
+            return ($followUp->isFuture() ? 'Scheduled today · ' : 'Due today · ').$followUp->format('h:i A');
         }
 
         $days = (int) today()->diffInDays($followUp->toDateString());
@@ -254,11 +278,23 @@ class CallQueueService
      */
     protected function studentIdsExcludedByNotConnectedCap(): Collection
     {
-        return StudentCall::query()
+        $candidateIds = StudentCall::query()
             ->select('student_id')
             ->whereIn('call_status', CallStatus::notConnectedValues())
             ->groupBy('student_id')
             ->havingRaw('COUNT(*) >= ?', [CallLogService::MAX_NOT_CONNECTED_ATTEMPTS])
             ->pluck('student_id');
+
+        if ($candidateIds->isEmpty()) {
+            return collect();
+        }
+
+        return Student::query()
+            ->whereIn('id', $candidateIds)
+            ->where('is_call_blocked', false)
+            ->get(['id', 'custom_data'])
+            ->filter(fn (Student $student): bool => $this->callLog->failedAttemptsSinceReopen($student) >= CallLogService::MAX_NOT_CONNECTED_ATTEMPTS)
+            ->pluck('id')
+            ->values();
     }
 }

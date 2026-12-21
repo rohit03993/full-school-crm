@@ -596,7 +596,7 @@ class EnquiryFormSchema
      */
     protected static function visitStatusOptions(): array
     {
-        return collect(VisitStatus::cases())
+        return collect(VisitStatus::callableOutcomes())
             ->mapWithKeys(fn (VisitStatus $status) => [$status->value => $status->label()])
             ->all();
     }

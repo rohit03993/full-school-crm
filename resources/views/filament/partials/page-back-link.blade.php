@@ -1,5 +1,5 @@
 @php
-    $back = \App\Support\CrmBackLink::forScopes($scopes ?? []);
+    $back = $backOverride ?? \App\Support\CrmBackLink::forScopes($scopes ?? []);
 
     $plain = static function (mixed $value): ?string {
         if ($value instanceof \Illuminate\Contracts\Support\Htmlable) {

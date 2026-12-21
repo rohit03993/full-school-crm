@@ -307,7 +307,7 @@ class LeadBulkImportService
             'alternate_mobile' => $alternate,
             'discussion_summary' => $summary,
             'remarks' => Visit::SCHOOL_LIST_IMPORT_REMARKS,
-            'visit_status' => VisitStatus::Interested->value,
+            'visit_status' => VisitStatus::NotCalled->value,
             'enquiry_number' => $enquiryNumber,
         ];
 

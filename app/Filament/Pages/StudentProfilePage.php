@@ -1031,7 +1031,36 @@ class StudentProfilePage extends Page
         $timelineService = app(\App\Services\LeadTimelineService::class);
 
         $this->visitSequenceById = $timelineService->visitSequenceMap($this->record);
-        $this->leadTimeline = $timelineService->forStudent($this->record);
+        $this->leadTimeline = $timelineService->campusVisitsForStudent($this->record);
+    }
+
+    public function reopenClosedLead(): void
+    {
+        if (! CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)) {
+            Notification::make()
+                ->title('Permission required')
+                ->body('Only managers or super admins can reopen a closed lead.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $actor = Auth::user();
+
+        if (! $actor instanceof User) {
+            return;
+        }
+
+        app(CallLogService::class)->reopenLead($this->record, $actor);
+        \App\Filament\Resources\Enquiries\Pages\ListEnquiries::flushTabCountsCache();
+        $this->refreshRecord();
+
+        Notification::make()
+            ->title('Lead reopened')
+            ->body('Calling has been unblocked and this lead is back in the active leads list.')
+            ->success()
+            ->send();
     }
 
     public function loadCasesTab(): void
@@ -4700,6 +4729,10 @@ class StudentProfilePage extends Page
                                     'visitsTabLoaded' => $this->visitsTabLoaded,
                                     'leadTimeline' => $this->leadTimeline,
                                     'record' => $this->record,
+                                    'canAddVisit' => $this->licensed(LicenseFeature::Enquiries)
+                                        && $this->userCan(CrmPermission::LeadsCall)
+                                        && ($this->record->enquiries->isNotEmpty() || $this->record->activeEnrollment !== null)
+                                        && $this->record->status !== StudentStatus::Dropped,
                                 ]),
                         ]),
                     'calls' => Tab::make('Calls')

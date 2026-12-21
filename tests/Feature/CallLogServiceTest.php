@@ -197,24 +197,40 @@ class CallLogServiceTest extends TestCase
         $this->assertNull($call->call_purpose);
     }
 
-    public function test_three_not_connected_calls_block_student(): void
+    public function test_five_not_connected_calls_block_student_and_mark_unreachable(): void
     {
         $staff = $this->createStaffUser();
         $student = $this->createLeadStudent($staff);
         $service = app(CallLogService::class);
 
-        foreach (['no_answer', 'busy', 'switched_off'] as $status) {
+        foreach (['no_answer', 'busy', 'switched_off', 'not_reachable'] as $status) {
             $service->log($student->fresh(), $staff, [
                 'call_connected' => false,
                 'call_status' => $status,
             ]);
         }
 
+        // Still callable after 4 failed attempts
         $student->refresh();
+        $this->assertFalse($student->is_call_blocked);
+        $this->assertSame(4, $student->total_calls);
+        $this->assertTrue($student->isCallable());
+
+        // 5th failed attempt blocks the lead and marks it Unreachable
+        $service->log($student->fresh(), $staff, [
+            'call_connected' => false,
+            'call_status' => 'no_answer',
+        ]);
+
+        $student->refresh();
+        $enquiry = $student->enquiries()->latest()->firstOrFail();
 
         $this->assertTrue($student->is_call_blocked);
-        $this->assertSame(3, $student->total_calls);
+        $this->assertSame('max_not_connected_attempts', $student->call_blocked_reason);
+        $this->assertSame(5, $student->total_calls);
         $this->assertFalse($student->isCallable());
+        $this->assertSame(VisitStatus::Unreachable, $enquiry->latest_visit_status);
+        $this->assertNull($student->next_call_followup_at);
     }
 
     protected function createStaffUser(string $name = 'Telecaller One'): User

@@ -119,4 +119,39 @@ class Enquiry extends Model
                     ->orWhere('latest_visit_status', '!=', VisitStatus::Joined);
             });
     }
+
+    /**
+     * Callable / active pipeline leads — excludes closed/lost (Not Interested, Unreachable)
+     * and call-blocked leads so the main calling lists stay clean.
+     *
+     * @param  Builder<Enquiry>  $query
+     * @return Builder<Enquiry>
+     */
+    public function scopeOpenPipelineLeads(Builder $query): Builder
+    {
+        return $query
+            ->activeLeads()
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('latest_visit_status')
+                    ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+            })
+            ->whereHas('student', fn (Builder $student): Builder => $student->where('is_call_blocked', false));
+    }
+
+    /**
+     * Closed / lost leads — Not Interested, Unreachable (5 failed attempts), or call-blocked.
+     * Shown in the dedicated Closed / Lost tab where managers can review or reopen them.
+     *
+     * @param  Builder<Enquiry>  $query
+     * @return Builder<Enquiry>
+     */
+    public function scopeClosedLostLeads(Builder $query): Builder
+    {
+        return $query
+            ->activeLeads()
+            ->where(function (Builder $inner): void {
+                $inner->whereIn('latest_visit_status', VisitStatus::closedValues())
+                    ->orWhereHas('student', fn (Builder $student): Builder => $student->where('is_call_blocked', true));
+            });
+    }
 }

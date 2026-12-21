@@ -366,7 +366,7 @@ trait HandlesCloseMeetingModal
      */
     protected function closeMeetingVisitStatusOptions(): array
     {
-        return collect(VisitStatus::cases())
+        return collect(VisitStatus::callableOutcomes())
             ->mapWithKeys(fn (VisitStatus $status): array => [$status->value => $status->label()])
             ->all();
     }

@@ -82,7 +82,7 @@
 
     $requiresLeadFollowUp = $isLeadCall
         && $connected
-        && in_array($visitStatusVal, ['interested', 'follow_up_required', 'admission_ready'], true);
+        && in_array($visitStatusVal, ['interested', 'follow_up_required', 'visit_scheduled', 'admission_ready'], true);
 
     $chosenTags = array_values(array_filter(
         $logCallForm['tags'] ?? [],
@@ -351,7 +351,7 @@
                             <p class="mt-1 text-xs text-slate-500">Updates the lead's pipeline stage automatically.</p>
 
                             <div class="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                @foreach (VisitStatus::cases() as $status)
+                                @foreach (VisitStatus::callableOutcomes() as $status)
                                     @php $selected = $visitStatusVal === $status->value; @endphp
                                     <button
                                         type="button"

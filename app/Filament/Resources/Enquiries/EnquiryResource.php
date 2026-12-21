@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Enquiries;
 
+use App\Enums\CallStatus;
 use App\Enums\CrmPermission;
 use App\Enums\LeadSource;
 use App\Enums\LeadTagKind;
@@ -15,6 +16,7 @@ use App\Models\Enquiry;
 use App\Models\LeadTag;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\CallLogService;
 use App\Services\LeadAssignmentService;
 use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
@@ -90,7 +92,19 @@ class EnquiryResource extends Resource
     {
         return parent::getEloquentQuery()
             ->activeLeads()
-            ->with(['student', 'course', 'meetingWith', 'websiteForm', 'schoolTag', 'classTag']);
+            ->with([
+                'student' => fn ($q) => $q->withCount([
+                    'calls as not_connected_attempts_count' => fn ($c) => $c->whereIn(
+                        'call_status',
+                        CallStatus::notConnectedValues(),
+                    ),
+                ]),
+                'course',
+                'meetingWith',
+                'websiteForm',
+                'schoolTag',
+                'classTag',
+            ]);
     }
 
     public static function table(Table $table): Table
@@ -290,14 +304,37 @@ class EnquiryResource extends Resource
                 TextColumn::make('latest_visit_status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (?VisitStatus $state): string => match ($state) {
-                        VisitStatus::Interested => 'success',
-                        VisitStatus::FollowUpRequired => 'warning',
-                        VisitStatus::AdmissionReady => 'info',
-                        VisitStatus::NotInterested => 'danger',
-                        default => 'gray',
+                    ->color(function (?VisitStatus $state, Enquiry $record): string {
+                        if (self::isUnconnectedAttemptLead($state, $record)) {
+                            return 'warning';
+                        }
+
+                        return match ($state) {
+                            VisitStatus::Interested => 'success',
+                            VisitStatus::FollowUpRequired => 'warning',
+                            VisitStatus::VisitScheduled => 'primary',
+                            VisitStatus::AdmissionReady => 'info',
+                            VisitStatus::NotInterested, VisitStatus::Unreachable => 'danger',
+                            VisitStatus::NotCalled => 'gray',
+                            default => 'gray',
+                        };
                     })
-                    ->formatStateUsing(fn (?VisitStatus $state): string => $state?->label() ?? '—'),
+                    ->formatStateUsing(function (?VisitStatus $state, Enquiry $record): string {
+                        if (self::isUnconnectedAttemptLead($state, $record)) {
+                            $attempts = self::currentFailedAttemptCount($record);
+
+                            return 'Attempted ('.$attempts.'/'.CallLogService::MAX_NOT_CONNECTED_ATTEMPTS.')';
+                        }
+
+                        return $state?->label() ?? 'Not Called Yet';
+                    })
+                    ->description(function (Enquiry $record): ?string {
+                        if (self::isUnconnectedAttemptLead($record->latest_visit_status, $record)) {
+                            return $record->student?->last_call_status?->label();
+                        }
+
+                        return null;
+                    }),
                 TextColumn::make('meetingWith.name')
                     ->label('Assigned to')
                     ->placeholder('Not assigned')
@@ -763,11 +800,38 @@ class EnquiryResource extends Resource
                 ]),
             ])
             ->recordActions([
+                Action::make('reopenLead')
+                    ->label('Reopen')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->color('success')
+                    ->visible(fn (Enquiry $record): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
+                        && ($record->latest_visit_status?->isClosed() || (bool) $record->student?->is_call_blocked))
+                    ->requiresConfirmation()
+                    ->modalHeading('Reopen closed lead?')
+                    ->modalDescription('This unblocks calling and moves the lead back to Active Leads so telecallers can follow up again.')
+                    ->modalSubmitActionLabel('Reopen lead')
+                    ->action(function (Enquiry $record): void {
+                        $actor = Auth::user();
+
+                        if (! $actor instanceof User || ! $record->student) {
+                            return;
+                        }
+
+                        app(CallLogService::class)->reopenLead($record->student, $actor);
+                        ListEnquiries::flushTabCountsCache();
+
+                        Notification::make()
+                            ->title('Lead reopened')
+                            ->body($record->student->name.' is back in Active Leads.')
+                            ->success()
+                            ->send();
+                    }),
                 Action::make('assignForCalling')
                     ->label('Assign')
                     ->modalHeading('Assign for calling')
                     ->icon(Heroicon::OutlinedPhoneArrowUpRight)
-                    ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign))
+                    ->visible(fn (Enquiry $record): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
+                        && ! ($record->latest_visit_status?->isClosed() || (bool) $record->student?->is_call_blocked))
                     ->form([
                         Select::make('staff_user_id')
                             ->label('Staff')
@@ -817,6 +881,43 @@ class EnquiryResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    protected static function isUnconnectedAttemptLead(?VisitStatus $state, Enquiry $record): bool
+    {
+        if ($state !== null && $state !== VisitStatus::NotCalled) {
+            return false;
+        }
+
+        $student = $record->student;
+
+        if (! $student || $student->is_call_blocked || (int) $student->total_calls <= 0) {
+            return false;
+        }
+
+        if ($student->last_call_status === null || $student->last_call_status->isConnected()) {
+            return false;
+        }
+
+        return self::currentFailedAttemptCount($record) > 0;
+    }
+
+    protected static function currentFailedAttemptCount(Enquiry $record): int
+    {
+        $student = $record->student;
+
+        if (! $student) {
+            return 0;
+        }
+
+        $hasReopenMarker = is_array($student->custom_data)
+            && filled($student->custom_data['lead_reopened_at'] ?? null);
+
+        $count = $hasReopenMarker
+            ? app(CallLogService::class)->failedAttemptsSinceReopen($student)
+            : (int) ($student->not_connected_attempts_count ?? 0);
+
+        return min(CallLogService::MAX_NOT_CONNECTED_ATTEMPTS, max(0, $count));
     }
 
     protected static function formatCourseOrStreamLabel(Enquiry $record): string

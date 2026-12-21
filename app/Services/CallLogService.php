@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class CallLogService
 {
-    public const MAX_NOT_CONNECTED_ATTEMPTS = 3;
+    public const MAX_NOT_CONNECTED_ATTEMPTS = 5;
 
     /**
      * @var list<VisitStatus>
@@ -27,6 +27,7 @@ class CallLogService
     public const FOLLOWUP_VISIT_STATUSES = [
         VisitStatus::Interested,
         VisitStatus::FollowUpRequired,
+        VisitStatus::VisitScheduled,
         VisitStatus::AdmissionReady,
     ];
 
@@ -35,6 +36,7 @@ class CallLogService
      */
     public const TERMINAL_VISIT_STATUSES = [
         VisitStatus::NotInterested,
+        VisitStatus::Unreachable,
         VisitStatus::Joined,
     ];
 
@@ -240,6 +242,13 @@ class CallLogService
             $lockedStudent = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             $enquiry = $this->resolveEnquiry($lockedStudent, $staff);
 
+            $hitsNotConnectedCap = ! $connected
+                && $this->willHitNotConnectedCap($lockedStudent, $callStatus, includingCurrentAttempt: true);
+
+            if ($hitsNotConnectedCap && $visitStatus === null) {
+                $visitStatus = VisitStatus::Unreachable;
+            }
+
             if ($visitStatus && in_array($visitStatus, self::TERMINAL_VISIT_STATUSES, true)) {
                 $validated['next_followup_at'] = null;
             } elseif ($this->requiresFollowUpDate($connected, $visitStatus, $callStatus, $lockedStudent)) {
@@ -425,6 +434,82 @@ class CallLogService
         return $enquiry;
     }
 
+    /**
+     * Count not-connected attempts since the last lead reopen (or all-time if never reopened).
+     */
+    public function failedAttemptsSinceReopen(Student $student): int
+    {
+        $query = StudentCall::query()
+            ->where('student_id', $student->id)
+            ->whereIn('call_status', CallStatus::notConnectedValues());
+
+        $reopenedAt = is_array($student->custom_data)
+            ? ($student->custom_data['lead_reopened_at'] ?? null)
+            : null;
+
+        if (is_string($reopenedAt) && filled($reopenedAt)) {
+            try {
+                $query->where('called_at', '>', Carbon::parse($reopenedAt));
+            } catch (\Throwable) {
+                // Ignore malformed timestamp
+            }
+        }
+
+        return $query->count();
+    }
+
+    /**
+     * Reopen a closed/lost or call-blocked lead so staff can resume calling it.
+     */
+    public function reopenLead(Student $student, User $staff, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($student, $staff, $reason): void {
+            $lockedStudent = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
+
+            $customData = is_array($lockedStudent->custom_data) ? $lockedStudent->custom_data : [];
+            $customData['lead_reopened_at'] = now()->toIso8601String();
+            $customData['lead_reopened_by'] = $staff->id;
+
+            if (filled($reason)) {
+                $customData['lead_reopened_reason'] = trim((string) $reason);
+            }
+
+            $lockedStudent->is_call_blocked = false;
+            $lockedStudent->call_blocked_reason = null;
+            $lockedStudent->call_blocked_at = null;
+            $lockedStudent->next_call_followup_at = now();
+            $lockedStudent->custom_data = $customData;
+            $lockedStudent->save();
+
+            $hasConnectedCall = StudentCall::query()
+                ->where('student_id', $lockedStudent->id)
+                ->where('call_status', CallStatus::Connected)
+                ->exists();
+
+            $restoredStatus = $hasConnectedCall
+                ? VisitStatus::FollowUpRequired
+                : VisitStatus::NotCalled;
+
+            $lockedStudent->enquiries()
+                ->whereIn('latest_visit_status', VisitStatus::closedValues())
+                ->update(['latest_visit_status' => $restoredStatus->value]);
+
+            $this->audit->log(
+                action: 'Lead Reopened',
+                auditable: $lockedStudent,
+                newValues: [
+                    'restored_status' => $restoredStatus->value,
+                    'reopened_by_user_id' => $staff->id,
+                    'reason' => filled($reason) ? trim((string) $reason) : null,
+                ],
+                user: $staff,
+            );
+        });
+
+        CrmCacheInvalidator::afterCallLogged($staff->id);
+        CrmCacheInvalidator::afterEnquiryChange();
+    }
+
     protected function requiresFollowUpDate(
         bool $connected,
         ?VisitStatus $visitStatus,
@@ -435,7 +520,7 @@ class CallLogService
             return false;
         }
 
-        if ($this->willHitNotConnectedCap($student, $callStatus)) {
+        if ($this->willHitNotConnectedCap($student, $callStatus, includingCurrentAttempt: true)) {
             return false;
         }
 
@@ -446,16 +531,13 @@ class CallLogService
         return false;
     }
 
-    protected function willHitNotConnectedCap(Student $student, CallStatus $callStatus): bool
+    protected function willHitNotConnectedCap(Student $student, CallStatus $callStatus, bool $includingCurrentAttempt = false): bool
     {
         if ($callStatus->isConnected()) {
             return false;
         }
 
-        $failedAttempts = StudentCall::query()
-            ->where('student_id', $student->id)
-            ->whereIn('call_status', CallStatus::notConnectedValues())
-            ->count();
+        $failedAttempts = $this->failedAttemptsSinceReopen($student) + ($includingCurrentAttempt ? 1 : 0);
 
         return $failedAttempts >= self::MAX_NOT_CONNECTED_ATTEMPTS;
     }
@@ -474,7 +556,7 @@ class CallLogService
         }
 
         if (! $callStatus->isConnected()) {
-            if ($this->willHitNotConnectedCap($student, $callStatus)) {
+            if ($this->willHitNotConnectedCap($student, $callStatus, includingCurrentAttempt: true)) {
                 return null;
             }
 
@@ -507,7 +589,7 @@ class CallLogService
             $this->applyPermanentBlock($student, 'not_interested');
         }
 
-        if (! $call->call_status->isConnected() && $this->willHitNotConnectedCap($student, $call->call_status)) {
+        if ($visitStatus === VisitStatus::Unreachable || (! $call->call_status->isConnected() && $this->willHitNotConnectedCap($student, $call->call_status))) {
             $student->next_call_followup_at = null;
             $this->applyPermanentBlock($student, 'max_not_connected_attempts');
         }

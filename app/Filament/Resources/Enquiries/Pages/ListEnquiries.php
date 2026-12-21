@@ -37,7 +37,7 @@ class ListEnquiries extends ListRecords
 {
     use ShowsCrmPageHint;
 
-    public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v1';
+    public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v2';
 
     public const TAB_COUNTS_CACHE_SECONDS = 30;
 
@@ -118,6 +118,7 @@ class ListEnquiries extends ListRecords
 
                         return [
                             'openLeadsCount' => $counts['open'],
+                            'closedLostCount' => $counts['closed_lost'],
                             'alreadyStudentsCount' => $counts['already_students'],
                             'duplicatesCount' => $counts['duplicates'],
                         ];
@@ -140,27 +141,33 @@ class ListEnquiries extends ListRecords
 
         return [
             'all' => Tab::make('All Leads')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads())
                 ->badge($counts['open'] + $counts['already_students']),
             'central_team' => Tab::make('Central Team')
                 ->icon(Heroicon::OutlinedUserGroup)
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads()->where(function (Builder $inner): void {
                     $inner->where('lead_source', LeadSource::LeadSquared->value)
                         ->orWhereNotNull('leadsquared_prospect_id');
                 }))
                 ->badge($counts['central_team'])
                 ->badgeColor('primary'),
             'unassigned' => Tab::make('Unassigned')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNull('calling_assigned_at'))
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads()->whereNull('calling_assigned_at'))
                 ->badge($counts['unassigned'])
                 ->badgeColor('warning'),
             'direct' => Tab::make('Website & Walk-in')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('lead_source', [
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads()->whereIn('lead_source', [
                     LeadSource::Website->value,
                     LeadSource::WalkIn->value,
                     LeadSource::WhatsApp->value,
                     LeadSource::WhatsAppAd->value,
                 ]))
                 ->badge($counts['direct']),
+            'closed_lost' => Tab::make('Closed / Lost')
+                ->icon(Heroicon::OutlinedNoSymbol)
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->closedLostLeads())
+                ->badge($counts['closed_lost'])
+                ->badgeColor('danger'),
             'already_students' => Tab::make('Already Students')
                 ->icon(Heroicon::OutlinedAcademicCap)
                 ->badge($counts['already_students'])
@@ -173,7 +180,7 @@ class ListEnquiries extends ListRecords
     }
 
     /**
-     * @return array{open: int, already_students: int, central_team: int, unassigned: int, direct: int, duplicates: int}
+     * @return array{open: int, closed_lost: int, already_students: int, central_team: int, unassigned: int, direct: int, duplicates: int}
      */
     protected function tabCounts(): array
     {
@@ -181,18 +188,19 @@ class ListEnquiries extends ListRecords
             self::TAB_COUNTS_CACHE_KEY,
             self::TAB_COUNTS_CACHE_SECONDS,
             fn (): array => [
-                'open' => Enquiry::query()->activeLeads()->count(),
+                'open' => Enquiry::query()->openPipelineLeads()->count(),
+                'closed_lost' => Enquiry::query()->closedLostLeads()->count(),
                 'already_students' => $this->alreadyStudentsBaseQuery()->count(),
                 'central_team' => Enquiry::query()
-                    ->activeLeads()
+                    ->openPipelineLeads()
                     ->where(function (Builder $inner): void {
                         $inner->where('lead_source', LeadSource::LeadSquared->value)
                             ->orWhereNotNull('leadsquared_prospect_id');
                     })
                     ->count(),
-                'unassigned' => Enquiry::query()->activeLeads()->whereNull('calling_assigned_at')->count(),
+                'unassigned' => Enquiry::query()->openPipelineLeads()->whereNull('calling_assigned_at')->count(),
                 'direct' => Enquiry::query()
-                    ->activeLeads()
+                    ->openPipelineLeads()
                     ->whereIn('lead_source', [
                         LeadSource::Website->value,
                         LeadSource::WalkIn->value,
@@ -212,7 +220,7 @@ class ListEnquiries extends ListRecords
                 ->label('Assign this filter')
                 ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                 ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
-                    && ! in_array($this->activeTab, ['already_students', 'duplicates'], true))
+                    && ! in_array($this->activeTab, ['already_students', 'duplicates', 'closed_lost'], true))
                 ->form([
                     Select::make('staff_user_id')
                         ->label('Caller')

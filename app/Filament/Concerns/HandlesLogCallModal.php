@@ -220,7 +220,19 @@ trait HandlesLogCallModal
 
         $steps[] = 'notes';
 
-        if ($this->logCallContext !== 'case') {
+        $visitStatusVal = (string) ($this->logCallForm['visit_status'] ?? '');
+        $callStatusVal = (string) ($this->logCallForm['call_status'] ?? '');
+        $isTerminalLeadOutcome = $this->logCallContext === 'lead'
+            && (
+                ($connected && in_array($visitStatusVal, [
+                    VisitStatus::NotInterested->value,
+                    VisitStatus::Unreachable->value,
+                    VisitStatus::Joined->value,
+                ], true))
+                || (! $connected && $callStatusVal === CallStatus::WrongNumber->value)
+            );
+
+        if ($this->logCallContext !== 'case' && ! $isTerminalLeadOutcome) {
             $steps[] = 'followup';
         }
 
@@ -262,6 +274,11 @@ trait HandlesLogCallModal
         }
 
         $this->logCallForm['call_status'] = $value;
+
+        if ($value === CallStatus::WrongNumber->value && $this->logCallContext === 'lead') {
+            $this->logCallForm['next_followup_at'] = null;
+        }
+
         $this->logCallStepError = null;
         $this->logCallStep = $this->logCallContext === 'enrolled' ? 'purpose' : 'notes';
     }

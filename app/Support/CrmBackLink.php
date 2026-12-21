@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\ProfilePhase;
+use App\Enums\StudentStatus;
 use App\Filament\Pages\AccountingLedgerPage;
 use App\Filament\Pages\ActivityAttendancePage;
 use App\Filament\Pages\AddClassSectionPage;
@@ -56,7 +58,9 @@ use App\Filament\Pages\WhatsAppAnalyticsPage;
 use App\Filament\Pages\WhatsAppHubPage;
 use App\Filament\Pages\WhatsAppInboxPage;
 use App\Filament\Resources\ActivitySessions\ActivitySessionResource;
+use App\Filament\Resources\Admissions\AdmissionResource;
 use App\Filament\Resources\BiometricDevices\BiometricDeviceResource;
+use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Filament\Resources\FaceVerificationRequests\FaceVerificationRequestResource;
 use App\Filament\Resources\HomeworkAssignments\HomeworkAssignmentResource;
 use App\Filament\Resources\MetaWhatsAppTemplates\MetaWhatsAppTemplateResource;
@@ -65,6 +69,7 @@ use App\Filament\Resources\Students\StudentResource;
 use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
 use App\Filament\Resources\WhatsAppLiveCampaigns\WhatsAppLiveCampaignResource;
 use App\Filament\Resources\WhatsAppTemplates\WhatsAppTemplateResource;
+use App\Models\Student;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Resources\Resource;
 use Throwable;
@@ -186,6 +191,43 @@ class CrmBackLink
         $link = self::linkTo($target);
 
         return $link ?? self::linkTo(Dashboard::class);
+    }
+
+    /**
+     * Context-aware back destination for StudentProfilePage:
+     * leads return to All leads, admissions-in-progress return to Admissions,
+     * and enrolled/dropped/completed students return to All students.
+     *
+     * @return array{url: string, label: string}|null
+     */
+    public static function forStudentProfile(?Student $student, ?ProfilePhase $phase = null): ?array
+    {
+        $target = StudentResource::class;
+
+        if ($phase === ProfilePhase::Admission) {
+            $target = AdmissionResource::class;
+        } elseif ($phase?->isLeadStage()) {
+            $target = EnquiryResource::class;
+        } elseif ($phase === null && $student instanceof Student) {
+            $student->loadMissing('activeEnrollment');
+
+            if ($student->activeEnrollment === null && $student->status === StudentStatus::Enquiry) {
+                $target = EnquiryResource::class;
+            } elseif (
+                $student->activeEnrollment === null
+                && in_array($student->status, [
+                    StudentStatus::AdmissionSubmitted,
+                    StudentStatus::VerificationPending,
+                    StudentStatus::Approved,
+                ], true)
+            ) {
+                $target = AdmissionResource::class;
+            }
+        }
+
+        return self::linkTo($target)
+            ?? self::linkTo(StudentResource::class)
+            ?? self::linkTo(Dashboard::class);
     }
 
     /**

@@ -224,7 +224,7 @@ class LeadSquaredSyncService
                 'state' => $lead['state'],
                 'course_id' => $this->resolveCourseId($lead['course']),
                 'meeting_with_user_id' => null,
-                'visit_status' => VisitStatus::Interested->value,
+                'visit_status' => VisitStatus::NotCalled->value,
                 'discussion_summary' => $this->newLeadSummary($lead),
                 'remarks' => Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.$prospectKey,
             ], null, LeadSource::LeadSquared);
@@ -310,7 +310,7 @@ class LeadSquaredSyncService
                     'staff_user_id' => null,
                     'discussion_summary' => $this->duplicateNoteSummary($lead, true),
                     'remarks' => Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.$prospectKey,
-                    'status' => $existingEnquiry?->latest_visit_status ?? VisitStatus::Interested,
+                    'status' => $existingEnquiry?->latest_visit_status ?? VisitStatus::NotCalled,
                 ]);
 
                 if ($existingEnquiry instanceof Enquiry && blank($existingEnquiry->leadsquared_prospect_id)) {
@@ -372,7 +372,7 @@ class LeadSquaredSyncService
                 'staff_user_id' => null,
                 'discussion_summary' => $this->duplicateNoteSummary($lead, false),
                 'remarks' => Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.$prospectKey,
-                'status' => $existingEnquiry->latest_visit_status ?? VisitStatus::Interested,
+                'status' => $existingEnquiry->latest_visit_status ?? VisitStatus::NotCalled,
             ]);
 
             $enquiryUpdates = [
@@ -430,7 +430,7 @@ class LeadSquaredSyncService
             'state' => $student->state ?: $lead['state'],
             'course_id' => $this->resolveCourseId($lead['course']),
             'meeting_with_user_id' => null,
-            'visit_status' => VisitStatus::Interested->value,
+            'visit_status' => VisitStatus::NotCalled->value,
             'discussion_summary' => $this->newLeadSummary($lead),
             'remarks' => Visit::LEADSQUARED_SYNC_REMARKS_PREFIX.$prospectKey,
         ], null, LeadSource::LeadSquared);

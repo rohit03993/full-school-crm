@@ -105,7 +105,7 @@ class EnquiryService
 
         $visitStatus = isset($data['visit_status'])
             ? VisitStatus::from($data['visit_status'])
-            : VisitStatus::Interested;
+            : ($leadSource === LeadSource::WalkIn ? VisitStatus::Interested : VisitStatus::NotCalled);
 
         $meetingFor = MeetingForOptions::resolve($data['meeting_for'] ?? null);
 

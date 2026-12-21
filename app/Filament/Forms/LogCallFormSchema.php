@@ -50,7 +50,7 @@ class LogCallFormSchema
                 ->native(false),
             Select::make('visit_status')
                 ->label('Lead status after call')
-                ->options(collect(VisitStatus::cases())->mapWithKeys(
+                ->options(collect(VisitStatus::callableOutcomes())->mapWithKeys(
                     fn (VisitStatus $status): array => [$status->value => $status->label()],
                 )->all())
                 ->visible(fn (Get $get): bool => (bool) $get('call_connected'))
@@ -72,7 +72,7 @@ class LogCallFormSchema
                         return;
                     }
 
-                    if (in_array($visitStatus, [VisitStatus::NotInterested, VisitStatus::Joined], true)) {
+                    if ($visitStatus && in_array($visitStatus, CallLogService::TERMINAL_VISIT_STATUSES, true)) {
                         $set('next_followup_at', null);
                     }
                 })
@@ -125,7 +125,7 @@ class LogCallFormSchema
             return false;
         }
 
-        if (in_array($visitStatus, [VisitStatus::NotInterested, VisitStatus::Joined], true)) {
+        if (in_array($visitStatus, CallLogService::TERMINAL_VISIT_STATUSES, true)) {
             return false;
         }
 
