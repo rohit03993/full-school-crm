@@ -72,11 +72,20 @@
             @foreach ($leads as $enquiry)
                 @php
                     $student = $enquiry->student;
+                    $canOpenProfile = $student !== null
+                        && app(\App\Services\BatchStaffAssignmentService::class)->canViewStudent(auth()->user(), $student);
+                    $isEnrolledLead = $student !== null && ($student->status === \App\Enums\StudentStatus::Enrolled || $student->activeEnrollment !== null);
                 @endphp
-                <a
-                    href="{{ $student ? StudentProfilePage::getUrl(['record' => $student->id]) : '#' }}"
-                    class="fi-my-lead-card group flex w-full touch-manipulation items-center gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-gray-950/[0.06] transition hover:ring-primary-400/50 active:scale-[0.99] dark:bg-gray-900 dark:ring-white/10 sm:gap-4 sm:p-4"
-                >
+                @if ($canOpenProfile)
+                    <a
+                        href="{{ StudentProfilePage::getUrl(['record' => $student->id]) }}"
+                        class="fi-my-lead-card group flex w-full touch-manipulation items-center gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-gray-950/[0.06] transition hover:ring-primary-400/50 active:scale-[0.99] dark:bg-gray-900 dark:ring-white/10 sm:gap-4 sm:p-4"
+                    >
+                @else
+                    <div
+                        class="fi-my-lead-card flex w-full items-center gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-gray-950/[0.06] dark:bg-gray-900 dark:ring-white/10 sm:gap-4 sm:p-4"
+                    >
+                @endif
                     <x-crm.avatar :name="$student?->name" class="!h-12 !w-12 !text-base" />
 
                     <div class="min-w-0 flex-1">
@@ -84,7 +93,9 @@
                             <p class="truncate text-base font-bold text-gray-950 dark:text-white">
                                 {{ $student?->name ?? 'Unknown' }}
                             </p>
-                            @if ($student && (int) $student->total_calls === 0)
+                            @if ($isEnrolledLead)
+                                <x-crm.badge tone="success">Converted · Enrolled</x-crm.badge>
+                            @elseif ($student && (int) $student->total_calls === 0)
                                 <x-crm.badge tone="success">Uncalled</x-crm.badge>
                             @elseif ($student && ! $student->is_call_blocked && $student->last_call_status && ! $student->last_call_status->isConnected())
                                 @php
@@ -92,7 +103,7 @@
                                 @endphp
                                 <x-crm.badge tone="warning">Attempted ({{ $tries }}/{{ CallLogService::MAX_NOT_CONNECTED_ATTEMPTS }} · {{ $student->last_call_status->label() }})</x-crm.badge>
                             @endif
-                            @if ($student?->next_call_followup_at)
+                            @if ($student?->next_call_followup_at && ! $isEnrolledLead)
                                 @if ($student->next_call_followup_at->isPast())
                                     <x-crm.badge tone="danger">Overdue · {{ $student->next_call_followup_at->format('d M, h:i A') }}</x-crm.badge>
                                 @elseif ($student->next_call_followup_at->isToday())
@@ -135,11 +146,17 @@
                         @endif
                     </div>
 
-                    <x-filament::icon
-                        icon="heroicon-m-chevron-right"
-                        class="h-5 w-5 shrink-0 text-gray-300 group-hover:text-primary-500 dark:text-gray-600"
-                    />
-                </a>
+                    @if ($canOpenProfile)
+                        <x-filament::icon
+                            icon="heroicon-m-chevron-right"
+                            class="h-5 w-5 shrink-0 text-gray-300 group-hover:text-primary-500 dark:text-gray-600"
+                        />
+                    @endif
+                @if ($canOpenProfile)
+                    </a>
+                @else
+                    </div>
+                @endif
             @endforeach
         </div>
 

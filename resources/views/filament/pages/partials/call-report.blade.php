@@ -337,20 +337,37 @@
                             $who = collect([$row['father'] ?? '', $row['school'] ?? ''])->filter(fn ($part) => filled($part))->implode(' · ');
                         @endphp
                         <li>
-                            <a href="{{ $row['url'] }}" class="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-gray-50 dark:hover:bg-white/5">
-                                <span class="min-w-0">
-                                    <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</span>
-                                    @if ($who !== '')
-                                        <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{{ $who }}</span>
-                                    @endif
-                                    <span class="mt-0.5 block text-xs text-gray-700 dark:text-gray-300">
-                                        <x-crm.student-mobile :mobile="$row['mobile'] ?? null" />
+                            @if (filled($row['url'] ?? null))
+                                <a href="{{ $row['url'] }}" class="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-gray-50 dark:hover:bg-white/5">
+                                    <span class="min-w-0">
+                                        <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</span>
+                                        @if ($who !== '')
+                                            <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{{ $who }}</span>
+                                        @endif
+                                        <span class="mt-0.5 block text-xs text-gray-700 dark:text-gray-300">
+                                            <x-crm.student-mobile :mobile="$row['mobile'] ?? null" />
+                                        </span>
                                     </span>
-                                </span>
-                                @if (filled($row['meta'] ?? null))
-                                    <span class="max-w-[11rem] shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-right text-[11px] font-semibold leading-4 text-gray-700 dark:bg-white/10 dark:text-gray-200">{{ $row['meta'] }}</span>
-                                @endif
-                            </a>
+                                    @if (filled($row['meta'] ?? null))
+                                        <span class="max-w-[11rem] shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-right text-[11px] font-semibold leading-4 text-gray-700 dark:bg-white/10 dark:text-gray-200">{{ $row['meta'] }}</span>
+                                    @endif
+                                </a>
+                            @else
+                                <div class="flex items-center justify-between gap-4 px-5 py-3.5">
+                                    <span class="min-w-0">
+                                        <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</span>
+                                        @if ($who !== '')
+                                            <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{{ $who }}</span>
+                                        @endif
+                                        <span class="mt-0.5 block text-xs text-gray-700 dark:text-gray-300">
+                                            <x-crm.student-mobile :mobile="$row['mobile'] ?? null" />
+                                        </span>
+                                    </span>
+                                    @if (filled($row['meta'] ?? null))
+                                        <span class="max-w-[11rem] shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-right text-[11px] font-semibold leading-4 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">{{ $row['meta'] }}</span>
+                                    @endif
+                                </div>
+                            @endif
                         </li>
                     @empty
                         <li class="px-5 py-10 text-center text-sm text-gray-500">No students in this list.</li>
@@ -384,6 +401,8 @@
                         @foreach ($calls as $call)
                             @php
                                 $isNew = (int) ($firstCallIds[$call->student_id] ?? 0) === (int) $call->id;
+                                $canViewCallStudent = $call->student !== null
+                                    && app(\App\Services\BatchStaffAssignmentService::class)->canViewStudent(auth()->user(), $call->student);
                             @endphp
                             <tr class="hover:bg-gray-50/80 dark:hover:bg-white/5">
                                 <td class="whitespace-nowrap px-4 py-3" data-label="When">
@@ -391,11 +410,15 @@
                                     <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ $call->call_direction->label() }}</p>
                                 </td>
                                 <td class="crm-responsive-table__title px-4 py-3" data-label="">
-                                    <x-crm.person-name
-                                        :student-id="$call->student_id"
-                                        :name="$call->student?->name ?? '—'"
-                                        class="text-sm"
-                                    />
+                                    @if ($canViewCallStudent)
+                                        <x-crm.person-name
+                                            :student-id="$call->student_id"
+                                            :name="$call->student?->name ?? '—'"
+                                            class="text-sm"
+                                        />
+                                    @else
+                                        <span class="text-sm font-semibold text-gray-950 dark:text-white">{{ $call->student?->name ?? '—' }}</span>
+                                    @endif
                                     <p class="text-xs text-gray-500 dark:text-gray-400"><x-crm.student-mobile :mobile="$call->student?->mobile" /></p>
                                     @if ($call->enquiry?->course)
                                         <p class="mt-0.5 text-xs text-gray-400">{{ $call->enquiry->course->name }}</p>
@@ -438,13 +461,17 @@
                                     {{ $call->call_notes ? \Illuminate\Support\Str::limit($call->call_notes, 80) : '—' }}
                                 </td>
                                 <td class="crm-responsive-table__actions whitespace-nowrap px-4 py-3 text-right" data-label="">
-                                    @if ($call->student_id)
+                                    @if ($call->student_id && $canViewCallStudent)
                                         <a
                                             href="{{ StudentProfilePage::getUrl(['record' => $call->student_id, 'tab' => 'calls']) }}"
                                             class="inline-flex items-center rounded-lg bg-primary-50 px-2.5 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-primary-200 hover:bg-primary-100 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-500/30"
                                         >
                                             Profile
                                         </a>
+                                    @elseif ($call->student_id)
+                                        <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                            Converted
+                                        </span>
                                     @endif
                                 </td>
                             </tr>

@@ -6,11 +6,16 @@ use App\Enums\CourseStatus;
 use App\Enums\Gender;
 use App\Enums\LeadSource;
 use App\Enums\LeadTagKind;
+use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Models\Course;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
+use App\Models\Student;
+use App\Models\Visit;
 use App\Models\WebsiteForm;
 use App\Models\WebsiteFormSubmission;
+use App\Support\CrmCacheInvalidator;
 use App\Support\DefaultCourse;
 use App\Support\UttarPradeshCities;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +55,62 @@ class WebsiteFormIntakeService
         $details = $this->stepDetails($form, $answers);
 
         $saved = DB::transaction(function () use ($form, $answers, $name, $mobile, $parent, $details): array {
+            $existingStudent = app(StudentMobileService::class)->findSamePerson(
+                $mobile,
+                $name,
+                fatherName: $parent !== '' ? $parent : null,
+                restoreIfTrashed: true,
+            );
+            $existingEnquiry = $existingStudent instanceof Student
+                ? $existingStudent->enquiries()->latest()->first()
+                : null;
+
+            if ($existingStudent instanceof Student && $existingEnquiry instanceof Enquiry) {
+                $note = $this->note($form, $answers, $mobile);
+                $isNonEnrolled = $existingStudent->status !== StudentStatus::Enrolled
+                    && $existingStudent->activeEnrollment()->doesntExist();
+
+                if ($isNonEnrolled && ($existingStudent->is_call_blocked || $existingEnquiry->latest_visit_status?->isClosed())) {
+                    $customData = is_array($existingStudent->custom_data) ? $existingStudent->custom_data : [];
+                    $customData['lead_reopened_at'] = now()->toIso8601String();
+                    $customData['lead_reopened_reason'] = 'New website form submission: '.$form->name;
+
+                    $existingStudent->forceFill([
+                        'is_call_blocked' => false,
+                        'call_blocked_reason' => null,
+                        'call_blocked_at' => null,
+                        'next_call_followup_at' => now(),
+                        'custom_data' => $customData,
+                    ])->save();
+
+                    $existingEnquiry->forceFill([
+                        'latest_visit_status' => VisitStatus::NotCalled,
+                    ])->save();
+                }
+
+                Visit::query()->create([
+                    'student_id' => $existingStudent->id,
+                    'enquiry_id' => $existingEnquiry->id,
+                    'visit_date' => now()->toDateString(),
+                    'staff_user_id' => null,
+                    'discussion_summary' => $note,
+                    'remarks' => Visit::NON_CAMPUS_LEAD_REMARKS,
+                    'status' => $existingEnquiry->latest_visit_status ?? VisitStatus::NotCalled,
+                ]);
+
+                $this->saveClassTag($existingEnquiry, $details['class_name']);
+
+                $submission = $form->submissions()->create([
+                    'enquiry_id' => $existingEnquiry->id,
+                    'payload' => $answers,
+                    'whatsapp_status' => 'skipped',
+                ]);
+
+                CrmCacheInvalidator::afterEnquiryChange($existingEnquiry->meeting_with_user_id);
+
+                return ['enquiry' => $existingEnquiry, 'submission' => $submission];
+            }
+
             $enquiry = $this->enquiries->create([
                 'name' => $name,
                 'mobile' => $mobile,

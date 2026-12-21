@@ -232,7 +232,7 @@ class CallReportService
             ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
             ->where(function ($statusQuery): void {
                 $statusQuery->whereNull('e.latest_visit_status')
-                    ->orWhereNotIn('e.latest_visit_status', VisitStatus::closedValues());
+                    ->orWhereNotIn('e.latest_visit_status', VisitStatus::terminalValues());
             })
             ->where('s.is_call_blocked', false)
             ->where('s.status', '!=', StudentStatus::Enrolled->value)
@@ -273,6 +273,10 @@ class CallReportService
             ->whereNotNull('e.calling_assigned_at')
             ->whereNotNull('e.meeting_with_user_id')
             ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->where(function ($statusQuery): void {
+                $statusQuery->whereNull('e.latest_visit_status')
+                    ->orWhereNotIn('e.latest_visit_status', VisitStatus::terminalValues());
+            })
             ->where('s.is_call_blocked', false)
             ->where('s.status', '!=', StudentStatus::Enrolled->value)
             ->whereNotExists(function ($query): void {
@@ -653,6 +657,7 @@ class CallReportService
                 ->map(fn (Visit $visit): array => $this->callerListRow(
                     $visit->student,
                     'Visited '.($visit->visit_date?->format('d M Y') ?: ''),
+                    viewer: $viewer,
                 ))
                 ->values()
                 ->all();
@@ -674,12 +679,13 @@ class CallReportService
                 ->with(['activeEnrollment', 'enquiries.schoolTag']);
 
             $total = (clone $query)->count();
-            $rows = $query->orderByDesc('id')->limit($limit)->get()->map(function (Student $student): array {
+            $rows = $query->orderByDesc('id')->limit($limit)->get()->map(function (Student $student) use ($viewer): array {
                 $enrolledAt = $student->activeEnrollment?->enrolled_at?->format('d M Y');
 
                 return $this->callerListRow(
                     $student,
                     $enrolledAt ? 'Enrolled '.$enrolledAt : 'Enrolled',
+                    viewer: $viewer,
                 );
             })->all();
 
@@ -696,11 +702,12 @@ class CallReportService
                 ->whereNotNull('calling_assigned_at')
                 ->with(['student', 'schoolTag']);
             $total = (clone $query)->count();
-            $rows = $query->orderByDesc('calling_assigned_at')->limit($limit)->get()->map(function (Enquiry $enquiry): array {
+            $rows = $query->orderByDesc('calling_assigned_at')->limit($limit)->get()->map(function (Enquiry $enquiry) use ($viewer): array {
                 return $this->callerListRow(
                     $enquiry->student,
                     'Assigned '.($enquiry->calling_assigned_at?->format('d M') ?: ''),
                     (string) ($enquiry->schoolTag?->name ?: ''),
+                    $viewer,
                 );
             })->all();
 
@@ -730,10 +737,11 @@ class CallReportService
             }
 
             $total = (clone $query)->count();
-            $rows = $query->orderByDesc('called_at')->limit($limit)->get()->map(function (StudentCall $call): array {
+            $rows = $query->orderByDesc('called_at')->limit($limit)->get()->map(function (StudentCall $call) use ($viewer): array {
                 return $this->callerListRow(
                     $call->student,
                     trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: '')),
+                    viewer: $viewer,
                 );
             })->all();
 
@@ -758,26 +766,35 @@ class CallReportService
                 ->whereDoesntHave('activeEnrollment')
                 ->whereHas('enquiries', function (Builder $query) use ($userId): void {
                     $query->where('meeting_with_user_id', $userId)
-                        ->whereNotNull('calling_assigned_at');
+                        ->whereNotNull('calling_assigned_at')
+                        ->where(function (Builder $statusQuery): void {
+                            $statusQuery->whereNull('latest_visit_status')
+                                ->orWhereNotIn('latest_visit_status', VisitStatus::terminalValues());
+                        });
                 });
 
             if ($metric === 'followups_due') {
                 $students->whereNotNull('next_call_followup_at')
                     ->whereDate('next_call_followup_at', '<=', today());
             } elseif ($metric === 'waiting') {
+                $now = now();
                 $today = today()->toDateString();
-                $students->where(function (Builder $query) use ($today): void {
+                $students->where(function (Builder $query) use ($now, $today): void {
                     $query->where(function (Builder $inner): void {
                         $inner->whereNull('next_call_followup_at')->where('total_calls', 0);
                     })->orWhere(function (Builder $inner) use ($today): void {
                         $inner->whereNotNull('next_call_followup_at')
                             ->whereDate('next_call_followup_at', '<', $today);
-                    })->orWhere(function (Builder $inner) use ($today): void {
+                    })->orWhere(function (Builder $inner) use ($now, $today): void {
                         $inner->whereNotNull('next_call_followup_at')
                             ->whereDate('next_call_followup_at', $today)
-                            ->where(function (Builder $called) use ($today): void {
+                            ->where(function (Builder $called) use ($now, $today): void {
                                 $called->whereNull('last_call_at')
-                                    ->orWhereDate('last_call_at', '<', $today);
+                                    ->orWhereDate('last_call_at', '<', $today)
+                                    ->orWhere(function (Builder $sameDay) use ($now): void {
+                                        $sameDay->where('next_call_followup_at', '<=', $now)
+                                            ->whereColumn('next_call_followup_at', '>=', 'last_call_at');
+                                    });
                             });
                     });
                 });
@@ -791,7 +808,7 @@ class CallReportService
             ->orderBy('name')
             ->limit($limit)
             ->get()
-            ->map(function (Student $student) use ($metric): array {
+            ->map(function (Student $student) use ($metric, $viewer): array {
                 $when = $student->next_call_followup_at?->format('d M, h:i A');
 
                 $meta = match ($metric) {
@@ -800,7 +817,7 @@ class CallReportService
                     default => 'On this caller’s list',
                 };
 
-                return $this->callerListRow($student, $meta);
+                return $this->callerListRow($student, $meta, viewer: $viewer);
             })->all();
 
         return [
@@ -811,19 +828,23 @@ class CallReportService
     }
 
     /**
-     * @return array{student_id: int, name: string, mobile: string, father: string, school: string, meta: string}
+     * @return array{student_id: int, name: string, mobile: string, father: string, school: string, meta: string, can_view_profile: bool}
      */
-    protected function callerListRow(?Student $student, string $meta, ?string $school = null): array
+    protected function callerListRow(?Student $student, string $meta, ?string $school = null, ?User $viewer = null): array
     {
         $name = trim((string) ($student?->name ?? ''));
+        $canViewMobile = $viewer !== null && CrmAccess::canViewStudentMobile($viewer);
+        $canViewProfile = $student !== null
+            && ($viewer === null || app(BatchStaffAssignmentService::class)->canViewStudent($viewer, $student));
 
         return [
             'student_id' => (int) ($student?->id ?? 0),
             'name' => $name !== '' ? $name : 'Student',
-            'mobile' => (string) ($student?->mobile ?? ''),
+            'mobile' => $canViewMobile ? (string) ($student?->mobile ?? '') : '',
             'father' => trim((string) ($student?->father_name ?? '')),
             'school' => trim($school ?? $this->schoolNameFromStudent($student)),
             'meta' => $meta,
+            'can_view_profile' => $canViewProfile,
         ];
     }
 

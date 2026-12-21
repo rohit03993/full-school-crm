@@ -315,7 +315,8 @@ class CallReportPage extends Page
         $this->detailTitle = $list['title'];
         $this->detailTotal = $list['total'];
         $this->detailRows = array_map(function (array $row): array {
-            $row['url'] = filled($row['student_id'] ?? null)
+            $canOpen = (bool) ($row['can_view_profile'] ?? true);
+            $row['url'] = $canOpen && filled($row['student_id'] ?? null)
                 ? StudentProfilePage::getUrl(['record' => $row['student_id']])
                 : '';
 

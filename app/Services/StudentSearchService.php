@@ -131,6 +131,64 @@ class StudentSearchService
         ];
     }
 
+    /**
+     * Detect whether a 10-digit mobile already belongs to a student/lead outside the viewer's
+     * visibility scope (e.g., an enrolled student or another caller's lead for a Counsellor-only user),
+     * so Find Student never mistakenly opens "Create New Walk-In Enquiry" and overwrites/hijacks it.
+     *
+     * @return array{type: 'enrolled'|'other_lead', assigned_to: ?string}|null
+     */
+    public function describeHiddenMobileMatch(?string $mobile, ?User $viewer = null): ?array
+    {
+        $mobile = $this->digitsOnly($mobile);
+
+        if (! filled($mobile)) {
+            return null;
+        }
+
+        $matches = Student::query()
+            ->with(['activeEnrollment', 'enquiries' => fn ($q) => $q->latest()->limit(1)->with('meetingWith')])
+            ->where(function ($query) use ($mobile): void {
+                $query->where('mobile', $mobile)
+                    ->orWhere('alternate_mobile', $mobile);
+            })
+            ->get();
+
+        if ($matches->isEmpty()) {
+            return null;
+        }
+
+        $hasVisible = $matches->contains(
+            fn (Student $student): bool => $this->classAssignments->canViewStudent($viewer, $student),
+        );
+
+        if ($hasVisible) {
+            return null;
+        }
+
+        $enrolled = $matches->first(
+            fn (Student $student): bool => $student->status === StudentStatus::Enrolled || $student->activeEnrollment !== null,
+        );
+
+        if ($enrolled !== null) {
+            return [
+                'type' => 'enrolled',
+                'assigned_to' => null,
+            ];
+        }
+
+        $existingLead = $matches->first();
+        $latestEnquiry = $existingLead?->enquiries->first();
+        $assignedTo = $latestEnquiry?->calling_assigned_at && $latestEnquiry->meetingWith
+            ? (string) $latestEnquiry->meetingWith->name
+            : null;
+
+        return [
+            'type' => 'other_lead',
+            'assigned_to' => $assignedTo,
+        ];
+    }
+
     protected function digitsOnly(?string $value): ?string
     {
         if (blank($value)) {

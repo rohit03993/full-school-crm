@@ -392,7 +392,7 @@ class FollowUpWorklistService
                 $open->whereDoesntHave('enquiries')
                     ->orWhereHas('enquiries', function (Builder $e): void {
                         $e->whereNull('latest_visit_status')
-                            ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+                            ->orWhereNotIn('latest_visit_status', VisitStatus::terminalValues());
                     });
             });
 

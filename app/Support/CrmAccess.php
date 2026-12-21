@@ -7,7 +7,9 @@ use App\Enums\LicenseFeature;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
 use App\Enums\StudentCaseStatus;
+use App\Enums\StudentStatus;
 use App\Enums\VisitMeetingAssignmentStatus;
+use App\Enums\VisitStatus;
 use App\Models\Student;
 use App\Models\User;
 
@@ -140,6 +142,12 @@ class CrmAccess
             return false;
         }
 
+        if ($student instanceof Student
+            && self::isLeadsOnlyCounsellor($user)
+            && ! app(\App\Services\BatchStaffAssignmentService::class)->canViewStudent($user, $student)) {
+            return false;
+        }
+
         if (self::canViewStudentMobile($user)) {
             return true;
         }
@@ -152,13 +160,22 @@ class CrmAccess
             return true;
         }
 
-        $assignedLead = $student->enquiries()
-            ->where('meeting_with_user_id', $user->id)
-            ->whereNotNull('calling_assigned_at')
-            ->exists();
+        $isEnrolled = $student->status === StudentStatus::Enrolled
+            || $student->activeEnrollment()->exists();
 
-        if ($assignedLead) {
-            return true;
+        if (! $isEnrolled) {
+            $assignedLead = $student->enquiries()
+                ->where('meeting_with_user_id', $user->id)
+                ->whereNotNull('calling_assigned_at')
+                ->where(function ($statusQuery): void {
+                    $statusQuery->whereNull('latest_visit_status')
+                        ->orWhereNotIn('latest_visit_status', VisitStatus::terminalValues());
+                })
+                ->exists();
+
+            if ($assignedLead) {
+                return true;
+            }
         }
 
         $assignedMeeting = \App\Models\VisitMeetingAssignment::query()

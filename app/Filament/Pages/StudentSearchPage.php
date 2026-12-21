@@ -275,6 +275,14 @@ class StudentSearchPage extends Page
             $this->isSearching = false;
             $this->lookedUpMobile = $mobile;
 
+            $hiddenConflict = $service->describeHiddenMobileMatch($mobile, Auth::user());
+
+            if ($hiddenConflict !== null) {
+                $this->notifyHiddenMobileConflict($hiddenConflict);
+
+                return;
+            }
+
             if (! FeatureGate::enabled(LicenseFeature::Enquiries)) {
                 Notification::make()
                     ->title('Student not found')
@@ -363,6 +371,36 @@ class StudentSearchPage extends Page
         $this->isSearching = false;
     }
 
+    /**
+     * @param  array{type: 'enrolled'|'other_lead', assigned_to: ?string}  $conflict
+     */
+    protected function notifyHiddenMobileConflict(array $conflict): void
+    {
+        $this->showEnquiryForm = false;
+
+        if ($conflict['type'] === 'enrolled') {
+            Notification::make()
+                ->title('Already an enrolled student')
+                ->body('This mobile number belongs to an existing enrolled student. Please contact Admissions or Admin.')
+                ->warning()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
+        $ownerText = filled($conflict['assigned_to'] ?? null)
+            ? 'assigned to '.$conflict['assigned_to']
+            : 'currently unassigned';
+
+        Notification::make()
+            ->title('Already an existing lead')
+            ->body("This mobile number is already registered as a lead ({$ownerText}). Ask a manager to assign it to you instead of creating a duplicate.")
+            ->warning()
+            ->persistent()
+            ->send();
+    }
+
     protected function normalizedMobile(): string
     {
         return preg_replace('/\D/', '', (string) ($this->search['mobile'] ?? ''));
@@ -404,6 +442,17 @@ class StudentSearchPage extends Page
     {
         $data = $this->form->getState();
         $data['mobile'] = $data['mobile'] ?? $this->lookedUpMobile;
+
+        $hiddenConflict = app(StudentSearchService::class)->describeHiddenMobileMatch(
+            (string) ($data['mobile'] ?? ''),
+            Auth::user(),
+        );
+
+        if ($hiddenConflict !== null) {
+            $this->notifyHiddenMobileConflict($hiddenConflict);
+
+            return;
+        }
 
         $enquiry = $enquiryService->create($data, Auth::user(), LeadSource::WalkIn);
 

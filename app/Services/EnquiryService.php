@@ -99,6 +99,28 @@ class EnquiryService
     {
         $this->ensureStudentCanReceiveEnquiry($student);
 
+        // If a previously closed/call-blocked lead submits a fresh Website or Walk-In enquiry,
+        // automatically unblock calling and start a fresh failed-attempt window so the hot lead
+        // is never silently trapped in Closed / Lost.
+        if (
+            $student->is_call_blocked
+            && $student->status !== StudentStatus::Enrolled
+            && $student->activeEnrollment()->doesntExist()
+            && in_array($leadSource, [LeadSource::Website, LeadSource::WalkIn], true)
+        ) {
+            $customData = is_array($student->custom_data) ? $student->custom_data : [];
+            $customData['lead_reopened_at'] = now()->toIso8601String();
+            $customData['lead_reopened_reason'] = 'New '.$leadSource->label().' enquiry';
+
+            $student->forceFill([
+                'is_call_blocked' => false,
+                'call_blocked_reason' => null,
+                'call_blocked_at' => null,
+                'next_call_followup_at' => now(),
+                'custom_data' => $customData,
+            ])->save();
+        }
+
         $visitType = isset($data['visit_type'])
             ? VisitType::from($data['visit_type'])
             : VisitType::FirstVisit;

@@ -31,7 +31,7 @@ class MyLeadsService
             ->whereNotNull('calling_assigned_at')
             ->where(function (Builder $inner): void {
                 $inner->whereNull('latest_visit_status')
-                    ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+                    ->orWhereNotIn('latest_visit_status', VisitStatus::terminalValues());
             })
             ->whereHas('student', function (Builder $student): void {
                 $student->where('is_call_blocked', false)

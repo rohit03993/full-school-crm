@@ -122,7 +122,7 @@ class CallQueueService
                     ->whereNotNull('calling_assigned_at')
                     ->where(function ($statusQuery): void {
                         $statusQuery->whereNull('latest_visit_status')
-                            ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+                            ->orWhereNotIn('latest_visit_status', VisitStatus::terminalValues());
                     });
             });
     }
@@ -317,11 +317,23 @@ class CallQueueService
             return collect();
         }
 
+        // Only students with a stored lead_reopened_at need a post-reopen attempt recount;
+        // every other candidate already has >= MAX_NOT_CONNECTED_ATTEMPTS from the GROUP BY above.
         return Student::query()
             ->whereIn('id', $candidateIds)
             ->where('is_call_blocked', false)
             ->get(['id', 'custom_data'])
-            ->filter(fn (Student $student): bool => $this->callLog->failedAttemptsSinceReopen($student) >= CallLogService::MAX_NOT_CONNECTED_ATTEMPTS)
+            ->filter(function (Student $student): bool {
+                $reopenedAt = is_array($student->custom_data)
+                    ? ($student->custom_data['lead_reopened_at'] ?? null)
+                    : null;
+
+                if (! is_string($reopenedAt) || ! filled($reopenedAt)) {
+                    return true;
+                }
+
+                return $this->callLog->failedAttemptsSinceReopen($student) >= CallLogService::MAX_NOT_CONNECTED_ATTEMPTS;
+            })
             ->pluck('id')
             ->values();
     }

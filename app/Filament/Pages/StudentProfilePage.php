@@ -4699,7 +4699,10 @@ class StudentProfilePage extends Page
                 ->viewData(fn (): array => [
                     'record' => $this->record,
                     'profile' => $this->profileSummary(),
-                    'siblings' => app(StudentMobileService::class)->siblingsOf($this->record),
+                    'siblings' => app(StudentMobileService::class)
+                        ->siblingsOf($this->record)
+                        ->filter(fn (Student $sibling): bool => app(BatchStaffAssignmentService::class)->canViewStudent(Auth::user(), $sibling))
+                        ->values(),
                 ]),
             Tabs::make('Student Profile')
                 ->livewireProperty('profileTab')

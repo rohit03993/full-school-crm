@@ -72,6 +72,21 @@ enum VisitStatus: string
         ];
     }
 
+    /**
+     * All terminal lead statuses (lost/unreachable AND converted/joined) excluded from
+     * active calling queues, active assigned lists, and active lead follow-ups.
+     *
+     * @return list<string>
+     */
+    public static function terminalValues(): array
+    {
+        return [
+            self::NotInterested->value,
+            self::Unreachable->value,
+            self::Joined->value,
+        ];
+    }
+
     public function isClosed(): bool
     {
         return in_array($this, [self::NotInterested, self::Unreachable], true);

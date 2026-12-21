@@ -15,6 +15,7 @@ use App\Support\CrmCacheInvalidator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class LeadsCallingDashboardService
@@ -22,6 +23,29 @@ class LeadsCallingDashboardService
     public const DEFAULT_UNTOUCHED_HOURS = 24;
 
     public const DEFAULT_OVERDUE_HOURS = 48;
+
+    protected const CACHE_SECONDS = 60;
+
+    protected const CACHE_VERSION_KEY = 'crm.leads_calling_dashboard.cache_version';
+
+    public static function flushCache(): void
+    {
+        Cache::increment(self::CACHE_VERSION_KEY);
+    }
+
+    protected function cacheKey(string $section, ?Carbon $from, ?Carbon $to, ?string $extra = null): string
+    {
+        $version = (int) Cache::get(self::CACHE_VERSION_KEY, 1);
+
+        return implode(':', [
+            'crm.leads_calling_dashboard',
+            'v'.$version,
+            $section,
+            $from?->toDateTimeString() ?? 'all',
+            $to?->toDateTimeString() ?? 'all',
+            $extra ?? 'all',
+        ]);
+    }
 
     public function __construct(
         protected LeadAssignmentService $assignments,
@@ -100,64 +124,71 @@ class LeadsCallingDashboardService
      */
     public function funnel(?Carbon $from, ?Carbon $to, ?string $sourceFilter = null): array
     {
-        $base = $this->cohortQuery($from, $to, $sourceFilter);
+        return Cache::remember(
+            $this->cacheKey('funnel', $from, $to, $sourceFilter),
+            self::CACHE_SECONDS,
+            function () use ($from, $to, $sourceFilter): array {
+                $base = $this->cohortQuery($from, $to, $sourceFilter);
 
-        $totalLeads = (clone $base)->count();
-        $unassigned = (clone $base)->openPipelineLeads()->whereNull('calling_assigned_at')->count();
-        $notCalled = (clone $base)->whereHas('student', fn (Builder $s) => $s->where('total_calls', 0))->count();
-        $contacted = max(0, $totalLeads - $notCalled);
+                $totalLeads = (clone $base)->count();
+                $unassigned = (clone $base)->openPipelineLeads()->whereNull('calling_assigned_at')->count();
+                $notCalled = (clone $base)->whereHas('student', fn (Builder $s) => $s->where('total_calls', 0))->count();
+                $contacted = max(0, $totalLeads - $notCalled);
 
-        $connected = (clone $base)->whereHas('student.calls', fn (Builder $c) => $c->where('call_status', CallStatus::Connected))->count();
+                $connected = (clone $base)->whereHas('student.calls', fn (Builder $c) => $c->where('call_status', CallStatus::Connected))->count();
 
-        $inProgress = (clone $base)
-            ->openPipelineLeads()
-            ->whereIn('latest_visit_status', [
-                VisitStatus::Interested->value,
-                VisitStatus::FollowUpRequired->value,
-                VisitStatus::AdmissionReady->value,
-            ])
-            ->count();
+                $inProgress = (clone $base)
+                    ->openPipelineLeads()
+                    ->whereIn('latest_visit_status', [
+                        VisitStatus::Interested->value,
+                        VisitStatus::FollowUpRequired->value,
+                        VisitStatus::AdmissionReady->value,
+                    ])
+                    ->count();
 
-        $visitBooked = (clone $base)
-            ->openPipelineLeads()
-            ->where('latest_visit_status', VisitStatus::VisitScheduled->value)
-            ->count();
+                $visitBooked = (clone $base)
+                    ->openPipelineLeads()
+                    ->where('latest_visit_status', VisitStatus::VisitScheduled->value)
+                    ->count();
 
-        $campusVisited = (clone $base)
-            ->whereHas('student.visits', fn (Builder $v) => $v->realCampusVisits())
-            ->count();
+                $campusVisited = (clone $base)
+                    ->whereHas('student.visits', fn (Builder $v) => $v->realCampusVisits())
+                    ->count();
 
-        $converted = (clone $base)
-            ->where(function (Builder $conv): void {
-                $conv->where('latest_visit_status', VisitStatus::Joined->value)
-                    ->orWhereHas('student.activeEnrollment');
-            })
-            ->count();
+                $converted = (clone $base)
+                    ->where(function (Builder $conv): void {
+                        $conv->where('latest_visit_status', VisitStatus::Joined->value)
+                            ->orWhereHas('student.activeEnrollment');
+                    })
+                    ->count();
 
-        $closedLost = (clone $base)->closedLostLeads()->count();
+                $closedLost = (clone $base)->closedLostLeads()->count();
 
-        return [
-            'total_leads' => $totalLeads,
-            'unassigned' => $unassigned,
-            'not_called' => $notCalled,
-            'contacted' => $contacted,
-            'contacted_pct' => $totalLeads > 0 ? (int) round(($contacted / $totalLeads) * 100) : 0,
-            'connected' => $connected,
-            'connect_rate_pct' => $contacted > 0 ? (int) round(($connected / $contacted) * 100) : 0,
-            'in_progress' => $inProgress,
-            'visit_booked' => $visitBooked,
-            'campus_visited' => $campusVisited,
-            'visit_showup_pct' => ($visitBooked + $campusVisited) > 0
-                ? (int) round(($campusVisited / max(1, $visitBooked + $campusVisited)) * 100)
-                : 0,
-            'converted' => $converted,
-            'conversion_pct' => $totalLeads > 0 ? (int) round(($converted / $totalLeads) * 100) : 0,
-            'closed_lost' => $closedLost,
-        ];
+                return [
+                    'total_leads' => $totalLeads,
+                    'unassigned' => $unassigned,
+                    'not_called' => $notCalled,
+                    'contacted' => $contacted,
+                    'contacted_pct' => $totalLeads > 0 ? (int) round(($contacted / $totalLeads) * 100) : 0,
+                    'connected' => $connected,
+                    'connect_rate_pct' => $contacted > 0 ? (int) round(($connected / $contacted) * 100) : 0,
+                    'in_progress' => $inProgress,
+                    'visit_booked' => $visitBooked,
+                    'campus_visited' => $campusVisited,
+                    'visit_showup_pct' => ($visitBooked + $campusVisited) > 0
+                        ? (int) round(($campusVisited / max(1, $visitBooked + $campusVisited)) * 100)
+                        : 0,
+                    'converted' => $converted,
+                    'conversion_pct' => $totalLeads > 0 ? (int) round(($converted / $totalLeads) * 100) : 0,
+                    'closed_lost' => $closedLost,
+                ];
+            },
+        );
     }
 
     /**
      * Marketing channel / source ROI table (Leads -> Connected -> Visits -> Converted -> Conv %).
+     * Uses grouped queries + 60s caching so large lead tables stay fast.
      *
      * @return list<array{
      *     source: string,
@@ -175,51 +206,75 @@ class LeadsCallingDashboardService
      */
     public function sourceBreakdown(?Carbon $from, ?Carbon $to): array
     {
-        $sources = (clone $this->cohortQuery($from, $to))
-            ->select('lead_source')
-            ->distinct()
-            ->pluck('lead_source')
-            ->filter()
-            ->values();
+        return Cache::remember(
+            $this->cacheKey('source_breakdown', $from, $to),
+            self::CACHE_SECONDS,
+            function () use ($from, $to): array {
+                $base = $this->cohortQuery($from, $to);
 
-        $rows = [];
+                $groupCounts = static fn (Builder $query): array => $query
+                    ->select('lead_source')
+                    ->selectRaw('COUNT(*) as cnt')
+                    ->groupBy('lead_source')
+                    ->toBase()
+                    ->pluck('cnt', 'lead_source')
+                    ->mapWithKeys(fn ($cnt, $key): array => [(string) $key => (int) $cnt])
+                    ->all();
 
-        foreach ($sources as $sourceEnum) {
-            $sourceVal = $sourceEnum instanceof LeadSource ? $sourceEnum->value : (string) $sourceEnum;
-            $label = $sourceEnum instanceof LeadSource
-                ? $sourceEnum->label()
-                : (LeadSource::tryFrom($sourceVal)?->label() ?? ucfirst($sourceVal));
+                $totals = $groupCounts(clone $base);
 
-            $f = $this->funnel($from, $to, $sourceVal);
+                if ($totals === []) {
+                    return [];
+                }
 
-            if ($f['total_leads'] === 0) {
-                continue;
-            }
+                $notCalled = $groupCounts((clone $base)->whereHas('student', fn (Builder $s) => $s->where('total_calls', 0)));
+                $connected = $groupCounts((clone $base)->whereHas('student.calls', fn (Builder $c) => $c->where('call_status', CallStatus::Connected)));
+                $visitBooked = $groupCounts((clone $base)->openPipelineLeads()->where('latest_visit_status', VisitStatus::VisitScheduled->value));
+                $campusVisited = $groupCounts((clone $base)->whereHas('student.visits', fn (Builder $v) => $v->realCampusVisits()));
+                $converted = $groupCounts((clone $base)->where(function (Builder $conv): void {
+                    $conv->where('latest_visit_status', VisitStatus::Joined->value)
+                        ->orWhereHas('student.activeEnrollment');
+                }));
+                $closedLost = $groupCounts((clone $base)->closedLostLeads());
 
-            $rows[] = [
-                'source' => $sourceVal,
-                'label' => $label,
-                'leads' => $f['total_leads'],
-                'contacted' => $f['contacted'],
-                'connected' => $f['connected'],
-                'connect_rate' => $f['connect_rate_pct'],
-                'visit_booked' => $f['visit_booked'],
-                'campus_visited' => $f['campus_visited'],
-                'converted' => $f['converted'],
-                'conversion_rate' => $f['conversion_pct'],
-                'closed_lost' => $f['closed_lost'],
-            ];
-        }
+                $rows = [];
 
-        usort($rows, function (array $a, array $b): int {
-            if ($a['converted'] !== $b['converted']) {
-                return $b['converted'] <=> $a['converted'];
-            }
+                foreach ($totals as $sourceVal => $totalLeads) {
+                    if ($sourceVal === '' || $totalLeads <= 0) {
+                        continue;
+                    }
 
-            return $b['leads'] <=> $a['leads'];
-        });
+                    $label = LeadSource::tryFrom($sourceVal)?->label() ?? ucfirst($sourceVal);
+                    $sourceContacted = max(0, $totalLeads - (int) ($notCalled[$sourceVal] ?? 0));
+                    $sourceConnected = (int) ($connected[$sourceVal] ?? 0);
+                    $sourceConverted = (int) ($converted[$sourceVal] ?? 0);
 
-        return $rows;
+                    $rows[] = [
+                        'source' => $sourceVal,
+                        'label' => $label,
+                        'leads' => $totalLeads,
+                        'contacted' => $sourceContacted,
+                        'connected' => $sourceConnected,
+                        'connect_rate' => $sourceContacted > 0 ? (int) round(($sourceConnected / $sourceContacted) * 100) : 0,
+                        'visit_booked' => (int) ($visitBooked[$sourceVal] ?? 0),
+                        'campus_visited' => (int) ($campusVisited[$sourceVal] ?? 0),
+                        'converted' => $sourceConverted,
+                        'conversion_rate' => (int) round(($sourceConverted / $totalLeads) * 100),
+                        'closed_lost' => (int) ($closedLost[$sourceVal] ?? 0),
+                    ];
+                }
+
+                usort($rows, function (array $a, array $b): int {
+                    if ($a['converted'] !== $b['converted']) {
+                        return $b['converted'] <=> $a['converted'];
+                    }
+
+                    return $b['leads'] <=> $a['leads'];
+                });
+
+                return $rows;
+            },
+        );
     }
 
     /**

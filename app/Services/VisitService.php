@@ -48,6 +48,26 @@ class VisitService
 
             $enquiry->update(['latest_visit_status' => $status]);
 
+            if (
+                $student->is_call_blocked
+                && $student->status !== \App\Enums\StudentStatus::Enrolled
+                && $student->activeEnrollment()->doesntExist()
+                && ! in_array($status->value, VisitStatus::terminalValues(), true)
+            ) {
+                $customData = is_array($student->custom_data) ? $student->custom_data : [];
+                $customData['lead_reopened_at'] = now()->toIso8601String();
+                $customData['lead_reopened_by'] = $staff->id;
+                $customData['lead_reopened_reason'] = 'Campus visit added';
+
+                $student->forceFill([
+                    'is_call_blocked' => false,
+                    'call_blocked_reason' => null,
+                    'call_blocked_at' => null,
+                    'next_call_followup_at' => now(),
+                    'custom_data' => $customData,
+                ])->save();
+            }
+
             $this->audit->log(
                 action: 'Visit Added',
                 auditable: $visit,

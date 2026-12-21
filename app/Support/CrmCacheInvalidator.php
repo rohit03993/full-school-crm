@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Services\CrmDashboardService;
 use App\Services\FollowUpWorklistService;
+use App\Services\LeadsCallingDashboardService;
 use App\Services\MyLeadsService;
 
 /**
@@ -16,6 +17,7 @@ class CrmCacheInvalidator
     {
         CrmDashboardService::flushAllCaches();
         ListEnquiries::flushTabCountsCache();
+        LeadsCallingDashboardService::flushCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -27,6 +29,7 @@ class CrmCacheInvalidator
         CrmDashboardService::flushAllCaches();
         CrmNavBadges::flushAdmissionBadgeCache();
         ListEnquiries::flushTabCountsCache();
+        LeadsCallingDashboardService::flushCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -48,6 +51,7 @@ class CrmCacheInvalidator
         CrmDashboardService::flushAllCaches();
         FollowUpWorklistService::flushDueCountCache();
         ListEnquiries::flushTabCountsCache();
+        LeadsCallingDashboardService::flushCache();
 
         if ($assignedStaffUserId !== null) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -60,6 +64,7 @@ class CrmCacheInvalidator
         MyLeadsService::flushStatsCache($staffUserId);
         FollowUpWorklistService::flushDueCountCache();
         ListEnquiries::flushTabCountsCache();
+        LeadsCallingDashboardService::flushCache();
 
         if ($assignedStaffUserId !== null && $assignedStaffUserId !== $staffUserId) {
             MyLeadsService::flushStatsCache($assignedStaffUserId);
@@ -71,6 +76,7 @@ class CrmCacheInvalidator
         CrmDashboardService::flushAllCaches();
         CrmNavBadges::flushAdmissionBadgeCache();
         ListEnquiries::flushTabCountsCache();
+        LeadsCallingDashboardService::flushCache();
     }
 
     public static function afterMeetingAssignmentChange(int $staffUserId): void

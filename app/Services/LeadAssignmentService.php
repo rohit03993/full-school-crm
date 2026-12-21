@@ -46,6 +46,22 @@ class LeadAssignmentService
 
         $previousStaffId = $enquiry->meeting_with_user_id;
 
+        // If a manager explicitly assigns/reassigns a closed/blocked lead (non-enrolled, non-joined),
+        // automatically reopen it so the newly assigned caller actually sees it in Call Queue & Active Leads.
+        $enquiry->loadMissing('student.activeEnrollment');
+        $student = $enquiry->student;
+
+        if (
+            $student instanceof Student
+            && $student->status !== \App\Enums\StudentStatus::Enrolled
+            && $student->activeEnrollment === null
+            && $enquiry->latest_visit_status !== VisitStatus::Joined
+            && ($student->is_call_blocked || $enquiry->latest_visit_status?->isClosed())
+        ) {
+            app(CallLogService::class)->reopenLead($student, $assignedBy, 'Reassigned for calling');
+            $enquiry->refresh();
+        }
+
         $enquiry->update([
             'meeting_with_user_id' => $staff->id,
             'calling_assigned_at' => now(),
