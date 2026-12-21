@@ -1,5 +1,11 @@
-<script>
+<script data-navigate-once>
 (function () {
+    if (window.__crmPendingCallInit) {
+        return;
+    }
+
+    window.__crmPendingCallInit = true;
+
     const STORAGE_KEY = 'pendingCallLog';
     const MAX_AGE_MS = 15 * 60 * 1000;
     let hadHidden = false;

@@ -55,17 +55,6 @@
                     href="{{ $back['url'] }}"
                     wire:navigate
                     class="fi-crm-back__link"
-                    x-data="{ cameFromCrm: false }"
-                    x-init="
-                        cameFromCrm = sessionStorage.getItem('crmVisitedPage') === '1';
-                        sessionStorage.setItem('crmVisitedPage', '1');
-                    "
-                    x-on:click="
-                        if (cameFromCrm && window.history.length > 1) {
-                            $event.preventDefault();
-                            window.history.back();
-                        }
-                    "
                 >
                     <span class="fi-crm-back__icon" aria-hidden="true">
                         <x-filament::icon icon="heroicon-m-arrow-left" class="h-3.5 w-3.5" />

@@ -60,7 +60,7 @@
             background: #030712;
         }
     </style>
-    <script>
+    <script data-navigate-once>
         (function () {
             if (window.__crmMediaPreviewInit) {
                 return;
