@@ -203,11 +203,43 @@ class CampusVisitsAndCallPopupTest extends TestCase
             ->dispatch('open-pending-call-log', studentId: (int) $leadStudent->id, durationMinutes: 2, durationSeconds: 5)
             ->assertSet('logCallForm.call_notes', 'Spoke with parent about fee plan');
 
-        // Enrolled student profile opens enrolled service call modal
+        // Enrolled student profile opens enrolled service call modal and walks step-by-step to save
         Livewire::test(StudentProfilePage::class, ['record' => $enrolledStudent->fresh(['activeEnrollment'])])
             ->dispatch('open-pending-call-log', studentId: (int) $enrolledStudent->id, durationMinutes: 0, durationSeconds: 45)
             ->assertSet('showLogCallModal', true)
             ->assertSet('logCallContext', 'enrolled')
-            ->assertSee('Log student call');
+            ->assertSet('logCallStep', 'direction')
+            ->assertSee('Log student call')
+            ->assertSee('What type of call was this?')
+            ->call('pickCallDirection', 'outgoing')
+            ->assertSet('logCallStep', 'connected')
+            ->assertSee('Outgoing')
+            ->call('pickCallConnected', '1')
+            ->assertSet('logCallStep', 'who')
+            ->assertSee('Connected')
+            ->call('pickWhoAnswered', 'father')
+            ->assertSet('logCallStep', 'purpose')
+            ->assertSee('Father')
+            ->call('pickCallPurpose', 'attendance')
+            ->assertSet('logCallStep', 'notes')
+            ->assertSee('Attendance')
+            // Short note blocks advancing with a clear inline error
+            ->set('logCallForm.call_notes', 'short')
+            ->call('nextLogCallStep')
+            ->assertSet('logCallStep', 'notes')
+            ->assertSee('at least 10 characters')
+            // Valid note advances to final step and saves cleanly
+            ->set('logCallForm.call_notes', 'Spoke with father about attendance regularity this week.')
+            ->call('nextLogCallStep')
+            ->assertSet('logCallStep', 'followup')
+            ->assertSee('Schedule next follow-up?')
+            ->call('submitLogCall')
+            ->assertSet('showLogCallModal', false);
+
+        $this->assertDatabaseHas('student_calls', [
+            'student_id' => $enrolledStudent->id,
+            'who_answered' => 'father',
+            'call_notes' => 'Spoke with father about attendance regularity this week.',
+        ]);
     }
 }

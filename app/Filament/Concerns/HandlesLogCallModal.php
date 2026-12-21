@@ -2,9 +2,13 @@
 
 namespace App\Filament\Concerns;
 
+use App\Enums\CallDirection;
 use App\Enums\CallQuickTag;
+use App\Enums\CallStatus;
+use App\Enums\EnrolledCallPurpose;
 use App\Enums\LicenseFeature;
 use App\Enums\VisitStatus;
+use App\Enums\WhoAnswered;
 use App\Models\Student;
 use App\Services\CallLogService;
 use App\Support\CrmAccess;
@@ -26,6 +30,13 @@ trait HandlesLogCallModal
      * lead | enrolled | case
      */
     public string $logCallContext = 'lead';
+
+    /**
+     * Current guided wizard step: direction | connected | reason | who | visit_status | purpose | notes | followup
+     */
+    public string $logCallStep = 'direction';
+
+    public ?string $logCallStepError = null;
 
     /**
      * @var array<string, mixed>
@@ -140,6 +151,248 @@ trait HandlesLogCallModal
         ));
     }
 
+    public function toggleLogCallTag(string $value): void
+    {
+        if (! array_key_exists($value, CallQuickTag::options())) {
+            return;
+        }
+
+        $tags = array_values($this->logCallForm['tags'] ?? []);
+
+        if (in_array($value, $tags, true)) {
+            $tags = array_values(array_filter($tags, fn (mixed $tag): bool => (string) $tag !== $value));
+        } else {
+            $tags[] = $value;
+        }
+
+        $this->logCallForm['tags'] = $tags;
+    }
+
+    /**
+     * Ordered wizard steps for the current call context & connection state.
+     *
+     * @return list<string>
+     */
+    public function logCallSteps(): array
+    {
+        $steps = ['direction', 'connected'];
+        $rawConnected = $this->logCallForm['call_connected'] ?? null;
+        $connectionChosen = in_array($rawConnected, [true, false, 0, 1, '0', '1'], true);
+        $connected = in_array($rawConnected, [true, 1, '1'], true);
+
+        if (! $connectionChosen) {
+            $steps[] = 'who';
+
+            if ($this->logCallContext === 'lead') {
+                $steps[] = 'visit_status';
+            } elseif ($this->logCallContext === 'enrolled') {
+                $steps[] = 'purpose';
+            }
+
+            $steps[] = 'notes';
+
+            if ($this->logCallContext !== 'case') {
+                $steps[] = 'followup';
+            }
+
+            return $steps;
+        }
+
+        if ($connected) {
+            $steps[] = 'who';
+
+            if ($this->logCallContext === 'lead') {
+                $steps[] = 'visit_status';
+            } elseif ($this->logCallContext === 'enrolled') {
+                $steps[] = 'purpose';
+            }
+        } else {
+            $steps[] = 'reason';
+
+            if ($this->logCallContext === 'enrolled') {
+                $steps[] = 'purpose';
+            }
+        }
+
+        $steps[] = 'notes';
+
+        if ($this->logCallContext !== 'case') {
+            $steps[] = 'followup';
+        }
+
+        return $steps;
+    }
+
+    public function pickCallDirection(string $value): void
+    {
+        if (! CallDirection::tryFrom($value)) {
+            return;
+        }
+
+        $this->logCallForm['call_direction'] = $value;
+        $this->logCallStepError = null;
+        $this->logCallStep = 'connected';
+    }
+
+    public function pickCallConnected(string $value): void
+    {
+        if (! in_array($value, ['0', '1'], true)) {
+            return;
+        }
+
+        $previous = $this->logCallForm['call_connected'] ?? null;
+        $this->logCallForm['call_connected'] = $value;
+
+        if ((string) $previous !== $value) {
+            $this->updatedLogCallFormCallConnected();
+        }
+
+        $this->logCallStepError = null;
+        $this->logCallStep = $value === '1' ? 'who' : 'reason';
+    }
+
+    public function pickCallStatus(string $value): void
+    {
+        if (! array_key_exists($value, CallStatus::notConnectedOptions())) {
+            return;
+        }
+
+        $this->logCallForm['call_status'] = $value;
+        $this->logCallStepError = null;
+        $this->logCallStep = $this->logCallContext === 'enrolled' ? 'purpose' : 'notes';
+    }
+
+    public function pickWhoAnswered(string $value): void
+    {
+        if (! array_key_exists($value, WhoAnswered::options())) {
+            return;
+        }
+
+        $this->logCallForm['who_answered'] = $value;
+        $this->logCallStepError = null;
+        $this->logCallStep = match ($this->logCallContext) {
+            'lead' => 'visit_status',
+            'enrolled' => 'purpose',
+            default => 'notes',
+        };
+    }
+
+    public function pickVisitStatus(string $value): void
+    {
+        if (! VisitStatus::tryFrom($value)) {
+            return;
+        }
+
+        $this->logCallForm['visit_status'] = $value;
+        $this->updatedLogCallFormVisitStatus($value);
+        $this->logCallStepError = null;
+        $this->logCallStep = 'notes';
+    }
+
+    public function pickCallPurpose(string $value): void
+    {
+        if (! array_key_exists($value, EnrolledCallPurpose::options())) {
+            return;
+        }
+
+        $this->logCallForm['call_purpose'] = $value;
+        $this->logCallStepError = null;
+        $this->logCallStep = 'notes';
+    }
+
+    public function pickQuickFollowUp(string $preset): void
+    {
+        $this->logCallStepError = null;
+
+        $this->logCallForm['next_followup_at'] = match ($preset) {
+            'tomorrow_11' => now()->addDay()->setTime(11, 0)->format('Y-m-d\TH:i'),
+            'in_2_days' => now()->addDays(2)->setTime(11, 0)->format('Y-m-d\TH:i'),
+            'in_7_days' => now()->addDays(7)->setTime(11, 0)->format('Y-m-d\TH:i'),
+            'clear' => null,
+            default => $this->logCallForm['next_followup_at'] ?? null,
+        };
+    }
+
+    public function goToLogCallStep(string $step): void
+    {
+        if (in_array($step, $this->logCallSteps(), true)) {
+            $this->logCallStepError = null;
+            $this->logCallStep = $step;
+        }
+    }
+
+    public function prevLogCallStep(): void
+    {
+        $steps = $this->logCallSteps();
+        $index = array_search($this->logCallStep, $steps, true);
+
+        if ($index !== false && $index > 0) {
+            $this->logCallStepError = null;
+            $this->logCallStep = $steps[$index - 1];
+        }
+    }
+
+    public function nextLogCallStep(): void
+    {
+        $steps = $this->logCallSteps();
+        $index = array_search($this->logCallStep, $steps, true);
+
+        if ($index === false || ! isset($steps[$index + 1])) {
+            return;
+        }
+
+        $connected = in_array($this->logCallForm['call_connected'] ?? null, [true, 1, '1'], true);
+
+        if ($this->logCallStep === 'direction' && blank($this->logCallForm['call_direction'] ?? null)) {
+            $this->logCallStepError = 'Choose Outgoing or Incoming to continue.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'connected' && ! in_array($this->logCallForm['call_connected'] ?? null, [true, false, 0, 1, '0', '1'], true)) {
+            $this->logCallStepError = 'Choose whether the call connected.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'reason' && blank($this->logCallForm['call_status'] ?? null)) {
+            $this->logCallStepError = 'Choose why the call did not connect.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'who' && blank($this->logCallForm['who_answered'] ?? null)) {
+            $this->logCallStepError = 'Choose who answered the call.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'visit_status' && blank($this->logCallForm['visit_status'] ?? null)) {
+            $this->logCallStepError = 'Choose the lead status after this call.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'purpose' && blank($this->logCallForm['call_purpose'] ?? null)) {
+            $this->logCallStepError = 'Choose the call purpose.';
+
+            return;
+        }
+
+        if ($this->logCallStep === 'notes' && $connected) {
+            $notes = trim((string) ($this->logCallForm['call_notes'] ?? ''));
+
+            if (mb_strlen($notes) < 10) {
+                $this->logCallStepError = 'Please write at least 10 characters about what was discussed.';
+
+                return;
+            }
+        }
+
+        $this->logCallStepError = null;
+        $this->logCallStep = $steps[$index + 1];
+    }
+
     public function updatedLogCallFormVisitStatus(?string $value): void
     {
         if ($this->logCallContext !== 'lead') {
@@ -183,6 +436,8 @@ trait HandlesLogCallModal
         $this->logCallStudentCaseId = null;
         $this->logCallContext = 'lead';
         $this->logCallTagPick = null;
+        $this->logCallStep = 'direction';
+        $this->logCallStepError = null;
         $this->logCallForm = [
             'call_direction' => null,
             'call_connected' => null,

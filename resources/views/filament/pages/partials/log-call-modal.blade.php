@@ -10,248 +10,582 @@
     $isEnrolledCall = $callContext === 'enrolled';
     $isCaseCall = $callContext === 'case';
     $isLeadCall = $callContext === 'lead';
-    $directionChosen = filled($logCallForm['call_direction'] ?? null);
+
+    $steps = is_array($logCallSteps ?? null) && $logCallSteps !== []
+        ? array_values($logCallSteps)
+        : ['direction', 'connected', 'who', 'visit_status', 'notes', 'followup'];
+
+    $currentStep = in_array($logCallStep ?? 'direction', $steps, true)
+        ? ($logCallStep ?? 'direction')
+        : $steps[0];
+
+    $stepIndex = (int) array_search($currentStep, $steps, true);
+    $stepNumber = $stepIndex + 1;
+    $totalSteps = count($steps);
+    $progressPct = max(8, (int) round(($stepNumber / max(1, $totalSteps)) * 100));
+    $isFirstStep = $stepIndex === 0;
+    $isLastStep = $stepIndex === ($totalSteps - 1);
+
     $rawConnected = $logCallForm['call_connected'] ?? null;
     $connectionChosen = in_array($rawConnected, [true, false, 0, 1, '0', '1'], true);
     $connected = in_array($rawConnected, [true, 1, '1'], true);
-    $reasonChosen = filled($logCallForm['call_status'] ?? null);
-    $whoChosen = filled($logCallForm['who_answered'] ?? null);
-    $statusChosen = filled($logCallForm['visit_status'] ?? null);
-    $purposeChosen = filled($logCallForm['call_purpose'] ?? null);
-    $showReason = $directionChosen && $connectionChosen && ! $connected;
-    $showWho = $directionChosen && $connectionChosen && $connected;
-    $showLeadStatus = $showWho && $whoChosen && $isLeadCall;
-    $showPurpose = $isEnrolledCall && (($showReason && $reasonChosen) || ($showWho && $whoChosen));
-    $detailsReady = false;
-    if ($showReason && $reasonChosen && (! $isEnrolledCall || $purposeChosen)) {
-        $detailsReady = true;
+
+    $directionVal = (string) ($logCallForm['call_direction'] ?? '');
+    $reasonVal = (string) ($logCallForm['call_status'] ?? '');
+    $whoVal = (string) ($logCallForm['who_answered'] ?? '');
+    $visitStatusVal = (string) ($logCallForm['visit_status'] ?? '');
+    $purposeVal = (string) ($logCallForm['call_purpose'] ?? '');
+
+    $directionLabel = $directionVal !== '' ? CallDirection::tryFrom($directionVal)?->label() : null;
+    $connectedLabel = $connectionChosen ? ($connected ? 'Connected' : 'Not connected') : null;
+    $reasonLabel = $reasonVal !== '' ? (CallStatus::notConnectedOptions()[$reasonVal] ?? null) : null;
+    $whoLabel = $whoVal !== '' ? (WhoAnswered::options()[$whoVal] ?? null) : null;
+    $visitStatusLabel = $visitStatusVal !== '' ? VisitStatus::tryFrom($visitStatusVal)?->label() : null;
+    $purposeLabel = $purposeVal !== '' ? (EnrolledCallPurpose::options()[$purposeVal] ?? null) : null;
+
+    $selectedTrail = [];
+    if ($directionLabel) {
+        $selectedTrail[] = ['step' => 'direction', 'label' => 'Call', 'value' => $directionLabel];
     }
-    if ($showWho && $whoChosen) {
-        if ($isLeadCall) {
-            $detailsReady = $statusChosen;
-        } elseif ($isEnrolledCall) {
-            $detailsReady = $purposeChosen;
-        } else {
-            $detailsReady = true;
-        }
+    if ($connectedLabel) {
+        $selectedTrail[] = ['step' => 'connected', 'label' => 'Status', 'value' => $connectedLabel, 'tone' => $connected ? 'emerald' : 'amber'];
     }
-    $selectClass = 'mt-1 min-h-14 rounded-2xl border-slate-300 bg-slate-50 text-base font-medium shadow-none dark:border-white/15 dark:bg-white/10';
+    if (! $connected && $reasonLabel) {
+        $selectedTrail[] = ['step' => 'reason', 'label' => 'Reason', 'value' => $reasonLabel];
+    }
+    if ($connected && $whoLabel) {
+        $selectedTrail[] = ['step' => 'who', 'label' => 'Answered', 'value' => $whoLabel];
+    }
+    if ($connected && $isLeadCall && $visitStatusLabel) {
+        $selectedTrail[] = ['step' => 'visit_status', 'label' => 'Lead', 'value' => $visitStatusLabel];
+    }
+    if ($isEnrolledCall && $purposeLabel) {
+        $selectedTrail[] = ['step' => 'purpose', 'label' => 'Purpose', 'value' => $purposeLabel];
+    }
+    $mins = $logCallForm['duration_minutes'] ?? null;
+    $secs = $logCallForm['duration_seconds'] ?? null;
+    if ($currentStep === 'followup' && ($mins !== null || $secs !== null)) {
+        $selectedTrail[] = ['step' => 'notes', 'label' => 'Time', 'value' => ((int) ($mins ?? 0)).'m '.((int) ($secs ?? 0)).'s'];
+    }
+
+    $currentStepHasAnswer = match ($currentStep) {
+        'direction' => $directionVal !== '',
+        'connected' => $connectionChosen,
+        'reason' => $reasonVal !== '',
+        'who' => $whoVal !== '',
+        'visit_status' => $visitStatusVal !== '',
+        'purpose' => $purposeVal !== '',
+        'notes' => true,
+        'followup' => true,
+        default => false,
+    };
+
+    $requiresLeadFollowUp = $isLeadCall
+        && $connected
+        && in_array($visitStatusVal, ['interested', 'follow_up_required', 'admission_ready'], true);
+
+    $chosenTags = array_values(array_filter(
+        $logCallForm['tags'] ?? [],
+        fn (mixed $tag): bool => is_string($tag) && $tag !== '',
+    ));
 @endphp
 
 @if ($showLogCallModal ?? false)
-    <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" wire:click.self="closeLogCallModal">
-        <div class="flex max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-slate-50 shadow-xl dark:bg-gray-900 sm:max-h-[90vh] sm:rounded-3xl">
-            <div class="shrink-0 border-b border-slate-200 bg-white px-4 py-4 dark:border-white/10 dark:bg-gray-900 sm:px-6">
+    <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="{{ $isEnrolledCall ? 'Log student call' : 'Log call result' }}"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+        wire:click.self="closeLogCallModal"
+    >
+        <div class="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200 sm:max-h-[90vh] sm:rounded-3xl">
+            {{-- Sticky Top Header + Progress Bar --}}
+            <div class="shrink-0 border-b border-slate-100 bg-white px-5 pt-4 pb-3.5 sm:px-6">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
-                        <h3 class="text-lg font-bold text-gray-950 dark:text-white">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-bold text-slate-950 sm:text-lg">
+                                @if ($isEnrolledCall)
+                                    Log student call
+                                @else
+                                    Log call result
+                                @endif
+                            </h3>
                             @if ($isEnrolledCall)
-                                Log student call
-                            @else
-                                Log call result
+                                <span class="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                                    Enrolled · Service call
+                                </span>
+                            @elseif ($isCaseCall && filled($logCallCaseNumber ?? null))
+                                <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                                    Case {{ $logCallCaseNumber }}
+                                </span>
                             @endif
-                        </h3>
+                        </div>
+
                         @if (filled($logCallLeadName ?? null))
-                            <p class="mt-0.5 truncate text-sm text-gray-500 dark:text-gray-400">
+                            <p class="mt-0.5 truncate text-xs font-medium text-slate-500 sm:text-sm">
                                 {{ $logCallLeadName }}
                                 @if (filled($logCallLeadPhone ?? null))
                                     · {{ $logCallLeadPhone }}
                                 @endif
                             </p>
                         @endif
-                        @if ($isCaseCall && filled($logCallCaseNumber ?? null))
-                            <p class="mt-1 text-xs font-semibold text-primary-700 dark:text-primary-300">
-                                Logging call on case {{ $logCallCaseNumber }}
-                            </p>
-                        @endif
-                        @if ($isEnrolledCall)
-                            <p class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                                Enrolled student — service call (not lead pipeline)
-                            </p>
-                        @endif
                     </div>
-                    <button type="button" wire:click="closeLogCallModal" class="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-semibold text-gray-500">Close</button>
+
+                    <button
+                        type="button"
+                        wire:click="closeLogCallModal"
+                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                        aria-label="Close"
+                    >
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
                 </div>
+
+                {{-- Typeform-style Progress Indicator --}}
+                <div class="mt-3">
+                    <div class="flex items-center justify-between text-xs font-semibold">
+                        <span class="text-slate-600">{{ $stepNumber }} of {{ $totalSteps }}</span>
+                        <span class="text-amber-700">{{ $progressPct }}%</span>
+                    </div>
+                    <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                            class="h-full rounded-full bg-amber-500 transition-all duration-300"
+                            style="width: {{ $progressPct }}%"
+                        ></div>
+                    </div>
+                </div>
+
+                {{-- Selected So Far Trail (Tap any chip to jump back and edit) --}}
+                @if ($selectedTrail !== [])
+                    <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                        @foreach ($selectedTrail as $chip)
+                            @php
+                                $isCurrentChip = $chip['step'] === $currentStep;
+                                $chipTone = $chip['tone'] ?? 'default';
+                            @endphp
+                            <button
+                                type="button"
+                                wire:click="goToLogCallStep('{{ $chip['step'] }}')"
+                                title="Tap to change {{ strtolower($chip['label']) }}"
+                                @class([
+                                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition',
+                                    'bg-amber-500 text-white shadow-2xs' => $isCurrentChip,
+                                    'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100' => ! $isCurrentChip && $chipTone === 'emerald',
+                                    'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100' => ! $isCurrentChip && $chipTone === 'amber',
+                                    'bg-slate-100 text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-200/70' => ! $isCurrentChip && $chipTone === 'default',
+                                ])
+                            >
+                                <span class="opacity-65">{{ $chip['label'] }}:</span>
+                                <span>{{ $chip['value'] }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
+            {{-- Focused Single-Question Body --}}
             <form wire:submit="submitLogCall" class="flex min-h-0 flex-1 flex-col">
-                <div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6">
-                    <section class="space-y-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
-                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">What happened</p>
+                <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
+                    @if (filled($logCallStepError ?? null))
+                        <div class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                            {{ $logCallStepError }}
+                        </div>
+                    @endif
 
+                    {{-- STEP 1: Call Direction --}}
+                    @if ($currentStep === 'direction')
                         <div>
-                            <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-direction">Call type</label>
-                            <x-crm.select id="call-direction" wire:model.live="logCallForm.call_direction" class="{{ $selectClass }}" required>
-                                <option value="">Choose</option>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">What type of call was this?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Tap an option to continue automatically.</p>
+
+                            <div class="mt-5 grid grid-cols-2 gap-3">
                                 @foreach (CallDirection::cases() as $direction)
-                                    <option value="{{ $direction->value }}">{{ $direction->label() }}</option>
+                                    @php $selected = $directionVal === $direction->value; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="pickCallDirection('{{ $direction->value }}')"
+                                        @class([
+                                            'flex min-h-[5.5rem] touch-manipulation flex-col items-center justify-center gap-2 rounded-2xl border-2 px-4 py-4 text-center transition active:scale-[0.98]',
+                                            'border-amber-500 bg-amber-50/80 text-amber-950 shadow-sm' => $selected,
+                                            'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $selected,
+                                        ])
+                                    >
+                                        <span @class([
+                                            'flex h-10 w-10 items-center justify-center rounded-xl',
+                                            'bg-amber-500 text-white' => $selected,
+                                            'bg-white text-slate-700 shadow-2xs ring-1 ring-slate-200' => ! $selected,
+                                        ])>
+                                            @if ($direction === CallDirection::Outgoing)
+                                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 3.75v4.5m0-4.5h-4.5m4.5 0-6 6m3 12c-8.284 0-15-6.716-15-15V4.5A2.25 2.25 0 0 1 4.5 2.25h1.372c.516 0 .966.351 1.091.852l1.106 4.423c.11.44-.054.902-.417 1.173l-1.293.97a1.062 1.062 0 0 0-.38 1.21 12.035 12.035 0 0 0 7.143 7.143c.441.162.928-.004 1.21-.38l.97-1.293a1.125 1.125 0 0 1 1.173-.417l4.423 1.106c.5.125.852.575.852 1.091V19.5a2.25 2.25 0 0 1-2.25 2.25h-2.25Z" />
+                                                </svg>
+                                            @else
+                                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.25 9.75v-4.5m0 4.5h4.5m-4.5 0 6-6m-3 18c-8.284 0-15-6.716-15-15V4.5A2.25 2.25 0 0 1 4.5 2.25h1.372c.516 0 .966.351 1.091.852l1.106 4.423c.11.44-.054.902-.417 1.173l-1.293.97a1.062 1.062 0 0 0-.38 1.21 12.035 12.035 0 0 0 7.143 7.143c.441.162.928-.004 1.21-.38l.97-1.293a1.125 1.125 0 0 1 1.173-.417l4.423 1.106c.5.125.852.575.852 1.091V19.5a2.25 2.25 0 0 1-2.25 2.25h-2.25Z" />
+                                                </svg>
+                                            @endif
+                                        </span>
+                                        <span class="text-sm font-bold">{{ $direction->label() }}</span>
+                                    </button>
                                 @endforeach
-                            </x-crm.select>
-                        </div>
-
-                        @if ($directionChosen)
-                            <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-connected">Did the call connect?</label>
-                                <x-crm.select id="call-connected" wire:model.live="logCallForm.call_connected" class="{{ $selectClass }}" required>
-                                    <option value="">Choose</option>
-                                    <option value="1">Connected</option>
-                                    <option value="0">Not connected</option>
-                                </x-crm.select>
-                            </div>
-                        @endif
-
-                        @if ($showReason)
-                            <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-status">Why did it not connect?</label>
-                                <x-crm.select id="call-status" wire:model.live="logCallForm.call_status" class="{{ $selectClass }}" required>
-                                    <option value="">Choose</option>
-                                    @foreach (CallStatus::notConnectedOptions() as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
-                                    @endforeach
-                                </x-crm.select>
-                            </div>
-                        @endif
-
-                        @if ($showWho)
-                            <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-who">Who answered?</label>
-                                <x-crm.select id="call-who" wire:model.live="logCallForm.who_answered" class="{{ $selectClass }}" required>
-                                    <option value="">Choose</option>
-                                    @foreach (WhoAnswered::options() as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
-                                    @endforeach
-                                </x-crm.select>
-                            </div>
-                        @endif
-
-                        @if ($showLeadStatus)
-                            <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-lead-status">Lead status after call</label>
-                                <x-crm.select id="call-lead-status" wire:model.live="logCallForm.visit_status" class="{{ $selectClass }}" required>
-                                    <option value="">Choose</option>
-                                    @foreach (VisitStatus::cases() as $status)
-                                        <option value="{{ $status->value }}">{{ $status->label() }}</option>
-                                    @endforeach
-                                </x-crm.select>
-                            </div>
-                        @endif
-
-                        @if ($showPurpose)
-                            <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-purpose">Call purpose</label>
-                                <x-crm.select id="call-purpose" wire:model.live="logCallForm.call_purpose" class="{{ $selectClass }}" required>
-                                    <option value="">Choose</option>
-                                    @foreach (EnrolledCallPurpose::options() as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
-                                    @endforeach
-                                </x-crm.select>
-                            </div>
-                        @endif
-                    </section>
-
-                    @if ($detailsReady)
-                    <section class="space-y-3 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
-                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Time and note</p>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div class="rounded-2xl bg-sky-50 p-3 ring-1 ring-sky-100 dark:bg-sky-500/10 dark:ring-sky-500/20">
-                                <label class="text-xs font-bold uppercase tracking-wide text-sky-700" for="call-duration-minutes">Minutes</label>
-                                <input id="call-duration-minutes" type="number" min="0" max="600" inputmode="numeric" wire:model="logCallForm.duration_minutes" class="fi-crm-input mt-2 min-h-14 rounded-xl border-sky-200 bg-white text-center text-xl font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" aria-label="Minutes">
-                            </div>
-                            <div class="rounded-2xl bg-slate-100 p-3 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
-                                <label class="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300" for="call-duration-seconds">Seconds</label>
-                                <input id="call-duration-seconds" type="number" min="0" max="59" inputmode="numeric" wire:model="logCallForm.duration_seconds" class="fi-crm-input mt-2 min-h-14 rounded-xl border-slate-300 bg-white text-center text-xl font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" aria-label="Seconds">
                             </div>
                         </div>
-                        <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                            Filled from when you tapped Call until you came back. Change it if the time is wrong. This is not the phone network talk time.
-                        </p>
 
+                    {{-- STEP 2: Did the call connect? --}}
+                    @elseif ($currentStep === 'connected')
                         <div>
-                            <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-notes">Call notes</label>
-                            <textarea
-                                id="call-notes"
-                                wire:model="logCallForm.call_notes"
-                                rows="4"
-                                class="fi-crm-input mt-1 block min-h-[7rem] w-full resize-y rounded-2xl border-slate-300 bg-slate-50 text-base shadow-none dark:border-white/15 dark:bg-white/10"
-                                placeholder="What was discussed on the call…"
-                                @if ($connected) required minlength="10" @endif
-                            ></textarea>
-                            @if ($connected)
-                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">At least 10 characters required.</p>
-                            @endif
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Did the call connect?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Tap an option to continue automatically.</p>
+
+                            <div class="mt-5 grid grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    wire:click="pickCallConnected('1')"
+                                    @class([
+                                        'flex min-h-[5.5rem] touch-manipulation flex-col items-center justify-center gap-2 rounded-2xl border-2 px-4 py-4 text-center transition active:scale-[0.98]',
+                                        'border-emerald-500 bg-emerald-50 text-emerald-950 shadow-sm' => $connectionChosen && $connected,
+                                        'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/40' => ! ($connectionChosen && $connected),
+                                    ])
+                                >
+                                    <span @class([
+                                        'flex h-10 w-10 items-center justify-center rounded-xl',
+                                        'bg-emerald-600 text-white' => $connectionChosen && $connected,
+                                        'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' => ! ($connectionChosen && $connected),
+                                    ])>
+                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                    </span>
+                                    <span class="text-sm font-bold">Connected</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    wire:click="pickCallConnected('0')"
+                                    @class([
+                                        'flex min-h-[5.5rem] touch-manipulation flex-col items-center justify-center gap-2 rounded-2xl border-2 px-4 py-4 text-center transition active:scale-[0.98]',
+                                        'border-rose-500 bg-rose-50 text-rose-950 shadow-sm' => $connectionChosen && ! $connected,
+                                        'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-rose-400 hover:bg-rose-50/40' => ! ($connectionChosen && ! $connected),
+                                    ])
+                                >
+                                    <span @class([
+                                        'flex h-10 w-10 items-center justify-center rounded-xl',
+                                        'bg-rose-600 text-white' => $connectionChosen && ! $connected,
+                                        'bg-rose-50 text-rose-700 ring-1 ring-rose-200' => ! ($connectionChosen && ! $connected),
+                                    ])>
+                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                                        </svg>
+                                    </span>
+                                    <span class="text-sm font-bold">Not connected</span>
+                                </button>
+                            </div>
                         </div>
 
-                        @if ($connected && $isLeadCall)
-                            @php
-                                $chosenTags = array_values(array_filter(
-                                    $logCallForm['tags'] ?? [],
-                                    fn (mixed $tag): bool => is_string($tag) && $tag !== '',
-                                ));
-                                $tagOptions = collect(CallQuickTag::options())
-                                    ->reject(fn (string $label, string $value): bool => in_array($value, $chosenTags, true));
-                            @endphp
+                    {{-- STEP 3A: Why did it not connect? --}}
+                    @elseif ($currentStep === 'reason')
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Why did it not connect?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Tap the reason to move ahead.</p>
+
+                            <div class="mt-5 grid grid-cols-2 gap-2.5">
+                                @foreach (CallStatus::notConnectedOptions() as $value => $label)
+                                    @php $selected = $reasonVal === $value; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="pickCallStatus('{{ $value }}')"
+                                        @class([
+                                            'flex min-h-12 touch-manipulation items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-3 text-left text-sm font-semibold transition active:scale-[0.98]',
+                                            'border-amber-500 bg-amber-50 text-amber-950 shadow-2xs' => $selected,
+                                            'border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $selected,
+                                        ])
+                                    >
+                                        <span>{{ $label }}</span>
+                                        @if ($selected)
+                                            <span class="text-amber-600">✓</span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                    {{-- STEP 3B: Who answered? --}}
+                    @elseif ($currentStep === 'who')
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Who answered the call?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Tap who you spoke with.</p>
+
+                            <div class="mt-5 grid grid-cols-2 gap-2.5">
+                                @foreach (WhoAnswered::options() as $value => $label)
+                                    @php $selected = $whoVal === $value; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="pickWhoAnswered('{{ $value }}')"
+                                        @class([
+                                            'flex min-h-12 touch-manipulation items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-3 text-left text-sm font-semibold transition active:scale-[0.98]',
+                                            'border-amber-500 bg-amber-50 text-amber-950 shadow-2xs' => $selected,
+                                            'border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $selected,
+                                        ])
+                                    >
+                                        <span>{{ $label }}</span>
+                                        @if ($selected)
+                                            <span class="text-amber-600">✓</span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                    {{-- STEP 4A: Lead status after call --}}
+                    @elseif ($currentStep === 'visit_status')
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Lead status after this call?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Updates the lead's pipeline stage automatically.</p>
+
+                            <div class="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                @foreach (VisitStatus::cases() as $status)
+                                    @php $selected = $visitStatusVal === $status->value; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="pickVisitStatus('{{ $status->value }}')"
+                                        @class([
+                                            'flex min-h-12 touch-manipulation items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left text-sm font-semibold transition active:scale-[0.98]',
+                                            'border-amber-500 bg-amber-50 text-amber-950 shadow-2xs' => $selected,
+                                            'border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $selected,
+                                        ])
+                                    >
+                                        <span>{{ $status->label() }}</span>
+                                        @if ($selected)
+                                            <span class="text-amber-600">✓</span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                    {{-- STEP 4B: Enrolled Call Purpose --}}
+                    @elseif ($currentStep === 'purpose')
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                            <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">What was the call purpose?</h4>
+                            <p class="mt-1 text-xs text-slate-500">Saved under student service calls (never changes lead pipeline).</p>
+
+                            <div class="mt-5 grid grid-cols-2 gap-2.5">
+                                @foreach (EnrolledCallPurpose::options() as $value => $label)
+                                    @php $selected = $purposeVal === $value; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="pickCallPurpose('{{ $value }}')"
+                                        @class([
+                                            'flex min-h-12 touch-manipulation items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-3 text-left text-sm font-semibold transition active:scale-[0.98]',
+                                            'border-amber-500 bg-amber-50 text-amber-950 shadow-2xs' => $selected,
+                                            'border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $selected,
+                                        ])
+                                    >
+                                        <span>{{ $label }}</span>
+                                        @if ($selected)
+                                            <span class="text-amber-600">✓</span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                    {{-- STEP 5: Duration, Notes & Quick Tags --}}
+                    @elseif ($currentStep === 'notes')
+                        <div class="space-y-4">
                             <div>
-                                <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-tags">Quick tag (optional)</label>
-                                @if ($chosenTags !== [])
+                                <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Question {{ $stepNumber }}</p>
+                                <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Call duration &amp; notes</h4>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    @if ($connected)
+                                        Write a quick summary of what was discussed (min. 10 characters).
+                                    @else
+                                        Add an optional note if needed, then continue.
+                                    @endif
+                                </p>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3">
+                                    <label class="text-[11px] font-bold uppercase tracking-wide text-sky-700" for="call-duration-minutes">Minutes</label>
+                                    <input
+                                        id="call-duration-minutes"
+                                        type="number"
+                                        min="0"
+                                        max="600"
+                                        inputmode="numeric"
+                                        wire:model="logCallForm.duration_minutes"
+                                        class="fi-crm-input mt-1.5 min-h-12 w-full rounded-xl border border-sky-200 bg-white text-center text-lg font-bold text-slate-950 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                        aria-label="Minutes"
+                                    >
+                                </div>
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                                    <label class="text-[11px] font-bold uppercase tracking-wide text-slate-600" for="call-duration-seconds">Seconds</label>
+                                    <input
+                                        id="call-duration-seconds"
+                                        type="number"
+                                        min="0"
+                                        max="59"
+                                        inputmode="numeric"
+                                        wire:model="logCallForm.duration_seconds"
+                                        class="fi-crm-input mt-1.5 min-h-12 w-full rounded-xl border border-slate-200 bg-white text-center text-lg font-bold text-slate-950 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                        aria-label="Seconds"
+                                    >
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="text-sm font-semibold text-slate-800" for="call-notes">
+                                    Call notes @if ($connected) <span class="text-rose-600">*</span> @else <span class="text-xs font-normal text-slate-400">(optional)</span> @endif
+                                </label>
+                                <textarea
+                                    id="call-notes"
+                                    wire:model="logCallForm.call_notes"
+                                    rows="4"
+                                    autofocus
+                                    class="fi-crm-input mt-1.5 block min-h-[6.5rem] w-full resize-y rounded-2xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-950 focus:border-amber-500 focus:bg-white focus:outline-none sm:text-base"
+                                    placeholder="What was discussed on the call…"
+                                    @if ($connected) required minlength="10" @endif
+                                ></textarea>
+                            </div>
+
+                            @if ($connected && $isLeadCall)
+                                <div>
+                                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Quick tags (optional)</p>
                                     <div class="mt-2 flex flex-wrap gap-2">
-                                        @foreach ($chosenTags as $tag)
-                                            <button type="button" wire:click="removeLogCallTag('{{ $tag }}')" class="inline-flex min-h-12 items-center gap-2 rounded-full bg-sky-50 px-3 text-sm font-semibold text-sky-900 ring-1 ring-sky-200 dark:bg-sky-500/15 dark:text-sky-100 dark:ring-sky-500/30">
-                                                {{ CallQuickTag::tryFrom($tag)?->label() ?? $tag }}
-                                                <span aria-hidden="true">×</span>
+                                        @foreach (CallQuickTag::options() as $value => $label)
+                                            @php $tagOn = in_array($value, $chosenTags, true); @endphp
+                                            <button
+                                                type="button"
+                                                wire:click="toggleLogCallTag('{{ $value }}')"
+                                                @class([
+                                                    'inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition',
+                                                    'bg-amber-500 text-white shadow-2xs' => $tagOn,
+                                                    'bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-amber-50 hover:text-amber-800' => ! $tagOn,
+                                                ])
+                                            >
+                                                <span>{{ $label }}</span>
+                                                <span>{{ $tagOn ? '✓' : '+' }}</span>
                                             </button>
                                         @endforeach
                                     </div>
-                                @endif
-                                @if ($tagOptions->isNotEmpty())
-                                    <x-crm.select id="call-tags" wire:model.live="logCallTagPick" class="{{ $selectClass }}">
-                                        <option value="">Choose a tag</option>
-                                        @foreach ($tagOptions as $value => $label)
-                                            <option value="{{ $value }}">{{ $label }}</option>
-                                        @endforeach
-                                    </x-crm.select>
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Optional. Pick one. It stays above, and you can add another.</p>
-                                @else
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">All tags are added. Tap a tag to remove it.</p>
+                                </div>
+                            @endif
+                        </div>
+
+                    {{-- STEP 6: Next Follow-Up + Final Review --}}
+                    @elseif ($currentStep === 'followup')
+                        <div class="space-y-4">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Final step</p>
+                                <h4 class="mt-1 text-xl font-bold tracking-tight text-slate-950">Schedule next follow-up?</h4>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    @if ($isEnrolledCall)
+                                        Optional. Leave empty if no callback is needed — any date picked stays on Student Follow-ups.
+                                    @elseif ($requiresLeadFollowUp)
+                                        Required. Pre-filled with a suggested date — adjust if needed.
+                                    @else
+                                        Optional. Pick a date if you want this lead to return to the call queue later.
+                                    @endif
+                                </p>
+                            </div>
+
+                            {{-- Quick Follow-Up Shortcuts --}}
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" wire:click="pickQuickFollowUp('tomorrow_11')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100">
+                                    Tomorrow 11 AM
+                                </button>
+                                <button type="button" wire:click="pickQuickFollowUp('in_2_days')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">
+                                    In 2 days
+                                </button>
+                                <button type="button" wire:click="pickQuickFollowUp('in_7_days')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">
+                                    Next week
+                                </button>
+                                @if (! $requiresLeadFollowUp && filled($logCallForm['next_followup_at'] ?? null))
+                                    <button type="button" wire:click="pickQuickFollowUp('clear')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">
+                                        Clear
+                                    </button>
                                 @endif
                             </div>
-                        @endif
-                    </section>
 
-                    @php
-                        $requiresLeadFollowUp = $isLeadCall
-                            && $connected
-                            && in_array($logCallForm['visit_status'] ?? '', ['interested', 'follow_up_required', 'admission_ready'], true);
-                    @endphp
-                    @if ($isLeadCall || $isEnrolledCall)
-                        <section class="space-y-2 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
-                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Next call</p>
-                            <label class="text-sm font-semibold text-gray-800 dark:text-gray-100" for="call-next-followup">
-                                Next follow-up @if ($requiresLeadFollowUp) <span class="text-danger-600">*</span> @endif
-                            </label>
-                            <input id="call-next-followup" type="datetime-local" wire:model="logCallForm.next_followup_at" class="mt-1 min-h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 px-3 text-base font-medium text-slate-950 dark:border-white/15 dark:bg-white/10 dark:text-white" @if ($requiresLeadFollowUp) required @endif>
-                            @if ($isEnrolledCall)
-                                <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Optional. Leave this empty when no call back is needed. A date you pick stays on the student list, not the lead list.</p>
-                            @elseif ($requiresLeadFollowUp)
-                                <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Required. The lead appears in the call queue on this date, not before.</p>
-                            @else
-                                <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Optional. The call queue shows this lead on the date you pick.</p>
+                            <div>
+                                <label class="text-sm font-semibold text-slate-800" for="call-next-followup">
+                                    Next follow-up date &amp; time @if ($requiresLeadFollowUp) <span class="text-rose-600">*</span> @endif
+                                </label>
+                                <input
+                                    id="call-next-followup"
+                                    type="datetime-local"
+                                    wire:model="logCallForm.next_followup_at"
+                                    class="mt-1.5 min-h-12 w-full rounded-2xl border border-slate-300 bg-slate-50 px-3.5 text-sm font-medium text-slate-950 focus:border-amber-500 focus:bg-white focus:outline-none sm:text-base"
+                                    @if ($requiresLeadFollowUp) required @endif
+                                >
+                            </div>
+
+                            {{-- Compact Review Card so staff see everything before saving --}}
+                            @if (filled($logCallForm['call_notes'] ?? null))
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Note summary</span>
+                                        <button type="button" wire:click="goToLogCallStep('notes')" class="text-xs font-semibold text-amber-700 hover:underline">Edit</button>
+                                    </div>
+                                    <p class="mt-1 line-clamp-3 text-xs leading-relaxed text-slate-700">{{ $logCallForm['call_notes'] }}</p>
+                                </div>
                             @endif
-                        </section>
-                    @endif
+                        </div>
                     @endif
                 </div>
 
-                <div class="shrink-0 flex gap-2 border-t border-gray-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-gray-900">
-                    <button type="button" wire:click="closeLogCallModal" class="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl border border-gray-300 text-sm font-bold text-gray-700 dark:border-white/10 dark:text-gray-200">
-                        Cancel
-                    </button>
-                    <button type="submit" class="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-sm font-bold text-white">
-                        @if (($logCallModalMode ?? 'queue') === 'queue')
-                            Save & next lead
-                        @else
-                            Save call log
-                        @endif
-                    </button>
+                {{-- Sticky Footer Navigation --}}
+                <div class="shrink-0 flex items-center gap-2.5 border-t border-slate-100 bg-white px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
+                    @if ($isFirstStep)
+                        <button
+                            type="button"
+                            wire:click="closeLogCallModal"
+                            class="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                        >
+                            Cancel
+                        </button>
+                    @else
+                        <button
+                            type="button"
+                            wire:click="prevLogCallStep"
+                            class="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                        >
+                            <span aria-hidden="true">←</span>
+                            <span>Back</span>
+                        </button>
+                    @endif
+
+                    @if ($isLastStep)
+                        <button
+                            type="submit"
+                            class="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99]"
+                        >
+                            @if (($logCallModalMode ?? 'queue') === 'queue')
+                                Save &amp; next lead
+                            @else
+                                Save call log
+                            @endif
+                        </button>
+                    @elseif ($currentStepHasAnswer)
+                        <button
+                            type="button"
+                            wire:click="nextLogCallStep"
+                            class="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-amber-500 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600 active:scale-[0.99]"
+                        >
+                            <span>Next</span>
+                            <span aria-hidden="true">→</span>
+                        </button>
+                    @endif
                 </div>
             </form>
         </div>
