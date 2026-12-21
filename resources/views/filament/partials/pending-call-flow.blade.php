@@ -156,6 +156,28 @@
         },
     };
 
+    window.addEventListener('crm-secure-dial-launch', function (event) {
+        const raw = event && event.detail ? event.detail : null;
+        const payload = Array.isArray(raw) ? raw[0] : raw;
+
+        if (! payload || ! payload.tel_url) {
+            return;
+        }
+
+        try {
+            sessionStorage.setItem('crmCallStartedFor', String(payload.student_id || ''));
+            window.dispatchEvent(new CustomEvent('crm-call-started', { detail: String(payload.student_id || '') }));
+        } catch (error) {}
+
+        window.CrmPendingCall.start(
+            payload.student_id,
+            payload.name || '',
+            payload.phone_label || 'Hidden',
+            payload.tel_url,
+            payload.not_connected_attempts || 0,
+        );
+    });
+
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'hidden') {
             hadHidden = true;

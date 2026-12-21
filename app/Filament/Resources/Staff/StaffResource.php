@@ -222,7 +222,7 @@ class StaffResource extends Resource
                             ->label('Can see student mobile numbers')
                             ->default(false)
                             ->disabled(fn (callable $get): bool => (bool) $get('is_super_admin'))
-                            ->helperText('On = full numbers and Call. Off = Hidden.'),
+                            ->helperText('On = Full numbers visible across screens & exports. Off = Hidden everywhere; staff with calling access can still use Secure Click-to-Dial on assigned leads without seeing or exporting numbers.'),
                     ]),
             ]);
     }

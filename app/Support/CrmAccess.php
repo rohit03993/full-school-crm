@@ -6,6 +6,9 @@ use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
+use App\Enums\StudentCaseStatus;
+use App\Enums\VisitMeetingAssignmentStatus;
+use App\Models\Student;
 use App\Models\User;
 
 class CrmAccess
@@ -94,6 +97,56 @@ class CrmAccess
     public static function canViewStudentMobile(?User $user): bool
     {
         return self::can($user, CrmPermission::StudentsViewMobile);
+    }
+
+    /**
+     * Initiate a phone call to a student/lead (either directly when mobile visibility is ON,
+     * or via Secure Click-to-Dial when mobile numbers are Hidden).
+     * When a Student is provided and mobile visibility is OFF, enforces ownership so staff
+     * can only dial leads/meetings/cases actually assigned to them (or if they have LeadsViewAll).
+     */
+    public static function canDialStudent(?User $user, ?Student $student = null): bool
+    {
+        if (! $user?->is_active || ! FeatureGate::enabled(LicenseFeature::Calls)) {
+            return false;
+        }
+
+        if (self::canViewStudentMobile($user)) {
+            return true;
+        }
+
+        if (! self::can($user, CrmPermission::LeadsCall)) {
+            return false;
+        }
+
+        if (! $student instanceof Student) {
+            return true;
+        }
+
+        $assignedLead = $student->enquiries()
+            ->where('meeting_with_user_id', $user->id)
+            ->whereNotNull('calling_assigned_at')
+            ->exists();
+
+        if ($assignedLead) {
+            return true;
+        }
+
+        $assignedMeeting = \App\Models\VisitMeetingAssignment::query()
+            ->where('student_id', $student->id)
+            ->where('assigned_to_user_id', $user->id)
+            ->where('status', VisitMeetingAssignmentStatus::Open)
+            ->exists();
+
+        if ($assignedMeeting) {
+            return true;
+        }
+
+        return \App\Models\StudentCase::query()
+            ->where('student_id', $student->id)
+            ->where('assigned_to_user_id', $user->id)
+            ->where('status', StudentCaseStatus::Open)
+            ->exists();
     }
 
     /**

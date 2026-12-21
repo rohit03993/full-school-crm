@@ -82,7 +82,12 @@
                                     @endif
                                 </div>
                             @endif
-                            <p class="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-2xl font-bold tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">{{ $phoneLead['mobile_display'] }}</p>
+                            <p class="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-2xl font-bold tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                {{ $phoneLead['mobile_display'] }}
+                                @if (! ($phoneLead['can_view_mobile'] ?? false) && ($phoneLead['can_dial'] ?? false))
+                                    <span class="mt-1 block text-[11px] font-semibold uppercase tracking-wide text-emerald-700/80">Protected · Tap Call to dial directly</span>
+                                @endif
+                            </p>
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
@@ -116,20 +121,30 @@
                         @endif
 
                         @php
-                            $canDial = ($phoneLead['can_view_mobile'] ?? false) && filled($phoneLead['mobile_raw'] ?? null);
+                            $canDirectDial = ($phoneLead['can_view_mobile'] ?? false) && filled($phoneLead['mobile_raw'] ?? null);
+                            $canSecureDial = ! $canDirectDial && ($phoneLead['can_dial'] ?? false);
                             $phoneId = (int) $phoneLead['id'];
                         @endphp
                         <div
                             wire:key="phone-call-actions-{{ $phoneId }}"
                             class="grid grid-cols-2 gap-2"
                         >
-                            @if ($canDial)
+                            @if ($canDirectDial)
                                 <button
                                     type="button"
                                     onclick="sessionStorage.setItem('crmCallStartedFor', '{{ $phoneId }}'); window.dispatchEvent(new CustomEvent('crm-call-started', { detail: '{{ $phoneId }}' })); window.CrmPendingCall.start({{ $phoneLead['id'] }}, @js($phoneLead['name']), @js($phoneLead['mobile_display']), @js('tel:+91'.substr($phoneLead['mobile_raw'], -10)), {{ (int) ($phoneLead['not_connected_attempts_count'] ?? 0) }})"
                                     class="col-span-2 inline-flex min-h-14 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-bold text-white"
                                 >
                                     Call
+                                </button>
+                            @elseif ($canSecureDial)
+                                <button
+                                    type="button"
+                                    wire:click="initiateSecureDial({{ $phoneId }})"
+                                    wire:loading.attr="disabled"
+                                    class="col-span-2 inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-lg font-bold text-white"
+                                >
+                                    Call (Protected)
                                 </button>
                             @endif
                             <button type="button" wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 text-sm font-bold text-sky-900">
@@ -262,7 +277,12 @@
                     @if ($currentLead['father_name'])
                         <p class="text-sm text-gray-500 dark:text-gray-400">Parent: {{ $currentLead['father_name'] }}</p>
                     @endif
-                    <p class="mt-2 font-mono text-lg font-bold text-primary-600 dark:text-primary-400">{{ $currentLead['mobile_display'] }}</p>
+                    <p class="mt-2 font-mono text-lg font-bold text-primary-600 dark:text-primary-400">
+                        {{ $currentLead['mobile_display'] }}
+                        @if (! ($currentLead['can_view_mobile'] ?? false) && ($currentLead['can_dial'] ?? false))
+                            <span class="ml-1.5 inline-flex align-middle rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">Protected · Dial-only</span>
+                        @endif
+                    </p>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $currentLead['course'] }} · {{ $currentLead['status_label'] }}</p>
                     @if (filled($currentLead['source_label'] ?? null) || filled($currentLead['context_line'] ?? null))
                         <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
@@ -329,20 +349,30 @@
                 </dl>
 
                 @php
-                    $deskCanDial = ($currentLead['can_view_mobile'] ?? false) && filled($currentLead['mobile_raw'] ?? null);
+                    $deskDirectDial = ($currentLead['can_view_mobile'] ?? false) && filled($currentLead['mobile_raw'] ?? null);
+                    $deskSecureDial = ! $deskDirectDial && ($currentLead['can_dial'] ?? false);
                     $deskId = (int) $currentLead['id'];
                 @endphp
                 <div
                     wire:key="desk-call-actions-{{ $deskId }}"
                     class="flex flex-col gap-2 sm:flex-row"
                 >
-                    @if ($deskCanDial)
+                    @if ($deskDirectDial)
                         <button
                             type="button"
                             onclick="sessionStorage.setItem('crmCallStartedFor', '{{ $deskId }}'); window.dispatchEvent(new CustomEvent('crm-call-started', { detail: '{{ $deskId }}' })); window.CrmPendingCall.start({{ $currentLead['id'] }}, @js($currentLead['name']), @js($currentLead['mobile_display']), @js('tel:+91'.substr($currentLead['mobile_raw'], -10)), {{ (int) ($currentLead['not_connected_attempts_count'] ?? 0) }})"
                             class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-base font-bold text-white shadow-sm hover:bg-emerald-500"
                         >
                             Call Now
+                        </button>
+                    @elseif ($deskSecureDial)
+                        <button
+                            type="button"
+                            wire:click="initiateSecureDial({{ $deskId }})"
+                            wire:loading.attr="disabled"
+                            class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-base font-bold text-white shadow-sm hover:bg-emerald-500"
+                        >
+                            Call Now (Protected)
                         </button>
                     @endif
                     <button

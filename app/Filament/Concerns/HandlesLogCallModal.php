@@ -10,7 +10,9 @@ use App\Enums\LicenseFeature;
 use App\Enums\VisitStatus;
 use App\Enums\WhoAnswered;
 use App\Models\Student;
+use App\Models\User;
 use App\Services\CallLogService;
+use App\Services\SecureDialService;
 use App\Support\CrmAccess;
 use App\Support\FeatureGate;
 use Filament\Notifications\Notification;
@@ -83,6 +85,54 @@ trait HandlesLogCallModal
             $this->logCallForm['duration_minutes'] = max(0, min(600, (int) ($durationMinutes ?? 0)));
             $this->logCallForm['duration_seconds'] = max(0, min(59, (int) ($durationSeconds ?? 0)));
         }
+    }
+
+    /**
+     * Server-verified, rate-limited, audited Click-to-Dial for staff in masked mode
+     * (mobile digits are never rendered in HTML or Livewire state).
+     */
+    public function initiateSecureDial(?int $studentId = null): void
+    {
+        $staff = Auth::user();
+
+        if (! $staff instanceof User) {
+            return;
+        }
+
+        $student = $studentId !== null
+            ? Student::query()->find($studentId)
+            : $this->logCallTargetStudent();
+
+        if (! $student instanceof Student) {
+            Notification::make()
+                ->title('Could not dial')
+                ->body('Record not found.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $payload = app(SecureDialService::class)->authorizeAndBuildDialPayload($staff, $student);
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('Call blocked')
+                ->body(collect($exception->errors())->flatten()->first() ?? 'You cannot dial this number right now.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->dispatch(
+            'crm-secure-dial-launch',
+            student_id: $payload['student_id'],
+            name: $payload['name'],
+            phone_label: $payload['phone_label'],
+            tel_url: $payload['tel_url'],
+            not_connected_attempts: $payload['not_connected_attempts'],
+        );
     }
 
     public function openLogCallModal(): void

@@ -253,6 +253,7 @@ class CallQueueService
                 : ($mobile ? 'Hidden' : '—'),
             'mobile_raw' => $canViewMobile ? $mobile : null,
             'can_view_mobile' => $canViewMobile,
+            'can_dial' => filled($mobile) && $student->isCallable() && CrmAccess::canDialStudent(Auth::user(), $student),
             'course' => $enquiry?->course?->name ?? 'Not decided',
             'source_label' => $sourceLabel !== '' ? $sourceLabel : null,
             'context_line' => $contextLine !== '' ? $contextLine : null,
