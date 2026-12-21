@@ -3431,7 +3431,6 @@ body.fi-body:has(.fi-student-profile-page) .fi-page-content {
 }
 
 .fi-dropdown-panel,
-.fi-dropdown,
 .fi-fo-select-panel {
     z-index: 80 !important;
 }

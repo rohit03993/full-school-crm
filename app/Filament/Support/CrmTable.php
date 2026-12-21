@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Support\CrmPagination;
 use Filament\Actions\Action;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Table;
@@ -16,14 +17,20 @@ final class CrmTable
             ->stackedOnMobile()
             ->deferFilters()
             ->filtersLayout(FiltersLayout::Modal)
+            ->filtersFormWidth(Width::Large)
             ->filtersTriggerAction(fn (Action $action): Action => $action
                 ->button()
                 ->label('Filters')
                 ->icon(Heroicon::OutlinedFunnel)
-                ->color('gray'))
+                ->color('gray')
+                ->slideOver()
+                ->stickyModalHeader()
+                ->stickyModalFooter())
+            ->filtersApplyAction(fn (Action $action): Action => $action
+                ->label('Apply filters'))
             ->filtersFormColumns([
                 'default' => 1,
-                'md' => 2,
+                'sm' => 2,
             ])
             ->paginationPageOptions(CrmPagination::perPageOptions())
             ->defaultPaginationPageOption(CrmPagination::PER_PAGE)

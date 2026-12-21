@@ -32,6 +32,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -344,11 +346,13 @@ class EnquiryResource extends Resource
             ->filters([
                 SelectFilter::make('lead_source')
                     ->label('Source')
+                    ->native(false)
                     ->options(collect(LeadSource::cases())
                         ->mapWithKeys(fn (LeadSource $source): array => [$source->value => $source->label()])
                         ->all()),
                 TernaryFilter::make('assigned_for_calling')
                     ->label('Assigned for calling')
+                    ->native(false)
                     ->placeholder('All leads')
                     ->trueLabel('Assigned')
                     ->falseLabel('Not assigned')
@@ -407,12 +411,15 @@ class EnquiryResource extends Resource
                     )),
                 Filter::make('lead_created_at')
                     ->label('Date created')
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         DatePicker::make('from')
-                            ->label('From')
+                            ->label('Created from')
+                            ->placeholder('Start date')
                             ->native(false),
                         DatePicker::make('until')
-                            ->label('Until')
+                            ->label('Created until')
+                            ->placeholder('End date')
                             ->native(false),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
@@ -450,13 +457,16 @@ class EnquiryResource extends Resource
                         return $indicators;
                     }),
                 Filter::make('modified_at')
-                    ->label('Modified / Activity date')
+                    ->label('Last modified / activity date')
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         DatePicker::make('from')
-                            ->label('From')
+                            ->label('Modified from')
+                            ->placeholder('Start date')
                             ->native(false),
                         DatePicker::make('until')
-                            ->label('Until')
+                            ->label('Modified until')
+                            ->placeholder('End date')
                             ->native(false),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
@@ -481,13 +491,13 @@ class EnquiryResource extends Resource
 
                         if (filled($data['from'] ?? null)) {
                             $indicators[] = Indicator::make(
-                                'From '.Carbon::parse($data['from'])->format('d M Y'),
+                                'Modified from '.Carbon::parse($data['from'])->format('d M Y'),
                             )->removeField('from');
                         }
 
                         if (filled($data['until'] ?? null)) {
                             $indicators[] = Indicator::make(
-                                'Until '.Carbon::parse($data['until'])->format('d M Y'),
+                                'Modified until '.Carbon::parse($data['until'])->format('d M Y'),
                             )->removeField('until');
                         }
 
@@ -495,11 +505,13 @@ class EnquiryResource extends Resource
                     }),
                 SelectFilter::make('latest_visit_status')
                     ->label('Visit status')
+                    ->native(false)
                     ->options(collect(VisitStatus::cases())
                         ->mapWithKeys(fn (VisitStatus $status): array => [$status->value => $status->label()])
                         ->all()),
                 TernaryFilter::make('on_leadsquared')
                     ->label('Central Team')
+                    ->native(false)
                     ->placeholder('All leads')
                     ->trueLabel('From / synced with Central Team')
                     ->falseLabel('Not from Central Team')
@@ -529,8 +541,9 @@ class EnquiryResource extends Resource
                     ->searchable()
                     ->preload(),
                 TernaryFilter::make('has_school')
-                    ->label('School name')
-                    ->placeholder('All')
+                    ->label('School availability')
+                    ->native(false)
+                    ->placeholder('All leads')
                     ->trueLabel('Has a school')
                     ->falseLabel('No school')
                     ->queries(
@@ -549,7 +562,9 @@ class EnquiryResource extends Resource
                 Filter::make('student_name')
                     ->label('Student name')
                     ->schema([
-                        TextInput::make('name')->label('Student name'),
+                        TextInput::make('name')
+                            ->label('Student name')
+                            ->placeholder('Type student name…'),
                     ])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['name'] ?? null),
@@ -561,7 +576,9 @@ class EnquiryResource extends Resource
                 Filter::make('father_name')
                     ->label('Father name')
                     ->schema([
-                        TextInput::make('father_name')->label('Father name'),
+                        TextInput::make('father_name')
+                            ->label('Father name')
+                            ->placeholder('Type father name…'),
                     ])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['father_name'] ?? null),
@@ -573,7 +590,9 @@ class EnquiryResource extends Resource
                 Filter::make('student_mobile')
                     ->label('Mobile')
                     ->schema([
-                        TextInput::make('mobile')->label('Mobile'),
+                        TextInput::make('mobile')
+                            ->label('Mobile number')
+                            ->placeholder('Any 4+ digits'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         $digits = preg_replace('/\D+/', '', (string) ($data['mobile'] ?? '')) ?? '';
@@ -589,10 +608,74 @@ class EnquiryResource extends Resource
                     }),
                 SelectFilter::make('website_form_id')
                     ->label('Website form')
+                    ->native(false)
                     ->relationship('websiteForm', 'name'),
                 SelectFilter::make('meeting_for')
                     ->label('Meeting for')
+                    ->native(false)
                     ->options(MeetingForOptions::formOptions()),
+            ])
+            ->filtersFormWidth(Width::TwoExtraLarge)
+            ->filtersFormColumns(1)
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filters')
+                ->icon(Heroicon::OutlinedFunnel)
+                ->color('gray')
+                ->slideOver()
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->modalHeading('Filter Leads')
+                ->modalDescription('Combine any filters below and tap Apply filters. Works with Assign this filter too.')
+                ->modalIcon(Heroicon::OutlinedFunnel)
+                ->modalIconColor('primary'))
+            ->filtersFormSchema(fn (array $filters): array => [
+                Section::make('Calling & Source')
+                    ->icon(Heroicon::OutlinedPhoneArrowUpRight)
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        $filters['assigned_for_calling'],
+                        $filters['meeting_with_user_id'],
+                        $filters['lead_source'],
+                        $filters['on_leadsquared'],
+                        $filters['central_team_sub_source'],
+                        $filters['latest_visit_status'],
+                    ]),
+                Section::make('Academic & Location')
+                    ->icon(Heroicon::OutlinedAcademicCap)
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        $filters['central_team_stream'],
+                        $filters['lead_class_tag_id'],
+                        $filters['course_id'],
+                        $filters['city'],
+                        $filters['lead_school_tag_id'],
+                        $filters['has_school'],
+                    ]),
+                Section::make('Date Ranges')
+                    ->icon(Heroicon::OutlinedCalendarDays)
+                    ->compact()
+                    ->columns(1)
+                    ->schema([
+                        $filters['lead_created_at'],
+                        $filters['modified_at'],
+                    ]),
+                Section::make('Person & Form Details')
+                    ->description('Search by student/father name, mobile, website form, or meeting purpose')
+                    ->icon(Heroicon::OutlinedUserCircle)
+                    ->compact()
+                    ->collapsible()
+                    ->collapsed()
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        $filters['student_name'],
+                        $filters['father_name'],
+                        $filters['student_mobile'],
+                        $filters['website_form_id'],
+                        $filters['meeting_for'],
+                    ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
