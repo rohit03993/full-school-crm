@@ -7,6 +7,9 @@ use App\Enums\BatchStatus;
 use App\Enums\CrmPermission;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
+use App\Enums\StudentCaseStatus;
+use App\Enums\StudentStatus;
+use App\Enums\VisitMeetingAssignmentStatus;
 use App\Models\Batch;
 use App\Models\BatchStaffAssignment;
 use App\Models\CourseSubject;
@@ -242,6 +245,38 @@ class BatchStaffAssignmentService
 
     public function constrainStudentsQuery(Builder $query, ?User $user): Builder
     {
+        if (CrmAccess::isLeadsOnlyCounsellor($user) && $user instanceof User) {
+            return $query->where(function (Builder $allowed) use ($user): void {
+                // 1. Open non-enrolled leads assigned to this counsellor (or created/visited by them)
+                $allowed->where(function (Builder $lead) use ($user): void {
+                    $lead->where('status', '!=', StudentStatus::Enrolled->value)
+                        ->whereDoesntHave('activeEnrollment')
+                        ->where(function (Builder $owned) use ($user): void {
+                            $owned->whereHas('enquiries', function (Builder $e) use ($user): void {
+                                $e->where('meeting_with_user_id', $user->id)
+                                    ->whereNotNull('calling_assigned_at');
+                            })->orWhereHas('visits', fn (Builder $v) => $v->where('staff_user_id', $user->id));
+                        });
+                })
+                // 2. Any open campus meeting explicitly assigned to this counsellor
+                ->orWhereExists(function ($meeting) use ($user): void {
+                    $meeting->selectRaw('1')
+                        ->from('visit_meeting_assignments')
+                        ->whereColumn('visit_meeting_assignments.student_id', 'students.id')
+                        ->where('visit_meeting_assignments.assigned_to_user_id', $user->id)
+                        ->where('visit_meeting_assignments.status', VisitMeetingAssignmentStatus::Open->value);
+                })
+                // 3. Any open support case explicitly assigned to this counsellor
+                ->orWhereExists(function ($case) use ($user): void {
+                    $case->selectRaw('1')
+                        ->from('student_cases')
+                        ->whereColumn('student_cases.student_id', 'students.id')
+                        ->where('student_cases.current_assignee_user_id', $user->id)
+                        ->where('student_cases.status', StudentCaseStatus::Open->value);
+                });
+            });
+        }
+
         $ids = $this->limitedBatchIdsFor($user);
 
         if ($ids === null) {

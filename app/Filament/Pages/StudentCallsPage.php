@@ -59,7 +59,7 @@ class StudentCallsPage extends Page
 
         $user = Auth::user();
 
-        if (! CrmAccess::can($user, CrmPermission::StudentsView)) {
+        if (! CrmAccess::canAccessEnrolledStudents($user)) {
             return false;
         }
 

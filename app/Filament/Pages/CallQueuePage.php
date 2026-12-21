@@ -211,6 +211,12 @@ class CallQueuePage extends Page
 
     public function selectQueueLead(int $studentId, CallQueueService $queue): void
     {
+        $staff = Auth::user();
+
+        if (! $staff || ! $queue->dueQueue($staff, 100)->contains('id', $studentId)) {
+            return;
+        }
+
         $this->currentStudentId = $studentId;
         $this->dayListPassed = false;
         $this->showLogCallModal = false;

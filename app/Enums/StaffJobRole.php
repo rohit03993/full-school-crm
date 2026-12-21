@@ -39,7 +39,7 @@ enum StaffJobRole: string
     public function description(): string
     {
         return match ($this) {
-            self::Counsellor => 'Assigned to Call, call queue, log calls, follow-ups',
+            self::Counsellor => 'Assigned leads only: Call Queue, My Call List, log calls & lead follow-ups (cannot browse existing enrolled students unless combined with Academic Coordinator or another student role)',
             self::AdmissionOfficer => 'Enquiries, admissions, student edits, imports',
             self::Accountant => 'Collect fees, receipts, fee reports (including download)',
             self::FeeAdjuster => 'Adjust fee plan, discounts, installments; request waive/discount (admin approves)',

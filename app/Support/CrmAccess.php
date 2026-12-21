@@ -100,6 +100,35 @@ class CrmAccess
     }
 
     /**
+     * True when a staff member has ONLY the Counsellor job role (not combined with
+     * Academic Coordinator, Admission Officer, Accountant, Teacher, Messaging, etc.).
+     * Leads-only counsellors work assigned leads & calling — they cannot browse
+     * existing enrolled students unless another student-facing role is also granted.
+     */
+    public static function isLeadsOnlyCounsellor(?User $user): bool
+    {
+        if (! $user?->is_active || $user->hasRole(RoleName::SuperAdmin->value)) {
+            return false;
+        }
+
+        return self::jobRoleNamesFor($user) === [StaffJobRole::Counsellor->value];
+    }
+
+    /**
+     * Access to the existing enrolled-students directory, enrolled call logs, and enrolled follow-ups.
+     * Denied to Leads-only Counsellors; automatically granted once combined with Academic Coordinator,
+     * Admission Officer, Accountant, Teacher, Messaging, or Super Admin.
+     */
+    public static function canAccessEnrolledStudents(?User $user): bool
+    {
+        if (! self::can($user, CrmPermission::StudentsView)) {
+            return false;
+        }
+
+        return ! self::isLeadsOnlyCounsellor($user);
+    }
+
+    /**
      * Initiate a phone call to a student/lead (either directly when mobile visibility is ON,
      * or via Secure Click-to-Dial when mobile numbers are Hidden).
      * When a Student is provided and mobile visibility is OFF, enforces ownership so staff
@@ -144,7 +173,7 @@ class CrmAccess
 
         return \App\Models\StudentCase::query()
             ->where('student_id', $student->id)
-            ->where('assigned_to_user_id', $user->id)
+            ->where('current_assignee_user_id', $user->id)
             ->where('status', StudentCaseStatus::Open)
             ->exists();
     }

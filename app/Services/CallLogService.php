@@ -11,6 +11,7 @@ use App\Models\Enquiry;
 use App\Models\Student;
 use App\Models\StudentCall;
 use App\Models\User;
+use App\Support\CrmAccess;
 use App\Support\CrmCacheInvalidator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,13 @@ class CallLogService
      */
     public function log(Student $student, User $staff, array $data): StudentCall
     {
+        if (CrmAccess::isLeadsOnlyCounsellor($staff)
+            && ! app(BatchStaffAssignmentService::class)->canViewStudent($staff, $student)) {
+            throw ValidationException::withMessages([
+                'student' => 'You can only log calls for leads or meetings assigned to you.',
+            ]);
+        }
+
         if ($this->isEnrolledCallContext($student)) {
             return $this->logForEnrolledStudent($student, $staff, $data);
         }

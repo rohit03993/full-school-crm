@@ -57,6 +57,16 @@ class StudentResource extends Resource
         return CrmPermission::StudentsView;
     }
 
+    public static function canAccess(): bool
+    {
+        return CrmAccess::canAccessEnrolledStudents(Auth::user());
+    }
+
+    public static function canViewAny(): bool
+    {
+        return CrmAccess::canAccessEnrolledStudents(Auth::user());
+    }
+
     protected static ?string $model = Student::class;
 
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;

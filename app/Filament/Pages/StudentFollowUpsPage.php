@@ -60,7 +60,7 @@ class StudentFollowUpsPage extends Page
             return false;
         }
 
-        return CrmAccess::can(Auth::user(), CrmPermission::StudentsView);
+        return CrmAccess::canAccessEnrolledStudents(Auth::user());
     }
 
     /**
