@@ -209,6 +209,15 @@ class CallQueuePage extends Page
             ->send();
     }
 
+    public function selectQueueLead(int $studentId, CallQueueService $queue): void
+    {
+        $this->currentStudentId = $studentId;
+        $this->dayListPassed = false;
+        $this->showLogCallModal = false;
+        $this->js("sessionStorage.removeItem('crmCallStartedFor')");
+        $this->refreshQueue($queue);
+    }
+
     public function submitLogCall(CallLogService $callLog, CallQueueService $queue): void
     {
         if (! $this->currentStudentId) {

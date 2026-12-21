@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CrmPermission;
 use App\Enums\VisitMeetingAssignmentStatus;
+use App\Enums\VisitStatus;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Visit;
@@ -166,8 +167,7 @@ class FollowUpWorklistService
      */
     public function dueCallFollowUps(User $viewer, int $limit = self::LIST_LIMIT): EloquentCollection
     {
-        return $this->callFollowUpBaseQuery($viewer)
-            ->whereDate('next_call_followup_at', '<=', today())
+        return $this->applyDueCallFollowUpWindow($this->callFollowUpBaseQuery($viewer))
             ->orderBy('next_call_followup_at')
             ->limit($limit)
             ->get();
@@ -178,11 +178,7 @@ class FollowUpWorklistService
      */
     public function upcomingCallFollowUps(User $viewer, int $days = 7, int $limit = self::LIST_LIMIT): EloquentCollection
     {
-        $until = today()->addDays($days);
-
-        return $this->callFollowUpBaseQuery($viewer)
-            ->whereDate('next_call_followup_at', '>', today())
-            ->whereDate('next_call_followup_at', '<=', $until)
+        return $this->applyUpcomingCallFollowUpWindow($this->callFollowUpBaseQuery($viewer), $days)
             ->orderBy('next_call_followup_at')
             ->limit($limit)
             ->get();
@@ -200,11 +196,7 @@ class FollowUpWorklistService
 
     public function upcomingCallFollowUpsCount(User $viewer, int $days = 7): int
     {
-        $until = today()->addDays($days);
-
-        return $this->callFollowUpCountQuery($viewer)
-            ->whereDate('next_call_followup_at', '>', today())
-            ->whereDate('next_call_followup_at', '<=', $until)
+        return $this->applyUpcomingCallFollowUpWindow($this->callFollowUpCountQuery($viewer), $days)
             ->count();
     }
 
@@ -217,8 +209,7 @@ class FollowUpWorklistService
 
     public function dueCallFollowUpCount(User $viewer): int
     {
-        return $this->callFollowUpCountQuery($viewer)
-            ->whereDate('next_call_followup_at', '<=', today())
+        return $this->applyDueCallFollowUpWindow($this->callFollowUpCountQuery($viewer))
             ->count();
     }
 
@@ -340,7 +331,17 @@ class FollowUpWorklistService
     protected function leadVisitCountQuery(User $viewer): Builder
     {
         return $this->visitCountQuery($viewer)
-            ->whereHas('student', fn (Builder $student): Builder => $student->whereDoesntHave('activeEnrollment'));
+            ->whereHas('student', function (Builder $student): void {
+                $student->where('is_call_blocked', false)
+                    ->whereDoesntHave('activeEnrollment');
+            })
+            ->where(function (Builder $openEnquiry): void {
+                $openEnquiry->whereNull('enquiry_id')
+                    ->orWhereHas('enquiry', function (Builder $e): void {
+                        $e->whereNull('latest_visit_status')
+                            ->orWhereNotIn('latest_visit_status', array_merge(VisitStatus::closedValues(), [VisitStatus::Joined->value]));
+                    });
+            });
     }
 
     /**
@@ -386,9 +387,70 @@ class FollowUpWorklistService
         $query = Student::query()
             ->where('is_call_blocked', false)
             ->whereNotNull('next_call_followup_at')
-            ->whereDoesntHave('activeEnrollment');
+            ->whereDoesntHave('activeEnrollment')
+            ->where(function (Builder $open): void {
+                $open->whereDoesntHave('enquiries')
+                    ->orWhereHas('enquiries', function (Builder $e): void {
+                        $e->whereNull('latest_visit_status')
+                            ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+                    });
+            });
 
         return $this->scopeCallFollowUpsForViewer($query, $viewer);
+    }
+
+    /**
+     * Matches CallQueueService due semantics: overdue, scheduled earlier for today,
+     * or same-day callbacks whose scheduled time has now arrived.
+     *
+     * @param  Builder<Student>  $query
+     * @return Builder<Student>
+     */
+    protected function applyDueCallFollowUpWindow(Builder $query): Builder
+    {
+        $now = now();
+        $today = today();
+
+        return $query->where(function (Builder $due) use ($now, $today): void {
+            $due->whereDate('next_call_followup_at', '<', $today)
+                ->orWhere(function (Builder $todayWindow) use ($now, $today): void {
+                    $todayWindow->whereDate('next_call_followup_at', $today)
+                        ->where(function (Builder $called) use ($now, $today): void {
+                            $called->whereNull('last_call_at')
+                                ->orWhereDate('last_call_at', '<', $today)
+                                ->orWhere(function (Builder $sameDay) use ($now): void {
+                                    $sameDay->where('next_call_followup_at', '<=', $now)
+                                        ->whereColumn('next_call_followup_at', '>=', 'last_call_at');
+                                });
+                        });
+                });
+        });
+    }
+
+    /**
+     * Upcoming callbacks: future dates within $days OR same-day callbacks scheduled for later today.
+     *
+     * @param  Builder<Student>  $query
+     * @return Builder<Student>
+     */
+    protected function applyUpcomingCallFollowUpWindow(Builder $query, int $days = 7): Builder
+    {
+        $now = now();
+        $today = today();
+        $until = today()->addDays($days);
+
+        return $query->where(function (Builder $upcoming) use ($now, $today, $until): void {
+            $upcoming->where(function (Builder $future) use ($today, $until): void {
+                $future->whereDate('next_call_followup_at', '>', $today)
+                    ->whereDate('next_call_followup_at', '<=', $until);
+            })->orWhere(function (Builder $laterToday) use ($now, $today): void {
+                $laterToday->whereDate('next_call_followup_at', $today)
+                    ->where('next_call_followup_at', '>', $now)
+                    ->whereNotNull('last_call_at')
+                    ->whereDate('last_call_at', $today)
+                    ->whereColumn('next_call_followup_at', '>', 'last_call_at');
+            });
+        });
     }
 
     /**

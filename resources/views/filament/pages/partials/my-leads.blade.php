@@ -1,8 +1,27 @@
 @php
+    use App\Filament\Pages\CallQueuePage;
     use App\Filament\Pages\StudentProfilePage;
+    use App\Services\CallLogService;
 @endphp
 
 <div class="w-full space-y-3 pb-24 lg:space-y-4 lg:pb-6">
+    @if (CallQueuePage::canAccess() && (($stats['due_call_followups'] ?? 0) > 0 || ($stats['uncalled'] ?? 0) > 0))
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 shadow-sm dark:border-emerald-500/25 dark:bg-emerald-500/10">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">Ready to dial</p>
+                <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+                    {{ number_format($stats['due_call_followups'] ?? 0) }} lead(s) due in your calling queue right now.
+                </p>
+            </div>
+            <a
+                href="{{ CallQueuePage::getUrl() }}"
+                class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-500 sm:text-sm"
+            >
+                Start Call Queue →
+            </a>
+        </div>
+    @endif
+
     <x-crm.stat-tiles :stats="[
         ['label' => 'Active', 'value' => $stats['total'] ?? 0, 'tone' => 'primary'],
         ['label' => 'Uncalled', 'value' => $stats['uncalled'] ?? 0, 'tone' => 'success'],
@@ -67,6 +86,20 @@
                             </p>
                             @if ($student && (int) $student->total_calls === 0)
                                 <x-crm.badge tone="success">Uncalled</x-crm.badge>
+                            @elseif ($student && ! $student->is_call_blocked && $student->last_call_status && ! $student->last_call_status->isConnected())
+                                @php
+                                    $tries = min(CallLogService::MAX_NOT_CONNECTED_ATTEMPTS, max(1, (int) ($student->not_connected_attempts_count ?? 1)));
+                                @endphp
+                                <x-crm.badge tone="warning">Attempted ({{ $tries }}/{{ CallLogService::MAX_NOT_CONNECTED_ATTEMPTS }} · {{ $student->last_call_status->label() }})</x-crm.badge>
+                            @endif
+                            @if ($student?->next_call_followup_at)
+                                @if ($student->next_call_followup_at->isPast())
+                                    <x-crm.badge tone="danger">Overdue · {{ $student->next_call_followup_at->format('d M, h:i A') }}</x-crm.badge>
+                                @elseif ($student->next_call_followup_at->isToday())
+                                    <x-crm.badge tone="info">Today · {{ $student->next_call_followup_at->format('h:i A') }}</x-crm.badge>
+                                @else
+                                    <x-crm.badge tone="gray">Next · {{ $student->next_call_followup_at->format('d M, h:i A') }}</x-crm.badge>
+                                @endif
                             @endif
                         </div>
 

@@ -1,4 +1,5 @@
 @php
+    use App\Filament\Pages\CallQueuePage;
     use App\Filament\Pages\MyCasesPage;
     use App\Filament\Pages\MyLeadsPage;
     use App\Filament\Pages\StudentProfilePage;
@@ -6,21 +7,33 @@
 
 <div class="w-full space-y-4 pb-24 lg:pb-6">
     @if (($callStats['uncalled'] ?? 0) > 0 || ($callStats['due_call_followups'] ?? 0) > 0)
-        <a
-            href="{{ MyLeadsPage::getUrl() }}"
-            class="flex items-center justify-between gap-3 rounded-xl border border-primary-200/80 bg-primary-50/80 px-4 py-3 shadow-sm transition hover:border-primary-300 hover:bg-primary-50 dark:border-primary-500/25 dark:bg-primary-500/10"
-        >
-            <div>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-200/80 bg-primary-50/80 px-4 py-3 shadow-sm dark:border-primary-500/25 dark:bg-primary-500/10">
+            <a href="{{ MyLeadsPage::getUrl() }}" class="min-w-0 flex-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-primary-800 dark:text-primary-300">Assigned to call</p>
                 <p class="mt-0.5 text-sm font-semibold text-gray-950 dark:text-white">
                     {{ $callStats['uncalled'] ?? 0 }} uncalled lead{{ ($callStats['uncalled'] ?? 0) === 1 ? '' : 's' }}
                     @if (($callStats['due_call_followups'] ?? 0) > 0)
-                        · {{ $callStats['due_call_followups'] }} due follow-up{{ ($callStats['due_call_followups'] ?? 0) === 1 ? '' : 's' }}
+                        · {{ $callStats['due_call_followups'] }} due now
                     @endif
                 </p>
+            </a>
+            <div class="flex shrink-0 items-center gap-2">
+                @if (CallQueuePage::canAccess())
+                    <a
+                        href="{{ CallQueuePage::getUrl() }}"
+                        class="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-500"
+                    >
+                        Start Call Queue →
+                    </a>
+                @endif
+                <a
+                    href="{{ MyLeadsPage::getUrl() }}"
+                    class="inline-flex min-h-9 items-center rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-primary-800 ring-1 ring-primary-200 transition hover:bg-primary-50"
+                >
+                    View list
+                </a>
             </div>
-            <x-filament::icon icon="heroicon-m-chevron-right" class="h-5 w-5 shrink-0 text-primary-600 dark:text-primary-400" />
-        </a>
+        </div>
     @endif
 
     @if (($caseStats['open'] ?? 0) > 0)

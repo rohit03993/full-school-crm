@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\CrmPermission;
+use App\Enums\VisitStatus;
+use App\Filament\Pages\CallQueuePage;
 use App\Filament\Pages\MyLeadsPage;
 use App\Filament\Pages\StudentProfilePage;
 use App\Models\Enquiry;
@@ -308,6 +310,58 @@ class LeadAssignmentService
         return \App\Support\StaffOptions::assignableStaffOptions();
     }
 
+    /**
+     * Active assignable staff with their live open calling workload, e.g.:
+     * "Priya (12 open · 5 uncalled)" so managers can balance distribution at a glance.
+     *
+     * @return array<int, string>
+     */
+    public static function activeStaffOptionsWithLoad(): array
+    {
+        $options = self::activeStaffOptions();
+
+        if ($options === []) {
+            return [];
+        }
+
+        $loads = DB::table('enquiries as e')
+            ->join('students as s', 's.id', '=', 'e.student_id')
+            ->whereNull('e.deleted_at')
+            ->whereNull('s.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereIn('e.meeting_with_user_id', array_keys($options))
+            ->where('s.is_call_blocked', false)
+            ->where(function ($status): void {
+                $status->whereNull('e.latest_visit_status')
+                    ->orWhereNotIn('e.latest_visit_status', array_merge(VisitStatus::closedValues(), [VisitStatus::Joined->value]));
+            })
+            ->whereNotExists(function ($enr): void {
+                $enr->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 's.id')
+                    ->where('enrollments.is_active', true);
+            })
+            ->groupBy('e.meeting_with_user_id')
+            ->selectRaw('e.meeting_with_user_id as user_id')
+            ->selectRaw('COUNT(*) as open_count')
+            ->selectRaw('SUM(CASE WHEN s.total_calls = 0 THEN 1 ELSE 0 END) as uncalled_count')
+            ->get()
+            ->keyBy('user_id');
+
+        $labelled = [];
+        foreach ($options as $userId => $name) {
+            $row = $loads->get($userId);
+            $open = (int) ($row->open_count ?? 0);
+            $uncalled = (int) ($row->uncalled_count ?? 0);
+
+            $labelled[$userId] = $open > 0
+                ? "{$name} ({$open} open · {$uncalled} uncalled)"
+                : "{$name} (0 open)";
+        }
+
+        return $labelled;
+    }
+
     protected function notifyAssignedStaff(Enquiry $enquiry, User $staff, User $assignedBy): void
     {
         if ($staff->id === $assignedBy->id) {
@@ -348,11 +402,15 @@ class LeadAssignmentService
             return;
         }
 
-        $listUrl = null;
+        $queueUrl = null;
         try {
-            $listUrl = MyLeadsPage::getUrl();
+            $queueUrl = CallQueuePage::getUrl();
         } catch (\Throwable) {
-            $listUrl = null;
+            try {
+                $queueUrl = MyLeadsPage::getUrl();
+            } catch (\Throwable) {
+                $queueUrl = null;
+            }
         }
 
         $label = $count === 1 ? '1 lead' : number_format($count).' leads';
@@ -361,18 +419,18 @@ class LeadAssignmentService
             ->title("{$label} assigned for calling")
             ->body("{$assignedBy->name} assigned {$label} to you for telecalling.");
 
-        if ($listUrl) {
+        if ($queueUrl) {
             $notification->actions([
                 \Filament\Actions\Action::make('view')
-                    ->label('Open call list')
-                    ->url($listUrl),
+                    ->label('Start Call Queue')
+                    ->url($queueUrl),
             ]);
         }
 
         $notification->sendToDatabase($staff);
 
         try {
-            app(WebPushService::class)->notifyLeadAssigned($staff, $label, $listUrl);
+            app(WebPushService::class)->notifyLeadAssigned($staff, $label, $queueUrl);
         } catch (\Throwable $exception) {
             Log::warning('Lead batch assign web push failed: '.$exception->getMessage());
         }

@@ -724,7 +724,7 @@ class EnquiryResource extends Resource
                             Select::make('staff_user_ids')
                                 ->label('Caller(s)')
                                 ->helperText('Pick 1 caller or multiple callers to split selected leads evenly (Round-Robin).')
-                                ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                                ->options(fn (): array => LeadAssignmentService::activeStaffOptionsWithLoad())
                                 ->multiple()
                                 ->searchable()
                                 ->required()
@@ -854,7 +854,7 @@ class EnquiryResource extends Resource
                     ->form([
                         Select::make('staff_user_id')
                             ->label('Staff')
-                            ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                            ->options(fn (): array => LeadAssignmentService::activeStaffOptionsWithLoad())
                             ->default(fn (Enquiry $record): ?int => $record->meeting_with_user_id)
                             ->searchable()
                             ->required()

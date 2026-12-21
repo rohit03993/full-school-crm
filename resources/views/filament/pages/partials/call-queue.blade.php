@@ -121,9 +121,6 @@
                         @endphp
                         <div
                             wire:key="phone-call-actions-{{ $phoneId }}"
-                            x-data="{ started: false }"
-                            x-init="started = {{ $canDial ? 'false' : 'true' }} || sessionStorage.getItem('crmCallStartedFor') === '{{ $phoneId }}'"
-                            @crm-call-started.window="started = String($event.detail) === '{{ $phoneId }}'"
                             class="grid grid-cols-2 gap-2"
                         >
                             @if ($canDial)
@@ -135,10 +132,10 @@
                                     Call
                                 </button>
                             @endif
-                            <button type="button" x-show="started" x-cloak wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 text-sm font-bold text-sky-900">
+                            <button type="button" wire:click="openLogCallModal" class="inline-flex min-h-12 items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 text-sm font-bold text-sky-900">
                                 Log result
                             </button>
-                            <button type="button" wire:click="skipToNextDayLead" onclick="sessionStorage.removeItem('crmCallStartedFor')" :class="started ? '' : 'col-span-2'" class="inline-flex min-h-12 items-center justify-center rounded-2xl bg-gray-950 text-sm font-bold text-white">
+                            <button type="button" wire:click="skipToNextDayLead" onclick="sessionStorage.removeItem('crmCallStartedFor')" class="inline-flex min-h-12 items-center justify-center rounded-2xl bg-gray-950 text-sm font-bold text-white">
                                 Skip
                             </button>
                         </div>
@@ -205,6 +202,29 @@
     @endif
 
     <div @class(['space-y-4', 'hidden lg:block' => $showDayList ?? false])>
+    @php
+        $callsTodayCount = (int) ($stats['calls_today'] ?? 0);
+        $dueNowCount = (int) ($stats['queue_count'] ?? 0);
+        $dayTotalWorkload = $callsTodayCount + $dueNowCount;
+        $dayProgressPct = $dayTotalWorkload > 0 ? min(100, (int) round(($callsTodayCount / $dayTotalWorkload) * 100)) : ($callsTodayCount > 0 ? 100 : 0);
+        $upNextLeads = collect($todayList ?? [])
+            ->filter(fn (array $row): bool => (int) ($row['id'] ?? 0) !== (int) ($currentLead['id'] ?? 0))
+            ->take(8)
+            ->values();
+    @endphp
+
+    @if ($dayTotalWorkload > 0)
+        <div class="rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="flex items-center justify-between text-xs font-semibold">
+                <span class="text-slate-700 dark:text-slate-200">Today's calling progress</span>
+                <span class="tabular-nums text-amber-700 dark:text-amber-400">{{ $callsTodayCount }} called · {{ $dueNowCount }} due left ({{ $dayProgressPct }}%)</span>
+            </div>
+            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: {{ $dayProgressPct }}%"></div>
+            </div>
+        </div>
+    @endif
+
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
         @foreach ([
             ['label' => 'Calls today', 'value' => $stats['calls_today'] ?? 0],
@@ -314,9 +334,6 @@
                 @endphp
                 <div
                     wire:key="desk-call-actions-{{ $deskId }}"
-                    x-data="{ started: false }"
-                    x-init="started = {{ $deskCanDial ? 'false' : 'true' }} || sessionStorage.getItem('crmCallStartedFor') === '{{ $deskId }}'"
-                    @crm-call-started.window="started = String($event.detail) === '{{ $deskId }}'"
                     class="flex flex-col gap-2 sm:flex-row"
                 >
                     @if ($deskCanDial)
@@ -330,15 +347,13 @@
                     @endif
                     <button
                         type="button"
-                        x-show="started"
-                        x-cloak
                         wire:click="openLogCallModal"
-                        class="inline-flex flex-1 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-base font-semibold text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        class="inline-flex flex-1 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-base font-bold text-amber-950 shadow-2xs transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
                     >
                         Log call result
                     </button>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Tap <strong>Call Now</strong>. Log call result opens after that, or use a 1-tap missed call button below if nobody answered.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">On mobile, tap <strong>Call Now</strong> (log opens automatically when you return). On desktop/office phone, click <strong>Log call result</strong> directly or use a 1-tap missed call button below.</p>
 
                 {{-- 1-Tap Fast Missed Call Strip (Desktop) --}}
                 <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
@@ -394,6 +409,46 @@
                         </a>
                     @endif
                 </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($upNextLeads->isNotEmpty())
+        <div class="rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="border-b border-gray-100 px-4 py-3 dark:border-white/10 sm:px-6">
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">Up next in your queue ({{ $upNextLeads->count() }} shown)</p>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Tap any lead to jump straight to them without skipping one by one.</p>
+            </div>
+            <div class="divide-y divide-gray-100 dark:divide-white/10">
+                @foreach ($upNextLeads as $upNext)
+                    <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $upNext['name'] }}</span>
+                                @if (! empty($upNext['is_overdue']))
+                                    <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">Overdue</span>
+                                @elseif (! empty($upNext['is_due_today']))
+                                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Due today</span>
+                                @elseif ((int) ($upNext['total_calls'] ?? 0) === 0)
+                                    <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">New</span>
+                                @endif
+                            </div>
+                            <p class="truncate text-xs text-gray-500 dark:text-gray-400">
+                                {{ $upNext['course'] }} · {{ $upNext['mobile_display'] }}
+                                @if (($upNext['not_connected_attempts_count'] ?? 0) > 0)
+                                    · {{ $upNext['not_connected_attempts_count'] }}/{{ $upNext['max_not_connected_attempts'] ?? 5 }} tries
+                                @endif
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            wire:click="selectQueueLead({{ (int) $upNext['id'] }})"
+                            class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-amber-100 hover:text-amber-900 dark:bg-white/10 dark:text-slate-200"
+                        >
+                            Jump to →
+                        </button>
+                    </div>
+                @endforeach
             </div>
         </div>
     @endif

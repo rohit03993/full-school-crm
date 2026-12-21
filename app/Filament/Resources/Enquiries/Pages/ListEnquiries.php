@@ -226,7 +226,7 @@ class ListEnquiries extends ListRecords
                     Select::make('staff_user_ids')
                         ->label('Caller(s)')
                         ->helperText('Pick 1 caller to assign all, or pick multiple callers to split evenly (Round-Robin).')
-                        ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                        ->options(fn (): array => LeadAssignmentService::activeStaffOptionsWithLoad())
                         ->multiple()
                         ->searchable()
                         ->required()

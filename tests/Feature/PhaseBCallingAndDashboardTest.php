@@ -12,6 +12,7 @@ use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
 use App\Filament\Pages\CallQueuePage;
 use App\Filament\Pages\LeadsCallingDashboardPage;
+use App\Filament\Pages\MyLeadsPage;
 use App\Models\Admission;
 use App\Models\Course;
 use App\Models\Enrollment;
@@ -19,6 +20,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Services\CallLogService;
 use App\Services\EnquiryService;
+use App\Services\FollowUpWorklistService;
 use App\Services\LeadAssignmentService;
 use App\Services\LeadsCallingDashboardService;
 use Filament\Facades\Filament;
@@ -254,6 +256,92 @@ class PhaseBCallingAndDashboardTest extends TestCase
         $this->assertNull($staleUntouched->fresh()->meeting_with_user_id);
         $this->assertNotNull($freshLead->fresh()->calling_assigned_at);
         $this->assertSame($caller->id, $freshLead->fresh()->meeting_with_user_id);
+    }
+
+    public function test_calling_desk_polish_jump_to_lead_caller_load_and_followup_sync(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 21, 11, 0, 0));
+
+        try {
+            $admin = $this->createAdmin();
+            $caller = $this->createStaff('Priya Desk');
+            $course = $this->createCourse();
+
+            $lead1 = app(EnquiryService::class)->create([
+                'name' => 'Alpha Lead',
+                'mobile' => '9876540301',
+                'course_id' => $course->id,
+            ], null, LeadSource::Website);
+
+            $lead2 = app(EnquiryService::class)->create([
+                'name' => 'Beta Jump Target',
+                'mobile' => '9876540302',
+                'course_id' => $course->id,
+            ], null, LeadSource::Website);
+
+            app(LeadAssignmentService::class)->distributeRoundRobin([$lead1, $lead2], [$caller], $admin);
+
+            // 1) Manager caller picker shows live workload
+            $loadOptions = LeadAssignmentService::activeStaffOptionsWithLoad();
+            $this->assertArrayHasKey($caller->id, $loadOptions);
+            $this->assertStringContainsString('2 open · 2 uncalled', $loadOptions[$caller->id]);
+
+            // 2) Telecaller can jump directly to Beta Lead from Up Next & log without tel: lock
+            $this->actingAs($caller);
+            Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+            Livewire::test(CallQueuePage::class)
+                ->assertOk()
+                ->assertSee('Log call result')
+                ->assertSee('Beta Jump Target')
+                ->call('selectQueueLead', $lead2->student_id)
+                ->assertSet('currentStudentId', $lead2->student_id);
+
+            // 3) Same-day callback for 5:00 PM today goes to Upcoming (not Due) in FollowUpWorklistService
+            app(CallLogService::class)->log($lead1->student->fresh(), $caller, [
+                'call_connected' => false,
+                'call_status' => CallStatus::Busy->value,
+                'next_followup_at' => Carbon::create(2026, 12, 21, 17, 0, 0)->format('Y-m-d H:i:s'),
+            ]);
+
+            $worklist = app(FollowUpWorklistService::class);
+            Carbon::setTestNow(Carbon::create(2026, 12, 21, 11, 5, 0));
+            $this->assertSame(0, $worklist->dueCallFollowUpCount($caller));
+            $this->assertSame(1, $worklist->upcomingCallFollowUpsCount($caller));
+
+            // At 5:05 PM same day -> moves into Due
+            Carbon::setTestNow(Carbon::create(2026, 12, 21, 17, 5, 0));
+            $this->assertSame(1, $worklist->dueCallFollowUpCount($caller));
+            $this->assertSame(0, $worklist->upcomingCallFollowUpsCount($caller));
+
+            // 4) My Call List shows Start Call Queue CTA & Attempted (1/5 · Busy) badge
+            Livewire::test(MyLeadsPage::class)
+                ->assertOk()
+                ->assertSee('Start Call Queue')
+                ->assertSee('Attempted (1/5 · Busy)');
+
+            // 5) Closed/Lost lead visit follow-up is excluded from Lead Follow-ups
+            Visit::query()->create([
+                'student_id' => $lead2->student_id,
+                'enquiry_id' => $lead2->id,
+                'visit_date' => '2026-12-21',
+                'staff_user_id' => $caller->id,
+                'discussion_summary' => 'Old walk-in follow-up',
+                'next_follow_up_date' => '2026-12-21',
+                'status' => VisitStatus::FollowUpRequired,
+            ]);
+            $this->assertSame(1, $worklist->dueLeadVisitsCount($caller));
+
+            app(CallLogService::class)->log($lead2->student->fresh(), $caller, [
+                'call_connected' => true,
+                'who_answered' => 'father',
+                'visit_status' => VisitStatus::NotInterested->value,
+                'call_notes' => 'Not interested in joining anymore.',
+            ]);
+            $this->assertSame(0, $worklist->dueLeadVisitsCount($caller));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     protected function createAdmin(): User

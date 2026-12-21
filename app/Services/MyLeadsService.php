@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CallStatus;
 use App\Enums\LeadSource;
 use App\Enums\VisitStatus;
 use App\Models\Enquiry;
@@ -63,7 +64,17 @@ class MyLeadsService
     public function baseQuery(User $staff): Builder
     {
         return $this->countBaseQuery($staff)
-            ->with(['student.lastCall.staff', 'course', 'meetingWith', 'callingAssignedBy']);
+            ->with([
+                'student' => fn ($q) => $q->with('lastCall.staff')->withCount([
+                    'calls as not_connected_attempts_count' => fn ($c) => $c->whereIn(
+                        'call_status',
+                        CallStatus::notConnectedValues(),
+                    ),
+                ]),
+                'course',
+                'meetingWith',
+                'callingAssignedBy',
+            ]);
     }
 
     /**
