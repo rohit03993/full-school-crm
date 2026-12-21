@@ -132,13 +132,18 @@ class EnquiryService
             ?? $data['message']
             ?? ($staff ? 'Quick walk-in enquiry.' : 'Online enquiry submitted via website.');
 
+        $remarks = $data['remarks'] ?? null;
+        if (! filled($remarks) && $leadSource !== LeadSource::WalkIn) {
+            $remarks = Visit::NON_CAMPUS_LEAD_REMARKS;
+        }
+
         Visit::query()->create([
             'student_id' => $student->id,
             'enquiry_id' => $enquiry->id,
             'visit_date' => $data['visit_date'] ?? now()->toDateString(),
             'staff_user_id' => $staff?->id,
             'discussion_summary' => $summary,
-            'remarks' => $data['remarks'] ?? null,
+            'remarks' => $remarks,
             'status' => $visitStatus,
         ]);
 

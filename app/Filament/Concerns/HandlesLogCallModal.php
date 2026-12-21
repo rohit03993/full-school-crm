@@ -56,6 +56,11 @@ trait HandlesLogCallModal
         }
 
         $this->js('window.CrmPendingCall.clearPending()');
+
+        if ($this->showLogCallModal) {
+            return;
+        }
+
         $this->openLogCallModal();
 
         // Elapsed time since Dial was tapped (tel:). Staff can still edit the fields.

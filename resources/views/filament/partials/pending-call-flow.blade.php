@@ -2,6 +2,10 @@
 (function () {
     const STORAGE_KEY = 'pendingCallLog';
     const MAX_AGE_MS = 15 * 60 * 1000;
+    let hadHidden = false;
+    let hadBlur = false;
+    let lastDispatchedAt = 0;
+    let fallbackTimer = null;
 
     function readPending() {
         try {
@@ -41,12 +45,68 @@
         }
     }
 
+    function launchTelUrl(telUrl) {
+        try {
+            const link = document.createElement('a');
+            link.href = telUrl;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        } catch (error) {
+            window.location.href = telUrl;
+        }
+    }
+
+    function dispatchPending(force) {
+        const data = readPending();
+
+        if (! data) {
+            return false;
+        }
+
+        const now = Date.now();
+
+        if (! force && now - lastDispatchedAt < 800) {
+            return false;
+        }
+
+        if (typeof Livewire === 'undefined' || typeof Livewire.dispatch !== 'function') {
+            return false;
+        }
+
+        lastDispatchedAt = now;
+
+        const elapsedMs = Math.max(0, now - data.setAt);
+        // Cap at 10 hours. Exact phone-network talk time is not available via tel:.
+        const totalSeconds = Math.min(36000, Math.floor(elapsedMs / 1000));
+        const durationMinutes = Math.floor(totalSeconds / 60);
+        const durationSeconds = totalSeconds % 60;
+
+        Livewire.dispatch('open-pending-call-log', {
+            studentId: data.studentId,
+            durationMinutes: durationMinutes,
+            durationSeconds: durationSeconds,
+        });
+
+        return true;
+    }
+
     window.CrmPendingCall = {
         start(studentId, name, phone, telUrl, notConnectedAttempts) {
             if (! telUrl) {
                 window.alert('No phone number for this student.');
 
                 return;
+            }
+
+            hadHidden = false;
+            hadBlur = false;
+            lastDispatchedAt = 0;
+
+            if (fallbackTimer) {
+                clearTimeout(fallbackTimer);
+                fallbackTimer = null;
             }
 
             try {
@@ -59,63 +119,92 @@
                 }));
             } catch (error) {}
 
-            window.location.href = telUrl;
+            launchTelUrl(telUrl);
+
+            // Desktop browsers (and some Android dialer prompts) open a chooser without
+            // hiding the tab, so visibilitychange never fires. Open the log popup once
+            // focus stays on (or returns to) this page.
+            fallbackTimer = setTimeout(function () {
+                fallbackTimer = null;
+
+                if (document.visibilityState === 'visible' && ! hadHidden) {
+                    window.CrmPendingCall.tryOpen();
+                }
+            }, 1500);
         },
-        tryOpen() {
-            const data = readPending();
-
-            if (! data) {
-                return;
-            }
-
-            const elapsedMs = Math.max(0, Date.now() - data.setAt);
-            // Cap at 10 hours. Exact phone-network talk time is not available via tel:.
-            const totalSeconds = Math.min(36000, Math.floor(elapsedMs / 1000));
-            const durationMinutes = Math.floor(totalSeconds / 60);
-            const durationSeconds = totalSeconds % 60;
-
-            if (typeof Livewire !== 'undefined' && typeof Livewire.dispatch === 'function') {
-                Livewire.dispatch('open-pending-call-log', {
-                    studentId: data.studentId,
-                    durationMinutes: durationMinutes,
-                    durationSeconds: durationSeconds,
-                });
-            }
+        tryOpen(force) {
+            return dispatchPending(Boolean(force));
         },
         clearPending() {
-            sessionStorage.removeItem(STORAGE_KEY);
+            if (fallbackTimer) {
+                clearTimeout(fallbackTimer);
+                fallbackTimer = null;
+            }
+
+            hadHidden = false;
+            hadBlur = false;
+
+            try {
+                sessionStorage.removeItem(STORAGE_KEY);
+            } catch (error) {}
         },
     };
-
-    let hadHidden = false;
-    let firstVisibleHandled = false;
 
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'hidden') {
             hadHidden = true;
 
+            if (fallbackTimer) {
+                clearTimeout(fallbackTimer);
+                fallbackTimer = null;
+            }
+
             return;
         }
 
-        if (document.visibilityState !== 'visible') {
-            return;
-        }
-
-        if (! firstVisibleHandled) {
-            firstVisibleHandled = true;
+        if (document.visibilityState === 'visible' && readPending()) {
+            hadHidden = false;
+            hadBlur = false;
             window.CrmPendingCall.tryOpen();
+        }
+    });
 
+    window.addEventListener('blur', function () {
+        if (readPending()) {
+            hadBlur = true;
+        }
+    });
+
+    window.addEventListener('focus', function () {
+        const pending = readPending();
+
+        if (! pending) {
             return;
         }
 
-        if (hadHidden) {
+        if (hadBlur || hadHidden || Date.now() - pending.setAt >= 500) {
+            hadBlur = false;
             hadHidden = false;
             window.CrmPendingCall.tryOpen();
         }
     });
 
+    window.addEventListener('pageshow', function () {
+        if (readPending()) {
+            window.CrmPendingCall.tryOpen();
+        }
+    });
+
+    document.addEventListener('livewire:initialized', function () {
+        if (readPending()) {
+            window.CrmPendingCall.tryOpen(true);
+        }
+    });
+
     document.addEventListener('livewire:navigated', function () {
-        window.CrmPendingCall.tryOpen();
+        if (readPending()) {
+            window.CrmPendingCall.tryOpen(true);
+        }
     });
 })();
 </script>

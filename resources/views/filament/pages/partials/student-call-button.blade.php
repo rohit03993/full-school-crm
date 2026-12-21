@@ -26,7 +26,7 @@
         <button
             type="button"
             wire:click="openLogCallModal"
-            class="hidden text-[10px] font-semibold uppercase tracking-wide text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400 sm:inline"
+            class="inline-flex min-h-8 items-center rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600 shadow-2xs transition hover:border-primary-300 hover:text-primary-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300 dark:hover:text-primary-400"
             title="Log call result without opening dialer"
         >
             Log

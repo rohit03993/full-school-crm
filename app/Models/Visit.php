@@ -24,6 +24,8 @@ class Visit extends Model
 
     public const LEADSQUARED_SYNC_REMARKS_PREFIX = 'leadsquared_sync:';
 
+    public const NON_CAMPUS_LEAD_REMARKS = 'lead_enquiry_created';
+
     protected $fillable = [
         'student_id',
         'enquiry_id',
@@ -101,6 +103,40 @@ class Visit extends Model
                     ->orWhere('discussion_summary', 'not like', 'School list import.%');
             });
         });
+    }
+
+    /**
+     * Real physical/booked campus visits only — excludes Central Team sync notes,
+     * school list / bulk imports, phone call mirror logs, website/digital lead notes,
+     * and WhatsApp ad/form lead captures.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<static>
+     */
+    public function scopeRealCampusVisits($query)
+    {
+        return $query
+            ->inPerson()
+            ->excludingSchoolListImport()
+            ->where(function ($q): void {
+                $q->whereNull('remarks')
+                    ->orWhere(function ($r): void {
+                        $r->where('remarks', '!=', self::NON_CAMPUS_LEAD_REMARKS)
+                            ->where('remarks', 'not like', self::LEADSQUARED_SYNC_REMARKS_PREFIX.'%')
+                            ->where('remarks', 'not like', 'whatsapp_ad:%')
+                            ->where('remarks', 'not like', 'whatsapp_lead:%')
+                            ->where('remarks', 'not like', 'Imported via Students & Admissions%');
+                    });
+            })
+            ->where(function ($q): void {
+                $q->whereNull('discussion_summary')
+                    ->orWhere('discussion_summary', '!=', 'Online enquiry submitted via website.');
+            })
+            ->where(function ($q): void {
+                $q->whereNotNull('staff_user_id')
+                    ->orWhere('remarks', 'like', 'whatsapp_flow:%')
+                    ->orWhere('remarks', 'WhatsApp campus visit');
+            });
     }
 
     public function displayStatusLabel(): string

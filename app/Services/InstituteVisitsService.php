@@ -116,7 +116,7 @@ class InstituteVisitsService
      */
     protected function applyCountedVisitRules(Builder $query): Builder
     {
-        return $query->excludingSchoolListImport();
+        return $query->realCampusVisits();
     }
 
     /**
@@ -180,17 +180,12 @@ class InstituteVisitsService
             ->whereDate('visit_date', '>=', $from->toDateString())
             ->whereDate('visit_date', '<=', $to->toDateString())
             ->whereNotIn('student_id', function ($sub) use ($from): void {
-                $sub->select('student_id')
-                    ->from('visits')
-                    ->where(function ($query): void {
-                        $query->whereNull('remarks')
-                            ->orWhere('remarks', '!=', Visit::SCHOOL_LIST_IMPORT_REMARKS);
-                    })
-                    ->where(function ($query): void {
-                        $query->whereNull('discussion_summary')
-                            ->orWhere('discussion_summary', 'not like', 'School list import.%');
-                    })
+                $prior = Visit::query()
+                    ->realCampusVisits()
+                    ->select('student_id')
                     ->whereDate('visit_date', '<', $from->toDateString());
+
+                $sub->fromSub($prior, 'prior_real_visits')->select('student_id');
             })
             ->distinct();
 
