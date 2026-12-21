@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CrmPermission;
+use App\Filament\Pages\MyLeadsPage;
 use App\Filament\Pages\StudentProfilePage;
 use App\Models\Enquiry;
 use App\Models\Student;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Support\CrmAccess;
 use App\Support\CrmCacheInvalidator;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -21,6 +23,8 @@ class LeadAssignmentService
         User $assignedBy,
         ?string $handoffNote = null,
         bool $requireHandoffNote = true,
+        bool $notify = true,
+        bool $flushCaches = true,
     ): Enquiry {
         if (! $staff->is_active) {
             throw ValidationException::withMessages([
@@ -47,8 +51,13 @@ class LeadAssignmentService
             'calling_handoff_note' => $handoffNote ?? $enquiry->calling_handoff_note,
         ]);
 
-        $this->notifyAssignedStaff($enquiry->fresh(['student']), $staff, $assignedBy);
-        $this->flushCaches($previousStaffId, $staff->id);
+        if ($notify) {
+            $this->notifyAssignedStaff($enquiry->fresh(['student']), $staff, $assignedBy);
+        }
+
+        if ($flushCaches) {
+            $this->flushCaches($previousStaffId, $staff->id);
+        }
 
         return $enquiry->fresh(['meetingWith', 'callingAssignedBy', 'student']);
     }
@@ -82,24 +91,150 @@ class LeadAssignmentService
         User $assignedBy,
         ?string $handoffNote = null,
     ): int {
-        if (! $staff->is_active) {
+        $result = $this->distributeRoundRobin(
+            $enquiries,
+            [$staff],
+            $assignedBy,
+            $handoffNote,
+        );
+
+        return $result['total'];
+    }
+
+    /**
+     * Evenly distribute enquiries across one or more active callers in round-robin order,
+     * with an optional max-leads-per-caller cap. Sends one summary notification per caller
+     * instead of spamming one notification per lead.
+     *
+     * @param  iterable<int, Enquiry>  $enquiries
+     * @param  iterable<int, User>  $staffMembers
+     * @return array{total: int, per_staff: array<int, array{user: User, count: int}>}
+     */
+    public function distributeRoundRobin(
+        iterable $enquiries,
+        iterable $staffMembers,
+        User $assignedBy,
+        ?string $handoffNote = null,
+        ?int $limitPerStaff = null,
+        bool $requireHandoffNote = true,
+    ): array {
+        $callers = collect($staffMembers)
+            ->filter(fn ($member): bool => $member instanceof User)
+            ->unique('id')
+            ->values();
+
+        if ($callers->isEmpty()) {
             throw ValidationException::withMessages([
-                'staff_user_id' => 'Selected staff account is inactive.',
+                'staff_user_ids' => 'Choose at least one active staff member.',
             ]);
         }
 
-        $count = 0;
+        foreach ($callers as $caller) {
+            if (! $caller->is_active) {
+                throw ValidationException::withMessages([
+                    'staff_user_ids' => "Selected staff account ({$caller->name}) is inactive.",
+                ]);
+            }
+        }
 
-        foreach ($enquiries as $enquiry) {
-            if (! $enquiry instanceof Enquiry) {
+        $cap = $limitPerStaff !== null && $limitPerStaff > 0 ? $limitPerStaff : null;
+        $callerCount = $callers->count();
+        $counts = [];
+        foreach ($callers as $caller) {
+            $counts[$caller->id] = 0;
+        }
+
+        $affectedStaffIds = [];
+        $totalAssigned = 0;
+        $cursor = 0;
+        $lastSingleEnquiryByStaff = [];
+
+        DB::transaction(function () use (
+            $enquiries,
+            $callers,
+            $callerCount,
+            $cap,
+            $assignedBy,
+            $handoffNote,
+            $requireHandoffNote,
+            &$counts,
+            &$affectedStaffIds,
+            &$totalAssigned,
+            &$cursor,
+            &$lastSingleEnquiryByStaff,
+        ): void {
+            foreach ($enquiries as $enquiry) {
+                if (! $enquiry instanceof Enquiry) {
+                    continue;
+                }
+
+                // Pick next caller in round-robin order who has not reached the per-caller cap.
+                $chosen = null;
+                for ($attempts = 0; $attempts < $callerCount; $attempts++) {
+                    $candidate = $callers[($cursor + $attempts) % $callerCount];
+                    if ($cap === null || $counts[$candidate->id] < $cap) {
+                        $chosen = $candidate;
+                        $cursor = ($cursor + $attempts + 1) % $callerCount;
+                        break;
+                    }
+                }
+
+                if (! $chosen instanceof User) {
+                    break;
+                }
+
+                $previousStaffId = $enquiry->meeting_with_user_id;
+
+                $updated = $this->assignForCalling(
+                    $enquiry,
+                    $chosen,
+                    $assignedBy,
+                    $handoffNote,
+                    requireHandoffNote: $requireHandoffNote,
+                    notify: false,
+                    flushCaches: false,
+                );
+
+                $counts[$chosen->id]++;
+                $totalAssigned++;
+                $lastSingleEnquiryByStaff[$chosen->id] = $updated;
+
+                if ($previousStaffId !== null) {
+                    $affectedStaffIds[$previousStaffId] = $previousStaffId;
+                }
+                $affectedStaffIds[$chosen->id] = $chosen->id;
+            }
+        });
+
+        $perStaff = [];
+
+        foreach ($callers as $caller) {
+            $assignedCount = $counts[$caller->id] ?? 0;
+
+            if ($assignedCount <= 0) {
                 continue;
             }
 
-            $this->assignForCalling($enquiry, $staff, $assignedBy, $handoffNote);
-            $count++;
+            $perStaff[$caller->id] = [
+                'user' => $caller,
+                'count' => $assignedCount,
+            ];
+
+            if ($assignedCount === 1 && isset($lastSingleEnquiryByStaff[$caller->id])) {
+                $this->notifyAssignedStaff($lastSingleEnquiryByStaff[$caller->id], $caller, $assignedBy);
+            } else {
+                $this->notifyAssignedStaffBatch($assignedCount, $caller, $assignedBy);
+            }
         }
 
-        return $count;
+        if ($affectedStaffIds !== []) {
+            $this->flushCaches(...array_values($affectedStaffIds));
+        }
+
+        return [
+            'total' => $totalAssigned,
+            'per_staff' => $perStaff,
+        ];
     }
 
     /**
@@ -204,6 +339,42 @@ class LeadAssignmentService
             app(WebPushService::class)->notifyLeadAssigned($staff, $studentName, $profileUrl);
         } catch (\Throwable $exception) {
             Log::warning('Lead assign web push failed: '.$exception->getMessage());
+        }
+    }
+
+    protected function notifyAssignedStaffBatch(int $count, User $staff, User $assignedBy): void
+    {
+        if ($staff->id === $assignedBy->id || $count <= 0) {
+            return;
+        }
+
+        $listUrl = null;
+        try {
+            $listUrl = MyLeadsPage::getUrl();
+        } catch (\Throwable) {
+            $listUrl = null;
+        }
+
+        $label = $count === 1 ? '1 lead' : number_format($count).' leads';
+
+        $notification = Notification::make()
+            ->title("{$label} assigned for calling")
+            ->body("{$assignedBy->name} assigned {$label} to you for telecalling.");
+
+        if ($listUrl) {
+            $notification->actions([
+                \Filament\Actions\Action::make('view')
+                    ->label('Open call list')
+                    ->url($listUrl),
+            ]);
+        }
+
+        $notification->sendToDatabase($staff);
+
+        try {
+            app(WebPushService::class)->notifyLeadAssigned($staff, $label, $listUrl);
+        } catch (\Throwable $exception) {
+            Log::warning('Lead batch assign web push failed: '.$exception->getMessage());
         }
     }
 

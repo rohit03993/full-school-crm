@@ -12,6 +12,7 @@ use App\Models\Enquiry;
 use App\Models\Student;
 use App\Models\StudentCall;
 use App\Models\User;
+use App\Models\Visit;
 use App\Support\CrmAccess;
 use App\Support\CrmPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -87,7 +88,12 @@ class CallReportService
      *     connected: int,
      *     not_connected: int,
      *     new_calls: int,
-     *     followup_calls: int
+     *     followup_calls: int,
+     *     talk_seconds: int,
+     *     talk_time_label: string,
+     *     avg_talk_seconds: int,
+     *     avg_talk_label: string,
+     *     visit_scheduled: int
      * }
      */
     public function summary(array $filters, User $viewer): array
@@ -96,6 +102,14 @@ class CallReportService
         $total = (clone $base)->count();
         $connected = (clone $base)->where('call_status', CallStatus::Connected)->count();
         $notConnected = (clone $base)->whereIn('call_status', CallStatus::notConnectedValues())->count();
+        $visitScheduled = (clone $base)->where('visit_status_changed_to', VisitStatus::VisitScheduled)->count();
+
+        $talkSeconds = (int) ((clone $base)
+            ->where('call_status', CallStatus::Connected)
+            ->selectRaw('COALESCE(SUM(COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)), 0) as total_seconds')
+            ->value('total_seconds') ?? 0);
+
+        $avgTalkSeconds = $connected > 0 ? (int) round($talkSeconds / $connected) : 0;
 
         $breakdown = $this->newVsFollowUpBreakdown($filters, $viewer);
 
@@ -105,6 +119,11 @@ class CallReportService
             'not_connected' => $notConnected,
             'new_calls' => $breakdown['new_calls'],
             'followup_calls' => $breakdown['followup_calls'],
+            'talk_seconds' => $talkSeconds,
+            'talk_time_label' => $this->formatDuration($talkSeconds),
+            'avg_talk_seconds' => $avgTalkSeconds,
+            'avg_talk_label' => $connected > 0 ? $this->formatDuration($avgTalkSeconds) : '—',
+            'visit_scheduled' => $visitScheduled,
         ];
     }
 
@@ -156,6 +175,16 @@ class CallReportService
      *     calls: int,
      *     connected: int,
      *     connected_rate: int,
+     *     talk_seconds: int,
+     *     talk_time_label: string,
+     *     avg_talk_seconds: int,
+     *     avg_talk_label: string,
+     *     short_connected_calls: int,
+     *     avg_speed_to_lead_minutes: ?int,
+     *     speed_to_lead_label: string,
+     *     visit_scheduled: int,
+     *     campus_visits: int,
+     *     admissions: int,
      *     interested: int,
      *     admission_ready: int,
      *     not_interested: int
@@ -165,6 +194,7 @@ class CallReportService
     {
         $from = Carbon::parse($filters['from'])->startOfDay();
         $to = Carbon::parse($filters['to'])->endOfDay();
+        $now = now();
         $today = today()->toDateString();
         $onlyUserId = $this->canViewAllStaff($viewer) ? null : $viewer->id;
 
@@ -174,6 +204,9 @@ class CallReportService
             ->select('user_id')
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('SUM(CASE WHEN call_status = ? THEN 1 ELSE 0 END) as connected', [CallStatus::Connected->value])
+            ->selectRaw('SUM(CASE WHEN call_status = ? THEN (COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)) ELSE 0 END) as talk_seconds', [CallStatus::Connected->value])
+            ->selectRaw('SUM(CASE WHEN call_status = ? AND (COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)) < 15 THEN 1 ELSE 0 END) as short_connected_calls', [CallStatus::Connected->value])
+            ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as visit_scheduled', [VisitStatus::VisitScheduled->value])
             ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as interested', [VisitStatus::Interested->value])
             ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as admission_ready', [VisitStatus::AdmissionReady->value])
             ->selectRaw('SUM(CASE WHEN visit_status_changed_to = ? THEN 1 ELSE 0 END) as not_interested', [VisitStatus::NotInterested->value])
@@ -197,6 +230,10 @@ class CallReportService
             ->whereNotNull('e.calling_assigned_at')
             ->whereNotNull('e.meeting_with_user_id')
             ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->where(function ($statusQuery): void {
+                $statusQuery->whereNull('e.latest_visit_status')
+                    ->orWhereNotIn('e.latest_visit_status', VisitStatus::closedValues());
+            })
             ->where('s.is_call_blocked', false)
             ->where('s.status', '!=', StudentStatus::Enrolled->value)
             ->whereNotExists(function ($query): void {
@@ -205,19 +242,23 @@ class CallReportService
                     ->whereColumn('enrollments.student_id', 's.id')
                     ->where('enrollments.is_active', true);
             })
-            ->where(function ($query) use ($today): void {
+            ->where(function ($query) use ($now, $today): void {
                 $query->where(function ($inner): void {
                     $inner->whereNull('s.next_call_followup_at')
                         ->where('s.total_calls', 0);
                 })->orWhere(function ($inner) use ($today): void {
                     $inner->whereNotNull('s.next_call_followup_at')
                         ->whereDate('s.next_call_followup_at', '<', $today);
-                })->orWhere(function ($inner) use ($today): void {
+                })->orWhere(function ($inner) use ($now, $today): void {
                     $inner->whereNotNull('s.next_call_followup_at')
                         ->whereDate('s.next_call_followup_at', $today)
-                        ->where(function ($called) use ($today): void {
+                        ->where(function ($called) use ($now, $today): void {
                             $called->whereNull('s.last_call_at')
-                                ->orWhereDate('s.last_call_at', '<', $today);
+                                ->orWhereDate('s.last_call_at', '<', $today)
+                                ->orWhere(function ($sameDay) use ($now): void {
+                                    $sameDay->where('s.next_call_followup_at', '<=', $now)
+                                        ->whereColumn('s.next_call_followup_at', '>=', 's.last_call_at');
+                                });
                         });
                 });
             })
@@ -268,11 +309,40 @@ class CallReportService
             ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_due')
             ->pluck('student_followups_due', 'user_id');
 
+        $campusVisits = Visit::query()
+            ->realCampusVisits()
+            ->whereDate('visits.visit_date', '>=', $from->toDateString())
+            ->whereDate('visits.visit_date', '<=', $to->toDateString())
+            ->join('enquiries as e', 'e.student_id', '=', 'visits.student_id')
+            ->whereNull('e.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereNotNull('e.meeting_with_user_id')
+            ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->groupBy('e.meeting_with_user_id')
+            ->selectRaw('e.meeting_with_user_id as user_id, COUNT(DISTINCT visits.student_id) as campus_visits')
+            ->pluck('campus_visits', 'user_id');
+
+        $admissions = DB::table('enrollments as enr')
+            ->join('enquiries as e', 'e.student_id', '=', 'enr.student_id')
+            ->where('enr.is_active', true)
+            ->whereBetween('enr.enrolled_at', [$from, $to])
+            ->whereNull('e.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereNotNull('e.meeting_with_user_id')
+            ->when($onlyUserId, fn ($query) => $query->where('e.meeting_with_user_id', $onlyUserId))
+            ->groupBy('e.meeting_with_user_id')
+            ->selectRaw('e.meeting_with_user_id as user_id, COUNT(DISTINCT enr.student_id) as admissions')
+            ->pluck('admissions', 'user_id');
+
+        $speedToLeadMinutes = $this->speedToLeadMinutesByCaller($from, $to, $onlyUserId);
+
         $userIds = $calls->keys()
             ->merge($assigned->keys())
             ->merge($waiting->keys())
             ->merge($followupsDue->keys())
             ->merge($studentFollowupsDue->keys())
+            ->merge($campusVisits->keys())
+            ->merge($admissions->keys())
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values();
@@ -291,6 +361,9 @@ class CallReportService
             $callRow = $calls->get($userId);
             $callCount = (int) ($callRow->calls ?? 0);
             $connected = (int) ($callRow->connected ?? 0);
+            $talkSeconds = (int) ($callRow->talk_seconds ?? 0);
+            $avgTalkSeconds = $connected > 0 ? (int) round($talkSeconds / $connected) : 0;
+            $speedMinutes = $speedToLeadMinutes[$userId] ?? null;
 
             $rows[] = [
                 'user_id' => $userId,
@@ -302,6 +375,16 @@ class CallReportService
                 'calls' => $callCount,
                 'connected' => $connected,
                 'connected_rate' => $callCount > 0 ? (int) round(($connected / $callCount) * 100) : 0,
+                'talk_seconds' => $talkSeconds,
+                'talk_time_label' => $talkSeconds > 0 ? $this->formatDuration($talkSeconds) : '0m',
+                'avg_talk_seconds' => $avgTalkSeconds,
+                'avg_talk_label' => $connected > 0 ? $this->formatDuration($avgTalkSeconds) : '—',
+                'short_connected_calls' => (int) ($callRow->short_connected_calls ?? 0),
+                'avg_speed_to_lead_minutes' => $speedMinutes,
+                'speed_to_lead_label' => $this->formatSpeedToLead($speedMinutes),
+                'visit_scheduled' => (int) ($callRow->visit_scheduled ?? 0),
+                'campus_visits' => (int) ($campusVisits[$userId] ?? 0),
+                'admissions' => (int) ($admissions[$userId] ?? 0),
                 'interested' => (int) ($callRow->interested ?? 0),
                 'admission_ready' => (int) ($callRow->admission_ready ?? 0),
                 'not_interested' => (int) ($callRow->not_interested ?? 0),
@@ -538,6 +621,9 @@ class CallReportService
             'student_followups_due' => 'Student follow-ups',
             'calls' => 'Calls',
             'connected' => 'Connected calls',
+            'visit_scheduled' => 'Visits scheduled',
+            'campus_visits' => 'Campus visits',
+            'admissions' => 'Admissions converted',
             'interested' => 'Interested',
             'admission_ready' => 'Admission ready',
             'not_interested' => 'Not interested',
@@ -545,6 +631,63 @@ class CallReportService
 
         if (! isset($labels[$metric])) {
             return ['title' => '', 'total' => 0, 'rows' => []];
+        }
+
+        if ($metric === 'campus_visits') {
+            $query = Visit::query()
+                ->realCampusVisits()
+                ->whereDate('visits.visit_date', '>=', $from->toDateString())
+                ->whereDate('visits.visit_date', '<=', $to->toDateString())
+                ->whereHas('student.enquiries', function (Builder $e) use ($userId): void {
+                    $e->where('meeting_with_user_id', $userId)
+                        ->whereNotNull('calling_assigned_at');
+                })
+                ->with(['student.enquiries.schoolTag']);
+
+            $total = (clone $query)->distinct('student_id')->count('student_id');
+            $rows = $query->orderByDesc('visit_date')
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get()
+                ->unique('student_id')
+                ->map(fn (Visit $visit): array => $this->callerListRow(
+                    $visit->student,
+                    'Visited '.($visit->visit_date?->format('d M Y') ?: ''),
+                ))
+                ->values()
+                ->all();
+
+            return [
+                'title' => $callerName.' · '.$labels[$metric],
+                'total' => $total,
+                'rows' => $rows,
+            ];
+        }
+
+        if ($metric === 'admissions') {
+            $query = Student::query()
+                ->whereHas('activeEnrollment', fn (Builder $enr) => $enr->whereBetween('enrolled_at', [$from, $to]))
+                ->whereHas('enquiries', function (Builder $e) use ($userId): void {
+                    $e->where('meeting_with_user_id', $userId)
+                        ->whereNotNull('calling_assigned_at');
+                })
+                ->with(['activeEnrollment', 'enquiries.schoolTag']);
+
+            $total = (clone $query)->count();
+            $rows = $query->orderByDesc('id')->limit($limit)->get()->map(function (Student $student): array {
+                $enrolledAt = $student->activeEnrollment?->enrolled_at?->format('d M Y');
+
+                return $this->callerListRow(
+                    $student,
+                    $enrolledAt ? 'Enrolled '.$enrolledAt : 'Enrolled',
+                );
+            })->all();
+
+            return [
+                'title' => $callerName.' · '.$labels[$metric],
+                'total' => $total,
+                'rows' => $rows,
+            ];
         }
 
         if ($metric === 'assigned') {
@@ -568,7 +711,7 @@ class CallReportService
             ];
         }
 
-        if (in_array($metric, ['calls', 'connected', 'interested', 'admission_ready', 'not_interested'], true)) {
+        if (in_array($metric, ['calls', 'connected', 'visit_scheduled', 'interested', 'admission_ready', 'not_interested'], true)) {
             $query = StudentCall::query()
                 ->where('user_id', $userId)
                 ->whereBetween('called_at', [$from, $to])
@@ -576,6 +719,8 @@ class CallReportService
 
             if ($metric === 'connected') {
                 $query->where('call_status', CallStatus::Connected);
+            } elseif ($metric === 'visit_scheduled') {
+                $query->where('visit_status_changed_to', VisitStatus::VisitScheduled);
             } elseif ($metric === 'interested') {
                 $query->where('visit_status_changed_to', VisitStatus::Interested);
             } elseif ($metric === 'admission_ready') {
@@ -691,5 +836,89 @@ class CallReportService
         $enquiry = $student->enquiries->sortByDesc('id')->first();
 
         return (string) ($enquiry?->schoolTag?->name ?: '');
+    }
+
+    /**
+     * Average minutes from calling_assigned_at to the caller's first call attempt
+     * for leads first contacted during [$from, $to].
+     *
+     * @return array<int, int> user_id => avg_minutes
+     */
+    protected function speedToLeadMinutesByCaller(Carbon $from, Carbon $to, ?int $onlyUserId): array
+    {
+        $rows = DB::table('enquiries as e')
+            ->join('student_calls as sc', function ($join): void {
+                $join->on('sc.student_id', '=', 'e.student_id')
+                    ->on('sc.user_id', '=', 'e.meeting_with_user_id');
+            })
+            ->whereNull('e.deleted_at')
+            ->whereNotNull('e.calling_assigned_at')
+            ->whereNotNull('e.meeting_with_user_id')
+            ->when($onlyUserId, fn ($q) => $q->where('e.meeting_with_user_id', $onlyUserId))
+            ->whereColumn('sc.called_at', '>=', 'e.calling_assigned_at')
+            ->groupBy('e.id', 'e.meeting_with_user_id', 'e.calling_assigned_at')
+            ->havingRaw('MIN(sc.called_at) BETWEEN ? AND ?', [$from->toDateTimeString(), $to->toDateTimeString()])
+            ->selectRaw('e.meeting_with_user_id as user_id, e.calling_assigned_at as assigned_at, MIN(sc.called_at) as first_called_at')
+            ->get();
+
+        $buckets = [];
+
+        foreach ($rows as $row) {
+            $userId = (int) $row->user_id;
+            $assignedAt = Carbon::parse($row->assigned_at);
+            $firstCalledAt = Carbon::parse($row->first_called_at);
+            $minutes = max(0, (int) round($assignedAt->diffInSeconds($firstCalledAt) / 60));
+
+            $buckets[$userId][] = $minutes;
+        }
+
+        $averages = [];
+        foreach ($buckets as $userId => $values) {
+            $averages[$userId] = (int) round(array_sum($values) / max(1, count($values)));
+        }
+
+        return $averages;
+    }
+
+    public function formatDuration(int $seconds): string
+    {
+        $seconds = max(0, $seconds);
+
+        if ($seconds < 60) {
+            return $seconds.'s';
+        }
+
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+        $remSeconds = $seconds % 60;
+
+        if ($hours > 0) {
+            return $hours.'h '.$minutes.'m';
+        }
+
+        return $remSeconds > 0 ? $minutes.'m '.$remSeconds.'s' : $minutes.'m';
+    }
+
+    public function formatSpeedToLead(?int $minutes): string
+    {
+        if ($minutes === null) {
+            return '—';
+        }
+
+        if ($minutes < 60) {
+            return $minutes.'m';
+        }
+
+        if ($minutes < 1440) {
+            $h = intdiv($minutes, 60);
+            $m = $minutes % 60;
+
+            return $m > 0 ? "{$h}h {$m}m" : "{$h}h";
+        }
+
+        $d = intdiv($minutes, 1440);
+        $h = intdiv($minutes % 1440, 60);
+
+        return $h > 0 ? "{$d}d {$h}h" : "{$d}d";
     }
 }

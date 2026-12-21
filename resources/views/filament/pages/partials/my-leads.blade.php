@@ -4,7 +4,7 @@
 
 <div class="w-full space-y-3 pb-24 lg:space-y-4 lg:pb-6">
     <x-crm.stat-tiles :stats="[
-        ['label' => 'Total', 'value' => $stats['total'] ?? 0, 'tone' => 'primary'],
+        ['label' => 'Active', 'value' => $stats['total'] ?? 0, 'tone' => 'primary'],
         ['label' => 'Uncalled', 'value' => $stats['uncalled'] ?? 0, 'tone' => 'success'],
         ['label' => 'Called', 'value' => $stats['called'] ?? 0, 'tone' => 'info'],
         ['label' => 'Due calls', 'value' => $stats['due_call_followups'] ?? 0, 'tone' => 'warning'],
@@ -20,7 +20,12 @@
         />
 
         <div class="mt-3 flex flex-wrap gap-2">
-            @foreach (['all' => 'All', 'uncalled' => 'Uncalled', 'called' => 'Called'] as $value => $label)
+            @foreach ([
+                'all' => 'Active ('.($stats['total'] ?? 0).')',
+                'uncalled' => 'Uncalled ('.($stats['uncalled'] ?? 0).')',
+                'called' => 'Called ('.($stats['called'] ?? 0).')',
+                'closed' => 'Closed / Converted ('.($stats['closed'] ?? 0).')',
+            ] as $value => $label)
                 <button
                     type="button"
                     wire:click="$set('calledFilter', '{{ $value }}')"

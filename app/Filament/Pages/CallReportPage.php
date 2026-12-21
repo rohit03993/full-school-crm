@@ -102,12 +102,23 @@ class CallReportPage extends Page
     public int $perPage = CrmPagination::PER_PAGE;
 
     /**
-     * @var list<array<string, int|string>>
+     * @var list<array<string, int|string|null>>
      */
     public array $callers = [];
 
     /**
-     * @var array{total: int, connected: int, not_connected: int, new_calls: int, followup_calls: int}
+     * @var array{
+     *     total: int,
+     *     connected: int,
+     *     not_connected: int,
+     *     new_calls: int,
+     *     followup_calls: int,
+     *     talk_seconds: int,
+     *     talk_time_label: string,
+     *     avg_talk_seconds: int,
+     *     avg_talk_label: string,
+     *     visit_scheduled: int
+     * }
      */
     public array $summary = [
         'total' => 0,
@@ -115,6 +126,11 @@ class CallReportPage extends Page
         'not_connected' => 0,
         'new_calls' => 0,
         'followup_calls' => 0,
+        'talk_seconds' => 0,
+        'talk_time_label' => '0s',
+        'avg_talk_seconds' => 0,
+        'avg_talk_label' => '—',
+        'visit_scheduled' => 0,
     ];
 
     public bool $canViewAllStaff = false;

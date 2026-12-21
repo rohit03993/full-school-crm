@@ -721,9 +721,11 @@ class EnquiryResource extends Resource
                         ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                         ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign))
                         ->form([
-                            Select::make('staff_user_id')
-                                ->label('Staff')
+                            Select::make('staff_user_ids')
+                                ->label('Caller(s)')
+                                ->helperText('Pick 1 caller or multiple callers to split selected leads evenly (Round-Robin).')
                                 ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                                ->multiple()
                                 ->searchable()
                                 ->required()
                                 ->native(false),
@@ -733,17 +735,34 @@ class EnquiryResource extends Resource
                                 ->helperText('Required when reassigning leads that are already assigned for calling.'),
                         ])
                         ->action(function (Collection $records, array $data, LeadAssignmentService $assignments): void {
-                            $staff = User::query()->findOrFail($data['staff_user_id']);
-                            $count = $assignments->assignManyForCalling(
+                            $staffIds = collect($data['staff_user_ids'] ?? [])
+                                ->map(fn ($id): int => (int) $id)
+                                ->filter()
+                                ->unique()
+                                ->values()
+                                ->all();
+
+                            $staffMembers = User::query()
+                                ->whereIn('id', $staffIds)
+                                ->where('is_active', true)
+                                ->orderBy('name')
+                                ->get()
+                                ->all();
+
+                            $result = $assignments->distributeRoundRobin(
                                 $records,
-                                $staff,
+                                $staffMembers,
                                 Auth::user(),
                                 $data['calling_handoff_note'] ?? null,
                             );
 
+                            $breakdown = collect($result['per_staff'])
+                                ->map(fn (array $entry): string => $entry['user']->name.' ('.$entry['count'].')')
+                                ->implode(', ');
+
                             Notification::make()
                                 ->title('Leads assigned')
-                                ->body("{$count} lead(s) assigned to {$staff->name} for calling.")
+                                ->body(number_format($result['total']).' lead(s) assigned: '.$breakdown.'.')
                                 ->success()
                                 ->send();
                         })

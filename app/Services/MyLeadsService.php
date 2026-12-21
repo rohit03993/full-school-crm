@@ -18,7 +18,8 @@ class MyLeadsService
     protected const STATS_CACHE_SECONDS = 60;
 
     /**
-     * Admin-assigned calling list only — every explicit assignment counts.
+     * Admin-assigned calling list (active open leads only — excludes closed/lost,
+     * call-blocked, and actively enrolled students so callers see true pending workload).
      *
      * @return Builder<Enquiry>
      */
@@ -26,7 +27,34 @@ class MyLeadsService
     {
         return Enquiry::query()
             ->where('meeting_with_user_id', $staff->id)
-            ->whereNotNull('calling_assigned_at');
+            ->whereNotNull('calling_assigned_at')
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('latest_visit_status')
+                    ->orWhereNotIn('latest_visit_status', VisitStatus::closedValues());
+            })
+            ->whereHas('student', function (Builder $student): void {
+                $student->where('is_call_blocked', false)
+                    ->whereDoesntHave('activeEnrollment');
+            });
+    }
+
+    /**
+     * Closed / lost or enrolled leads that were previously assigned to this caller.
+     *
+     * @return Builder<Enquiry>
+     */
+    public function closedCountBaseQuery(User $staff): Builder
+    {
+        return Enquiry::query()
+            ->where('meeting_with_user_id', $staff->id)
+            ->whereNotNull('calling_assigned_at')
+            ->where(function (Builder $inner): void {
+                $inner->whereIn('latest_visit_status', array_merge(VisitStatus::closedValues(), [VisitStatus::Joined->value]))
+                    ->orWhereHas('student', function (Builder $student): void {
+                        $student->where('is_call_blocked', true)
+                            ->orWhereHas('activeEnrollment');
+                    });
+            });
     }
 
     /**
@@ -39,6 +67,15 @@ class MyLeadsService
     }
 
     /**
+     * @return Builder<Enquiry>
+     */
+    public function closedBaseQuery(User $staff): Builder
+    {
+        return $this->closedCountBaseQuery($staff)
+            ->with(['student.lastCall.staff', 'student.activeEnrollment', 'course', 'meetingWith', 'callingAssignedBy']);
+    }
+
+    /**
      * @return LengthAwarePaginator<int, Enquiry>
      */
     public function paginateLeads(
@@ -48,7 +85,11 @@ class MyLeadsService
         ?int $perPage = null,
         ?int $page = null,
     ): LengthAwarePaginator {
-        $query = $this->applyLeadFilters($this->baseQuery($staff), $search, $calledFilter);
+        $base = $calledFilter === 'closed'
+            ? $this->closedBaseQuery($staff)
+            : $this->baseQuery($staff);
+
+        $query = $this->applyLeadFilters($base, $search, $calledFilter);
 
         return $query
             ->orderByDesc('calling_assigned_at')
@@ -96,7 +137,11 @@ class MyLeadsService
      */
     public function leads(User $staff, ?string $search = null, ?string $calledFilter = 'all'): Collection
     {
-        return $this->applyLeadFilters($this->baseQuery($staff), $search, $calledFilter)
+        $base = $calledFilter === 'closed'
+            ? $this->closedBaseQuery($staff)
+            : $this->baseQuery($staff);
+
+        return $this->applyLeadFilters($base, $search, $calledFilter)
             ->orderByDesc('calling_assigned_at')
             ->orderByDesc('created_at')
             ->limit(500)
@@ -104,7 +149,7 @@ class MyLeadsService
     }
 
     /**
-     * @return array{total: int, uncalled: int, called: int, due_call_followups: int}
+     * @return array{total: int, uncalled: int, called: int, due_call_followups: int, closed: int}
      */
     public function stats(User $staff): array
     {
@@ -116,26 +161,39 @@ class MyLeadsService
     }
 
     /**
-     * @return array{total: int, uncalled: int, called: int, due_call_followups: int}
+     * @return array{total: int, uncalled: int, called: int, due_call_followups: int, closed: int}
      */
     protected function computeStats(User $staff): array
     {
         $base = $this->countBaseQuery($staff);
+        $now = now();
+        $today = today();
 
         return [
             'total' => (clone $base)->count(),
             'uncalled' => (clone $base)->whereHas('student', fn (Builder $q) => $q->where('total_calls', 0))->count(),
             'called' => (clone $base)->whereHas('student', fn (Builder $q) => $q->where('total_calls', '>', 0))->count(),
-            'due_call_followups' => (clone $base)->whereHas('student', function (Builder $q): void {
+            'due_call_followups' => (clone $base)->whereHas('student', function (Builder $q) use ($now, $today): void {
                 $q->where('is_call_blocked', false)
-                    ->where(function (Builder $inner): void {
-                        $inner->whereDate('next_call_followup_at', '<=', today())
-                            ->orWhere(function (Builder $uncalled): void {
-                                $uncalled->whereNull('next_call_followup_at')
-                                    ->where('total_calls', 0);
+                    ->where(function (Builder $inner) use ($now, $today): void {
+                        $inner->where(function (Builder $uncalled): void {
+                            $uncalled->whereNull('next_call_followup_at')
+                                ->where('total_calls', 0);
+                        })->orWhereDate('next_call_followup_at', '<', $today)
+                            ->orWhere(function (Builder $dueToday) use ($now, $today): void {
+                                $dueToday->whereDate('next_call_followup_at', $today)
+                                    ->where(function (Builder $called) use ($now, $today): void {
+                                        $called->whereNull('last_call_at')
+                                            ->orWhereDate('last_call_at', '<', $today)
+                                            ->orWhere(function (Builder $sameDay) use ($now): void {
+                                                $sameDay->where('next_call_followup_at', '<=', $now)
+                                                    ->whereColumn('next_call_followup_at', '>=', 'last_call_at');
+                                            });
+                                    });
                             });
                     });
             })->count(),
+            'closed' => $this->closedCountBaseQuery($staff)->count(),
         ];
     }
 
@@ -150,6 +208,6 @@ class MyLeadsService
 
     protected function statsCacheKey(int $staffUserId): string
     {
-        return "crm.my_leads.stats.{$staffUserId}";
+        return "crm.my_leads.stats.v2.{$staffUserId}";
     }
 }

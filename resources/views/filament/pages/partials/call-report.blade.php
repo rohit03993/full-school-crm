@@ -3,17 +3,21 @@
 @endphp
 
 <div class="w-full space-y-4 pb-24 lg:pb-6">
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         @foreach ([
-            ['label' => 'Total calls', 'value' => $summary['total'] ?? 0, 'tone' => '', 'accent' => 'border-t-slate-400'],
-            ['label' => 'Connected', 'value' => $summary['connected'] ?? 0, 'tone' => 'text-emerald-700 dark:text-emerald-400', 'accent' => 'border-t-emerald-500'],
-            ['label' => 'Not connected', 'value' => $summary['not_connected'] ?? 0, 'tone' => 'text-danger-600 dark:text-danger-400', 'accent' => 'border-t-rose-500'],
-            ['label' => 'New calls', 'value' => $summary['new_calls'] ?? 0, 'tone' => 'text-primary-700 dark:text-primary-400', 'accent' => 'border-t-sky-500'],
-            ['label' => 'Follow-up calls', 'value' => $summary['followup_calls'] ?? 0, 'tone' => 'text-amber-700 dark:text-amber-400', 'accent' => 'border-t-amber-500'],
+            ['label' => 'Total calls', 'value' => $summary['total'] ?? 0, 'sub' => null, 'tone' => '', 'accent' => 'border-t-slate-400'],
+            ['label' => 'Connected', 'value' => $summary['connected'] ?? 0, 'sub' => null, 'tone' => 'text-emerald-700 dark:text-emerald-400', 'accent' => 'border-t-emerald-500'],
+            ['label' => 'Not connected', 'value' => $summary['not_connected'] ?? 0, 'sub' => null, 'tone' => 'text-danger-600 dark:text-danger-400', 'accent' => 'border-t-rose-500'],
+            ['label' => 'Talk time', 'value' => $summary['talk_time_label'] ?? '0s', 'sub' => 'Avg '.($summary['avg_talk_label'] ?? '—'), 'tone' => 'text-indigo-700 dark:text-indigo-400', 'accent' => 'border-t-indigo-500'],
+            ['label' => 'New calls', 'value' => $summary['new_calls'] ?? 0, 'sub' => null, 'tone' => 'text-primary-700 dark:text-primary-400', 'accent' => 'border-t-sky-500'],
+            ['label' => 'Follow-up calls', 'value' => $summary['followup_calls'] ?? 0, 'sub' => ($summary['visit_scheduled'] ?? 0) > 0 ? ($summary['visit_scheduled'].' visits booked') : null, 'tone' => 'text-amber-700 dark:text-amber-400', 'accent' => 'border-t-amber-500'],
         ] as $stat)
             <div @class(['rounded-2xl border-t-2 bg-white px-4 py-3.5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10', $stat['accent']])>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $stat['label'] }}</p>
                 <p @class(['mt-1.5 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white', $stat['tone']])>{{ $stat['value'] }}</p>
+                @if (filled($stat['sub']))
+                    <p class="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">{{ $stat['sub'] }}</p>
+                @endif
             </div>
         @endforeach
     </div>
@@ -162,9 +166,9 @@
                 <table class="min-w-full divide-y divide-gray-100 dark:divide-white/10">
                     <thead class="bg-gray-50 dark:bg-white/5">
                         <tr>
-                            @foreach (['Caller', 'Assigned', 'Still to call', 'Lead follow-ups', 'Student follow-ups', 'Calls', 'Connected', 'Interested', 'Admission ready', 'Not interested'] as $heading)
+                            @foreach (['Caller', 'Assigned', 'Still to call', 'Lead follow-ups', 'Student follow-ups', 'Calls', 'Connected', 'Talk time', 'Speed to lead', 'Visits booked', 'Campus visits', 'Admissions', 'Interested', 'Admission ready', 'Not interested'] as $heading)
                                 <th @class([
-                                    'px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400',
+                                    'px-3.5 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400',
                                     'whitespace-nowrap text-left' => $heading === 'Caller',
                                     'whitespace-nowrap text-right' => $heading !== 'Caller',
                                 ])>{{ $heading }}</th>
@@ -173,11 +177,19 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-white/10">
                         @foreach ($callers as $caller)
+                            @php
+                                $speedMins = $caller['avg_speed_to_lead_minutes'] ?? null;
+                                $speedTone = $speedMins === null
+                                    ? 'text-gray-400'
+                                    : ($speedMins <= 30
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : ($speedMins <= 240 ? 'text-amber-700 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'));
+                            @endphp
                             <tr @class([
                                 'transition',
                                 'bg-primary-50/80 dark:bg-primary-500/10' => (int) ($staffUserId ?? 0) === (int) $caller['user_id'],
                             ])>
-                                <td class="px-4 py-3">
+                                <td class="whitespace-nowrap px-3.5 py-3">
                                     @if ($canViewAllStaff)
                                         <button type="button" wire:click="showCaller({{ (int) $caller['user_id'] }})" class="text-left text-sm font-semibold text-gray-950 hover:text-primary-700 dark:text-white">{{ $caller['name'] }}</button>
                                     @else
@@ -191,7 +203,7 @@
                                     'student_followups_due' => ['value' => $caller['student_followups_due'], 'class' => $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white'],
                                     'calls' => ['value' => $caller['calls'], 'class' => 'text-gray-950 dark:text-white'],
                                 ] as $metric => $cell)
-                                    <td class="px-4 py-3 text-right">
+                                    <td class="px-3.5 py-3 text-right">
                                         <button
                                             type="button"
                                             wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, '{{ $metric }}')"
@@ -205,7 +217,7 @@
                                         >{{ number_format($cell['value']) }}</button>
                                     </td>
                                 @endforeach
-                                <td class="px-4 py-3 text-right">
+                                <td class="px-3.5 py-3 text-right">
                                     <button
                                         type="button"
                                         wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, 'connected')"
@@ -215,17 +227,30 @@
                                             'hover:underline' => (int) $caller['connected'] > 0,
                                         ])
                                     >{{ number_format($caller['connected']) }}</button>
-                                    <div class="ml-auto mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                                    <div class="ml-auto mt-1 h-1.5 w-14 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                                         <div class="h-full rounded-full bg-emerald-500" style="width: {{ (int) $caller['connected_rate'] }}%"></div>
                                     </div>
                                     <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{{ (int) $caller['connected_rate'] }}%</p>
                                 </td>
+                                <td class="whitespace-nowrap px-3.5 py-3 text-right">
+                                    <p class="text-sm font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">{{ $caller['talk_time_label'] ?? '0m' }}</p>
+                                    <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">Avg {{ $caller['avg_talk_label'] ?? '—' }}</p>
+                                    @if (($caller['short_connected_calls'] ?? 0) >= 3)
+                                        <p class="mt-0.5 text-[10px] font-semibold text-amber-600" title="Connected calls under 15 seconds">{{ $caller['short_connected_calls'] }} very short</p>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap px-3.5 py-3 text-right">
+                                    <span @class(['text-sm font-semibold tabular-nums', $speedTone])>{{ $caller['speed_to_lead_label'] ?? '—' }}</span>
+                                </td>
                                 @foreach ([
+                                    'visit_scheduled' => ['value' => $caller['visit_scheduled'] ?? 0, 'class' => 'text-amber-700 dark:text-amber-300'],
+                                    'campus_visits' => ['value' => $caller['campus_visits'] ?? 0, 'class' => 'text-sky-700 dark:text-sky-300'],
+                                    'admissions' => ['value' => $caller['admissions'] ?? 0, 'class' => 'text-emerald-700 dark:text-emerald-400'],
                                     'interested' => ['value' => $caller['interested'], 'class' => 'text-gray-800 dark:text-gray-100'],
                                     'admission_ready' => ['value' => $caller['admission_ready'], 'class' => 'text-primary-700 dark:text-primary-300'],
                                     'not_interested' => ['value' => $caller['not_interested'], 'class' => 'text-gray-600 dark:text-gray-300'],
                                 ] as $metric => $cell)
-                                    <td class="px-4 py-3 text-right">
+                                    <td class="px-3.5 py-3 text-right">
                                         <button
                                             type="button"
                                             wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, '{{ $metric }}')"
@@ -254,6 +279,10 @@
                         @else
                             <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
                         @endif
+                        <div class="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold">
+                            <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-indigo-700">Talk: {{ $caller['talk_time_label'] ?? '0m' }} (avg {{ $caller['avg_talk_label'] ?? '—' }})</span>
+                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">Speed to lead: {{ $caller['speed_to_lead_label'] ?? '—' }}</span>
+                        </div>
                         <dl class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             @foreach ([
                                 'assigned' => 'Assigned',
@@ -262,6 +291,9 @@
                                 'student_followups_due' => 'Student follow-ups',
                                 'calls' => 'Calls',
                                 'connected' => 'Connected',
+                                'visit_scheduled' => 'Visits booked',
+                                'campus_visits' => 'Campus visits',
+                                'admissions' => 'Admissions',
                                 'interested' => 'Interested',
                                 'admission_ready' => 'Admission ready',
                                 'not_interested' => 'Not interested',
@@ -270,7 +302,7 @@
                                     <dt class="text-gray-500">{{ $label }}</dt>
                                     <dd>
                                         <button type="button" wire:click.stop="openCallerDetail({{ (int) $caller['user_id'] }}, '{{ $metric }}')" class="font-semibold text-gray-950 dark:text-white">
-                                            {{ number_format($caller[$metric]) }}@if ($metric === 'connected') · {{ (int) $caller['connected_rate'] }}%@endif
+                                            {{ number_format($caller[$metric] ?? 0) }}@if ($metric === 'connected') · {{ (int) $caller['connected_rate'] }}%@endif
                                         </button>
                                     </dd>
                                 </div>

@@ -17,6 +17,7 @@ use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -222,39 +223,66 @@ class ListEnquiries extends ListRecords
                 ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
                     && ! in_array($this->activeTab, ['already_students', 'duplicates', 'closed_lost'], true))
                 ->form([
-                    Select::make('staff_user_id')
-                        ->label('Caller')
+                    Select::make('staff_user_ids')
+                        ->label('Caller(s)')
+                        ->helperText('Pick 1 caller to assign all, or pick multiple callers to split evenly (Round-Robin).')
                         ->options(fn (): array => LeadAssignmentService::activeStaffOptions())
+                        ->multiple()
                         ->searchable()
                         ->required()
                         ->native(false),
+                    TextInput::make('limit_per_staff')
+                        ->label('Max leads per caller (optional)')
+                        ->numeric()
+                        ->minValue(1)
+                        ->maxValue(2000)
+                        ->placeholder('Leave blank to assign all matching unassigned leads')
+                        ->helperText('Example: pick 3 callers + enter 50 = 50 leads each (150 total).'),
                 ])
-                ->modalHeading('Assign these leads')
-                ->modalDescription('Every lead in the current filter or tab that is not assigned yet goes to this caller. Choose a tab (like Central Team) or a filter (school, class, stream, city, source) first.')
+                ->modalHeading('Assign & distribute leads')
+                ->modalDescription('Unassigned leads in the current tab/filter are distributed evenly across the selected caller(s) in round-robin order.')
                 ->action(function (array $data): void {
                     $filters = $this->tableFilters ?? [];
-                    $hasNarrowFilter = filled($filters['lead_school_tag_id']['value'] ?? null)
+                    $limitPerStaff = filled($data['limit_per_staff'] ?? null)
+                        ? max(1, (int) $data['limit_per_staff'])
+                        : null;
+
+                    $hasNarrowFilter = $limitPerStaff !== null
+                        || filled($filters['lead_school_tag_id']['value'] ?? null)
                         || filled($filters['lead_class_tag_id']['value'] ?? null)
                         || filled($filters['lead_source']['value'] ?? null)
                         || filled($filters['central_team_stream']['value'] ?? null)
                         || filled($filters['city']['value'] ?? null)
                         || filled($filters['central_team_sub_source']['value'] ?? null)
-                        || in_array($this->activeTab, ['central_team', 'direct'], true);
+                        || in_array($this->activeTab, ['central_team', 'direct', 'unassigned'], true);
 
                     if (! $hasNarrowFilter) {
                         Notification::make()
-                            ->title('Choose a tab or filter first')
-                            ->body('Pick a tab (like Central Team) or filter by school, class, stream, city, or source before bulk assigning.')
+                            ->title('Choose a tab, filter, or per-caller cap first')
+                            ->body('Pick a tab (like Central Team or Unassigned), apply a filter, or set a max leads per caller cap before bulk assigning.')
                             ->warning()
                             ->send();
 
                         return;
                     }
 
-                    $staff = User::query()->findOrFail($data['staff_user_id']);
+                    $staffIds = collect($data['staff_user_ids'] ?? [])
+                        ->map(fn ($id): int => (int) $id)
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all();
+
+                    $staffMembers = User::query()
+                        ->whereIn('id', $staffIds)
+                        ->where('is_active', true)
+                        ->orderBy('name')
+                        ->get()
+                        ->all();
+
                     $assignedBy = Auth::user();
 
-                    if (! $assignedBy instanceof User) {
+                    if (! $assignedBy instanceof User || $staffMembers === []) {
                         return;
                     }
 
@@ -264,30 +292,44 @@ class ListEnquiries extends ListRecords
                         return;
                     }
 
-                    $count = 0;
+                    $maxTotal = $limitPerStaff !== null ? $limitPerStaff * count($staffMembers) : null;
 
-                    $query
+                    $leadsQuery = (clone $query)
+                        ->openPipelineLeads()
                         ->whereNull('calling_assigned_at')
                         ->reorder()
-                        ->orderBy('id')
-                        ->chunkById(100, function ($enquiries) use ($staff, $assignedBy, &$count): void {
-                            $count += app(LeadAssignmentService::class)->assignManyForCalling(
-                                $enquiries,
-                                $staff,
-                                $assignedBy,
-                                'Assigned from the filtered leads list.',
-                            );
-                        });
+                        ->orderByRaw('COALESCE(enquiries.leadsquared_modified_at, enquiries.created_at) DESC')
+                        ->orderByDesc('enquiries.id');
+
+                    if ($maxTotal !== null) {
+                        $leadsQuery->limit($maxTotal);
+                    }
+
+                    $enquiries = $leadsQuery->get();
+
+                    $result = app(LeadAssignmentService::class)->distributeRoundRobin(
+                        $enquiries,
+                        $staffMembers,
+                        $assignedBy,
+                        'Assigned from the filtered leads list.',
+                        limitPerStaff: $limitPerStaff,
+                    );
+
+                    $count = $result['total'];
 
                     if ($count > 0) {
                         self::flushTabCountsCache();
                     }
 
+                    $breakdown = collect($result['per_staff'])
+                        ->map(fn (array $entry): string => $entry['user']->name.' ('.$entry['count'].')')
+                        ->implode(', ');
+
                     Notification::make()
-                        ->title($count > 0 ? 'Leads assigned' : 'Nothing new to assign')
+                        ->title($count > 0 ? 'Leads distributed' : 'Nothing new to assign')
                         ->body($count > 0
-                            ? "{$count} lead(s) assigned to {$staff->name}."
-                            : 'Every lead in this filter is already assigned.')
+                            ? number_format($count).' lead(s) assigned: '.$breakdown.'.'
+                            : 'Every matching open lead in this filter is already assigned.')
                         ->success()
                         ->send();
                 }),
