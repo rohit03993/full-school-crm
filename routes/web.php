@@ -185,10 +185,10 @@ Route::get('/login', LoginController::class)->name('login');
 Route::prefix('staff')->name('staff.')->group(function () {
     Route::get('/otp-login', [StaffOtpLoginController::class, 'show'])->name('otp-login');
     Route::post('/otp-login/send', [StaffOtpLoginController::class, 'send'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:login-otp-send')
         ->name('otp-login.send');
     Route::post('/otp-login/verify', [StaffOtpLoginController::class, 'verify'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:login-otp-verify')
         ->name('otp-login.verify');
 });
 
@@ -214,13 +214,13 @@ Route::post('/join', [MarketingJoinController::class, 'store'])
 Route::prefix('portal')->name('portal.')->middleware(EnsurePortalLicensed::class)->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:portal-password-login')
         ->name('login.submit');
     Route::post('/login/otp/send', [AuthController::class, 'sendLoginOtp'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:login-otp-send')
         ->name('login.otp.send');
     Route::post('/login/otp/verify', [AuthController::class, 'verifyLoginOtp'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:login-otp-verify')
         ->name('login.otp.verify');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 

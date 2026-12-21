@@ -3,15 +3,34 @@
 namespace App\Filament\Auth;
 
 use App\Services\WhatsAppOtpService;
+use App\Support\IndianMobileNumber;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
 class Login extends BaseLogin
 {
+    /**
+     * Scope Filament's 5/min login limiter per (IP + mobile) so 20+ staff sharing
+     * an institute office Wi-Fi IP never lock each other out, while each account
+     * stays strictly protected against password guessing.
+     */
+    protected function getRateLimitKey($method, $component = null)
+    {
+        $mobile = IndianMobileNumber::normalize((string) ($this->data['login'] ?? ''));
+
+        if ($mobile !== null) {
+            $component ??= static::class;
+
+            return 'livewire-rate-limiter:'.sha1($component.'|'.$method.'|'.request()->ip().'|'.$mobile);
+        }
+
+        return parent::getRateLimitKey($method, $component);
+    }
     public function mount(): void
     {
         if (! app(WhatsAppOtpService::class)->passwordLoginAllowed() && ! Filament::auth()->check()) {
@@ -72,6 +91,17 @@ class Login extends BaseLogin
                 'data.login' => 'Password login is disabled. Use WhatsApp OTP.',
             ]);
         }
+
+        // Generous IP-wide safety ceiling (supports 20-30+ staff on shared office Wi-Fi, blocks bot floods).
+        $ipKey = 'admin-login-ip:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($ipKey, 60)) {
+            $seconds = max(1, RateLimiter::availableIn($ipKey));
+
+            throw ValidationException::withMessages([
+                'data.login' => "Too many login attempts from this network. Please wait {$seconds} seconds and try again.",
+            ]);
+        }
+        RateLimiter::hit($ipKey, 60);
 
         $this->data['remember'] = false;
 

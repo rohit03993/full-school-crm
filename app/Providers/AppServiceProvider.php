@@ -22,10 +22,14 @@ use Filament\Auth\Http\Responses\Contracts\LogoutResponse as LogoutResponseContr
 use Filament\Tables\Table;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use App\Support\IndianMobileNumber;
 use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
@@ -49,6 +53,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Before the session cookie is read: idle 2 hours must not delete staff OTP login.
         app(StaffDailySessionService::class)->applyWorkingDayLifetime();
+
+        $this->configureLoginRateLimiters();
 
         CrmLivewireErrors::register();
 
@@ -146,6 +152,93 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $view->with('portalNav', $portalNav);
+        });
+    }
+
+    /**
+     * Office-Wi-Fi-safe login & OTP rate limiters:
+     * - Generous per-IP ceilings so 20-30+ staff/parents on the same campus Wi-Fi never collide.
+     * - Strict per-mobile limits so individual accounts stay fully protected against OTP bombing & brute force.
+     */
+    protected function configureLoginRateLimiters(): void
+    {
+        RateLimiter::for('login-otp-send', function (Request $request): array {
+            $ip = (string) $request->ip();
+            $mobile = IndianMobileNumber::normalize((string) $request->input('mobile', ''));
+            $isPortal = $request->routeIs('portal.*');
+
+            $onLimit = function (Request $req) use ($isPortal) {
+                $message = 'Too many login code requests right now. Please wait a minute and try again.';
+
+                if ($req->expectsJson()) {
+                    return response()->json(['message' => $message], 429);
+                }
+
+                $redirect = back()->withInput($req->only('mobile'))->withErrors(['mobile' => $message]);
+
+                return $isPortal ? $redirect->with('login_tab', 'otp') : $redirect;
+            };
+
+            $limits = [
+                Limit::perMinute(60)->by('otp-send-ip:'.$ip)->response($onLimit),
+            ];
+
+            if ($mobile !== null) {
+                $limits[] = Limit::perMinute(3)->by('otp-send-mobile:'.$mobile)->response($onLimit);
+            }
+
+            return $limits;
+        });
+
+        RateLimiter::for('login-otp-verify', function (Request $request): array {
+            $ip = (string) $request->ip();
+            $mobile = IndianMobileNumber::normalize((string) $request->input('mobile', ''));
+            $isPortal = $request->routeIs('portal.*');
+
+            $onLimit = function (Request $req) use ($isPortal, $mobile) {
+                $message = 'Too many verification attempts right now. Please wait a minute and try again.';
+
+                if ($req->expectsJson()) {
+                    return response()->json(['message' => $message], 429);
+                }
+
+                $redirect = back()
+                    ->withInput($req->only('mobile'))
+                    ->with('otp_sent', true)
+                    ->with('otp_mobile', $mobile ?? $req->input('mobile'))
+                    ->withErrors(['otp' => $message]);
+
+                return $isPortal ? $redirect->with('login_tab', 'otp') : $redirect;
+            };
+
+            $limits = [
+                Limit::perMinute(100)->by('otp-verify-ip:'.$ip)->response($onLimit),
+            ];
+
+            if ($mobile !== null) {
+                $limits[] = Limit::perMinute(10)->by('otp-verify-mobile:'.$mobile)->response($onLimit);
+            }
+
+            return $limits;
+        });
+
+        RateLimiter::for('portal-password-login', function (Request $request): Limit {
+            $ip = (string) $request->ip();
+
+            return Limit::perMinute(100)
+                ->by('portal-login-ip:'.$ip)
+                ->response(function (Request $req) {
+                    $message = 'Too many login attempts from this network right now. Please wait a minute and try again.';
+
+                    if ($req->expectsJson()) {
+                        return response()->json(['message' => $message], 429);
+                    }
+
+                    return back()
+                        ->withInput($req->only('mobile'))
+                        ->with('login_tab', 'password')
+                        ->withErrors(['mobile' => $message]);
+                });
         });
     }
 }
