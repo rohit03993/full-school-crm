@@ -482,8 +482,55 @@
                             @endif
                         </div>
 
-                    {{-- STEP 6: Next Follow-Up + Final Review --}}
+                    {{-- STEP 6: Next Follow-Up (Calendly-style 2-Tap Day + Time Slot Picker) + Final Review --}}
                     @elseif ($currentStep === 'followup')
+                        @php
+                            $rawFollowUp = trim((string) ($logCallForm['next_followup_at'] ?? ''));
+                            $selectedDate = null;
+                            $selectedTime = null;
+                            $formattedFollowUp = null;
+                            $followUpRelative = null;
+
+                            if ($rawFollowUp !== '') {
+                                try {
+                                    $parsedFollowUp = \Illuminate\Support\Carbon::parse($rawFollowUp);
+                                    $selectedDate = $parsedFollowUp->format('Y-m-d');
+                                    $selectedTime = $parsedFollowUp->format('H:i');
+                                    $formattedFollowUp = $parsedFollowUp->format('D, d M · h:i A');
+                                    if ($parsedFollowUp->isToday()) {
+                                        $followUpRelative = 'Today';
+                                    } elseif ($parsedFollowUp->isTomorrow()) {
+                                        $followUpRelative = 'Tomorrow';
+                                    } else {
+                                        $followUpRelative = $parsedFollowUp->diffForHumans();
+                                    }
+                                } catch (\Throwable) {
+                                }
+                            }
+
+                            $quickDays = [
+                                ['label' => 'Today', 'sub' => now()->format('d M'), 'value' => now()->toDateString()],
+                                ['label' => 'Tomorrow', 'sub' => now()->addDay()->format('d M'), 'value' => now()->addDay()->toDateString()],
+                                ['label' => 'In 2 days', 'sub' => now()->addDays(2)->format('d M'), 'value' => now()->addDays(2)->toDateString()],
+                                ['label' => 'Next week', 'sub' => now()->addDays(7)->format('d M'), 'value' => now()->addDays(7)->toDateString()],
+                            ];
+                            $quickDayValues = array_column($quickDays, 'value');
+                            $isCustomDateSelected = $selectedDate !== null && ! in_array($selectedDate, $quickDayValues, true);
+
+                            $timeSlots = [
+                                ['label' => '10:00 AM', 'value' => '10:00'],
+                                ['label' => '11:00 AM', 'value' => '11:00'],
+                                ['label' => '12:30 PM', 'value' => '12:30'],
+                                ['label' => '02:00 PM', 'value' => '14:00'],
+                                ['label' => '04:00 PM', 'value' => '16:00'],
+                                ['label' => '05:30 PM', 'value' => '17:30'],
+                                ['label' => '07:00 PM', 'value' => '19:00'],
+                                ['label' => 'In 2 hrs', 'value' => 'in_2_hours'],
+                            ];
+                            $timeSlotValues = array_column($timeSlots, 'value');
+                            $isCustomTimeSelected = $selectedTime !== null && ! in_array($selectedTime, $timeSlotValues, true);
+                        @endphp
+
                         <div class="space-y-4">
                             <div>
                                 <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Final step</p>
@@ -492,42 +539,156 @@
                                     @if ($isEnrolledCall)
                                         Optional. Leave empty if no callback is needed — any date picked stays on Student Follow-ups.
                                     @elseif ($requiresLeadFollowUp)
-                                        Required. Pre-filled with a suggested date — adjust if needed.
+                                        Required. Tap a day &amp; time slot (or keep the suggested time below).
                                     @else
-                                        Optional. Pick a date if you want this lead to return to the call queue later.
+                                        Optional. Tap a day &amp; time slot to bring this lead back to the call queue.
                                     @endif
                                 </p>
                             </div>
 
-                            {{-- Quick Follow-Up Shortcuts --}}
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" wire:click="pickQuickFollowUp('tomorrow_11')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100">
-                                    Tomorrow 11 AM
-                                </button>
-                                <button type="button" wire:click="pickQuickFollowUp('in_2_days')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">
-                                    In 2 days
-                                </button>
-                                <button type="button" wire:click="pickQuickFollowUp('in_7_days')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">
-                                    Next week
-                                </button>
-                                @if (! $requiresLeadFollowUp && filled($logCallForm['next_followup_at'] ?? null))
-                                    <button type="button" wire:click="pickQuickFollowUp('clear')" class="inline-flex min-h-9 touch-manipulation items-center rounded-full border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">
-                                        Clear
+                            {{-- Live Scheduled Preview Banner --}}
+                            @if ($formattedFollowUp)
+                                <div class="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5">
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-2xs">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                            </svg>
+                                        </span>
+                                        <div class="min-w-0">
+                                            <p class="truncate text-xs font-bold text-emerald-950 sm:text-sm">{{ $formattedFollowUp }}</p>
+                                            <p class="text-[11px] font-medium text-emerald-700">Scheduled · {{ $followUpRelative }}</p>
+                                        </div>
+                                    </div>
+                                    @if (! $requiresLeadFollowUp)
+                                        <button
+                                            type="button"
+                                            wire:click="clearFollowUp"
+                                            class="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-50"
+                                        >
+                                            Clear
+                                        </button>
+                                    @endif
+                                </div>
+                            @else
+                                <div class="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-xs font-medium text-slate-500">
+                                    <span>
+                                        @if ($requiresLeadFollowUp)
+                                            Select a day &amp; time slot below <span class="text-rose-600">*</span>
+                                        @else
+                                            No callback scheduled — tap a day &amp; time below or save directly.
+                                        @endif
+                                    </span>
+                                </div>
+                            @endif
+
+                            {{-- 1. Choose Day --}}
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">1. Choose day</span>
+                                    <button
+                                        type="button"
+                                        wire:click="toggleCustomFollowUpDate"
+                                        @class([
+                                            'text-xs font-semibold transition hover:underline',
+                                            'text-amber-700' => ($showCustomFollowUpDate ?? false) || $isCustomDateSelected,
+                                            'text-slate-500 hover:text-amber-700' => ! (($showCustomFollowUpDate ?? false) || $isCustomDateSelected),
+                                        ])
+                                    >
+                                        @if ($isCustomDateSelected)
+                                            Other date ({{ \Illuminate\Support\Carbon::parse($selectedDate)->format('d M') }})
+                                        @else
+                                            {{ ($showCustomFollowUpDate ?? false) ? 'Hide calendar' : 'Other date' }}
+                                        @endif
                                     </button>
+                                </div>
+
+                                <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                    @foreach ($quickDays as $day)
+                                        @php $daySelected = $selectedDate === $day['value']; @endphp
+                                        <button
+                                            type="button"
+                                            wire:click="pickFollowUpDate('{{ $day['value'] }}')"
+                                            @class([
+                                                'flex min-h-12 touch-manipulation flex-col items-center justify-center rounded-2xl border-2 px-2 py-2 text-center transition active:scale-[0.98]',
+                                                'border-amber-500 bg-amber-50 text-amber-950 shadow-2xs' => $daySelected,
+                                                'border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/40' => ! $daySelected,
+                                            ])
+                                        >
+                                            <span class="text-xs font-bold leading-tight">{{ $day['label'] }}</span>
+                                            <span @class([
+                                                'mt-0.5 text-[11px] font-medium leading-tight',
+                                                'text-amber-700' => $daySelected,
+                                                'text-slate-500' => ! $daySelected,
+                                            ])>{{ $day['sub'] }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+
+                                @if (($showCustomFollowUpDate ?? false) || $isCustomDateSelected)
+                                    <div class="mt-2">
+                                        <input
+                                            type="date"
+                                            value="{{ $selectedDate ?? now()->addDay()->toDateString() }}"
+                                            min="{{ now()->toDateString() }}"
+                                            x-on:change="$wire.pickFollowUpDate($event.target.value)"
+                                            class="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                                            aria-label="Custom follow-up date"
+                                        >
+                                    </div>
                                 @endif
                             </div>
 
+                            {{-- 2. Choose Time Slot --}}
                             <div>
-                                <label class="text-sm font-semibold text-slate-800" for="call-next-followup">
-                                    Next follow-up date &amp; time @if ($requiresLeadFollowUp) <span class="text-rose-600">*</span> @endif
-                                </label>
-                                <input
-                                    id="call-next-followup"
-                                    type="datetime-local"
-                                    wire:model="logCallForm.next_followup_at"
-                                    class="mt-1.5 min-h-12 w-full rounded-2xl border border-slate-300 bg-slate-50 px-3.5 text-sm font-medium text-slate-950 focus:border-amber-500 focus:bg-white focus:outline-none sm:text-base"
-                                    @if ($requiresLeadFollowUp) required @endif
-                                >
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">2. Choose time</span>
+                                    <button
+                                        type="button"
+                                        wire:click="toggleCustomFollowUpTime"
+                                        @class([
+                                            'text-xs font-semibold transition hover:underline',
+                                            'text-amber-700' => ($showCustomFollowUpTime ?? false) || $isCustomTimeSelected,
+                                            'text-slate-500 hover:text-amber-700' => ! (($showCustomFollowUpTime ?? false) || $isCustomTimeSelected),
+                                        ])
+                                    >
+                                        @if ($isCustomTimeSelected)
+                                            Custom ({{ \Illuminate\Support\Carbon::createFromFormat('H:i', $selectedTime)->format('h:i A') }})
+                                        @else
+                                            {{ ($showCustomFollowUpTime ?? false) ? 'Hide custom time' : 'Custom time' }}
+                                        @endif
+                                    </button>
+                                </div>
+
+                                <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                    @foreach ($timeSlots as $slot)
+                                        @php $slotSelected = $slot['value'] !== 'in_2_hours' && $selectedTime === $slot['value']; @endphp
+                                        <button
+                                            type="button"
+                                            wire:click="pickFollowUpTime('{{ $slot['value'] }}')"
+                                            @class([
+                                                'inline-flex min-h-10 touch-manipulation items-center justify-center rounded-xl border-2 px-2 py-2 text-xs font-bold transition active:scale-[0.98]',
+                                                'border-amber-500 bg-amber-500 text-white shadow-2xs' => $slotSelected,
+                                                'border-sky-200 bg-sky-50 text-sky-900 hover:border-sky-400 hover:bg-sky-100' => $slot['value'] === 'in_2_hours',
+                                                'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50/40' => ! $slotSelected && $slot['value'] !== 'in_2_hours',
+                                            ])
+                                        >
+                                            {{ $slot['label'] }}
+                                        </button>
+                                    @endforeach
+                                </div>
+
+                                @if (($showCustomFollowUpTime ?? false) || $isCustomTimeSelected)
+                                    <div class="mt-2">
+                                        <input
+                                            type="time"
+                                            value="{{ $selectedTime ?? '11:00' }}"
+                                            x-on:change="$wire.pickFollowUpTime($event.target.value)"
+                                            class="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                                            aria-label="Custom follow-up time"
+                                        >
+                                    </div>
+                                @endif
                             </div>
 
                             {{-- Compact Review Card so staff see everything before saving --}}

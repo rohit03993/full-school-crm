@@ -360,6 +360,8 @@ class CallQueuePage extends Page
                     'logCallStep' => $this->logCallStep,
                     'logCallSteps' => $this->logCallSteps(),
                     'logCallStepError' => $this->logCallStepError,
+                    'showCustomFollowUpDate' => $this->showCustomFollowUpDate,
+                    'showCustomFollowUpTime' => $this->showCustomFollowUpTime,
                     'logCallModalMode' => 'queue',
                     'logCallLeadName' => $this->currentLead['name'] ?? null,
                     'logCallLeadPhone' => $this->currentLead['mobile_display'] ?? null,

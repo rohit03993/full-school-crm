@@ -38,6 +38,10 @@ trait HandlesLogCallModal
 
     public ?string $logCallStepError = null;
 
+    public bool $showCustomFollowUpDate = false;
+
+    public bool $showCustomFollowUpTime = false;
+
     /**
      * @var array<string, mixed>
      */
@@ -313,6 +317,96 @@ trait HandlesLogCallModal
         };
     }
 
+    public function pickFollowUpDate(string $date): void
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return;
+        }
+
+        $this->logCallStepError = null;
+        $existing = (string) ($this->logCallForm['next_followup_at'] ?? '');
+        $time = '11:00';
+
+        if (str_contains($existing, 'T')) {
+            $parts = explode('T', $existing, 2);
+            if (preg_match('/^\d{2}:\d{2}$/', $parts[1] ?? '')) {
+                $time = $parts[1];
+            }
+        } elseif ($date === now()->toDateString()) {
+            $candidate = now()->addHours(2);
+            $roundedMin = (int) (ceil($candidate->minute / 15) * 15);
+            if ($roundedMin >= 60) {
+                $candidate->addHour()->minute(0);
+            } else {
+                $candidate->minute($roundedMin);
+            }
+            $time = $candidate->hour >= 20 ? '19:00' : $candidate->format('H:i');
+        }
+
+        $this->logCallForm['next_followup_at'] = $date.'T'.$time;
+    }
+
+    public function pickFollowUpTime(string $time): void
+    {
+        $this->logCallStepError = null;
+
+        if ($time === 'in_2_hours') {
+            $target = now()->addHours(2);
+            $roundedMin = (int) (ceil($target->minute / 15) * 15);
+            if ($roundedMin >= 60) {
+                $target->addHour()->minute(0);
+            } else {
+                $target->minute($roundedMin);
+            }
+
+            $this->logCallForm['next_followup_at'] = $target->format('Y-m-d\TH:i');
+            $this->showCustomFollowUpDate = false;
+            $this->showCustomFollowUpTime = false;
+
+            return;
+        }
+
+        if (! preg_match('/^\d{2}:\d{2}$/', $time)) {
+            return;
+        }
+
+        $existing = (string) ($this->logCallForm['next_followup_at'] ?? '');
+        $date = null;
+
+        if (str_contains($existing, 'T')) {
+            $parts = explode('T', $existing, 2);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $parts[0] ?? '')) {
+                $date = $parts[0];
+            }
+        }
+
+        if ($date === null) {
+            [$h, $m] = array_map('intval', explode(':', $time));
+            $todaySlot = now()->copy()->setTime($h, $m);
+            $date = $todaySlot->isFuture() ? now()->toDateString() : now()->addDay()->toDateString();
+        }
+
+        $this->logCallForm['next_followup_at'] = $date.'T'.$time;
+    }
+
+    public function toggleCustomFollowUpDate(): void
+    {
+        $this->showCustomFollowUpDate = ! $this->showCustomFollowUpDate;
+    }
+
+    public function toggleCustomFollowUpTime(): void
+    {
+        $this->showCustomFollowUpTime = ! $this->showCustomFollowUpTime;
+    }
+
+    public function clearFollowUp(): void
+    {
+        $this->logCallStepError = null;
+        $this->logCallForm['next_followup_at'] = null;
+        $this->showCustomFollowUpDate = false;
+        $this->showCustomFollowUpTime = false;
+    }
+
     public function goToLogCallStep(string $step): void
     {
         if (in_array($step, $this->logCallSteps(), true)) {
@@ -438,6 +532,8 @@ trait HandlesLogCallModal
         $this->logCallTagPick = null;
         $this->logCallStep = 'direction';
         $this->logCallStepError = null;
+        $this->showCustomFollowUpDate = false;
+        $this->showCustomFollowUpTime = false;
         $this->logCallForm = [
             'call_direction' => null,
             'call_connected' => null,

@@ -228,11 +228,17 @@ class CampusVisitsAndCallPopupTest extends TestCase
             ->call('nextLogCallStep')
             ->assertSet('logCallStep', 'notes')
             ->assertSee('at least 10 characters')
-            // Valid note advances to final step and saves cleanly
+            // Valid note advances to final step, tests 2-tap day + time slot picker, and saves cleanly
             ->set('logCallForm.call_notes', 'Spoke with father about attendance regularity this week.')
             ->call('nextLogCallStep')
             ->assertSet('logCallStep', 'followup')
             ->assertSee('Schedule next follow-up?')
+            ->call('pickFollowUpDate', now()->addDay()->toDateString())
+            ->call('pickFollowUpTime', '16:00')
+            ->assertSet('logCallForm.next_followup_at', now()->addDay()->toDateString().'T16:00')
+            ->assertSee('04:00 PM')
+            ->call('clearFollowUp')
+            ->assertSet('logCallForm.next_followup_at', null)
             ->call('submitLogCall')
             ->assertSet('showLogCallModal', false);
 

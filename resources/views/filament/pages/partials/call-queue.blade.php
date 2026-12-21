@@ -335,6 +335,8 @@
         'logCallStep' => $logCallStep ?? 'direction',
         'logCallSteps' => $logCallSteps ?? ['direction', 'connected', 'who', 'visit_status', 'notes', 'followup'],
         'logCallStepError' => $logCallStepError ?? null,
+        'showCustomFollowUpDate' => $showCustomFollowUpDate ?? false,
+        'showCustomFollowUpTime' => $showCustomFollowUpTime ?? false,
         'logCallModalMode' => $logCallModalMode ?? 'queue',
         'logCallLeadName' => $logCallLeadName ?? null,
         'logCallLeadPhone' => $logCallLeadPhone ?? null,

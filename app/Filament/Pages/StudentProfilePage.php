@@ -4650,6 +4650,8 @@ class StudentProfilePage extends Page
                     'logCallStep' => $this->logCallStep,
                     'logCallSteps' => $this->logCallSteps(),
                     'logCallStepError' => $this->logCallStepError,
+                    'showCustomFollowUpDate' => $this->showCustomFollowUpDate,
+                    'showCustomFollowUpTime' => $this->showCustomFollowUpTime,
                     'logCallModalMode' => $this->logCallStudentCaseId ? 'case' : 'profile',
                     'logCallLeadName' => $this->record->name,
                     'logCallLeadPhone' => CrmAccess::canViewStudentMobile(Auth::user())
