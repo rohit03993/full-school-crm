@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\Gender;
 use App\Enums\NumberSequenceType;
 use App\Enums\LeadSource;
 use App\Enums\LeadTagKind;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
+use Carbon\Carbon;
 use App\Models\Enquiry;
 use App\Models\LeadImport;
 use App\Models\LeadTag;
@@ -32,7 +34,7 @@ class LeadBulkImportService
     ) {}
 
     /**
-     * @param  list<array<string, string|null>>  $mappedRows
+     * @param  list<array<string, mixed>>  $mappedRows
      */
     public function begin(User $staff, string $filename, array $mappedRows): LeadImport
     {
@@ -148,9 +150,10 @@ class LeadBulkImportService
     /**
      * @param  list<list<string|null>>  $rows
      * @param  array<int, string>  $mapping
-     * @return list<array<string, string|null>>
+     * @param  list<string|null>  $headers
+     * @return list<array<string, mixed>>
      */
-    public function mapRows(array $rows, array $mapping): array
+    public function mapRows(array $rows, array $mapping, array $headers = []): array
     {
         $mapped = [];
 
@@ -162,15 +165,41 @@ class LeadBulkImportService
                 LeadBulkImportFields::ALTERNATE_MOBILE => null,
                 LeadBulkImportFields::SCHOOL => null,
                 LeadBulkImportFields::CLASS_NAME => null,
+                LeadBulkImportFields::ADDRESS => null,
+                LeadBulkImportFields::CITY => null,
+                LeadBulkImportFields::STATE => null,
+                LeadBulkImportFields::PINCODE => null,
+                LeadBulkImportFields::EMAIL => null,
+                LeadBulkImportFields::GENDER => null,
+                LeadBulkImportFields::DATE_OF_BIRTH => null,
+                LeadBulkImportFields::EXTRA => [],
             ];
 
             foreach ($mapping as $index => $field) {
-                if ($field === LeadBulkImportFields::SKIP || ! array_key_exists($field, $data)) {
+                if ($field === LeadBulkImportFields::SKIP) {
                     continue;
                 }
 
                 $value = $row[$index] ?? null;
-                $data[$field] = filled($value) ? trim((string) $value) : null;
+                $text = filled($value) ? trim((string) $value) : null;
+
+                if ($field === LeadBulkImportFields::EXTRA) {
+                    if ($text !== null) {
+                        $label = trim((string) ($headers[$index] ?? ''));
+                        $data[LeadBulkImportFields::EXTRA][] = [
+                            'label' => $label !== '' ? $label : 'Column '.($index + 1),
+                            'value' => $text,
+                        ];
+                    }
+
+                    continue;
+                }
+
+                if (! array_key_exists($field, $data) || $field === LeadBulkImportFields::EXTRA) {
+                    continue;
+                }
+
+                $data[$field] = $text;
             }
 
             $mapped[] = $data;
@@ -195,7 +224,7 @@ class LeadBulkImportService
     }
 
     /**
-     * @param  array<string, string|null>  $data
+     * @param  array<string, mixed>  $data
      * @return array{status: string, reason: string|null, name: string|null, school: string|null, class: string|null}
      */
     protected function importOne(User $staff, array $data, ?string $enquiryNumber = null, ?int $leadImportId = null): array
@@ -244,6 +273,7 @@ class LeadBulkImportService
 
         $father = trim((string) ($data[LeadBulkImportFields::FATHER_NAME] ?? ''));
         $father = $father !== '' ? $father : null;
+        $profile = $this->profileFromRow($data);
 
         $holder = $this->studentWithNumber($mobile);
         $duplicateNumber = $mobile;
@@ -300,11 +330,24 @@ class LeadBulkImportService
             $summary .= ' Class: '.$classTag->name.'.';
         }
 
+        $extraNote = $this->extraNote($profile['extra']);
+
+        if ($extraNote !== '') {
+            $summary .= ' Extra: '.$extraNote;
+        }
+
         $payload = [
             'name' => $name,
             'father_name' => $father,
             'mobile' => $mobile,
             'alternate_mobile' => $alternate,
+            'address' => $profile['address'],
+            'city' => $profile['city'],
+            'state' => $profile['state'],
+            'pincode' => $profile['pincode'],
+            'email' => $profile['email'],
+            'gender' => $profile['gender'],
+            'date_of_birth' => $profile['date_of_birth'],
             'discussion_summary' => $summary,
             'remarks' => Visit::SCHOOL_LIST_IMPORT_REMARKS,
             'visit_status' => VisitStatus::NotCalled->value,
@@ -331,6 +374,8 @@ class LeadBulkImportService
             'lead_import_id' => $leadImportId,
         ]);
 
+        $this->fillEmptyStudentDetails($enquiry->student, $profile);
+
         return [
             'status' => 'created',
             'reason' => null,
@@ -339,6 +384,170 @@ class LeadBulkImportService
             'school' => $school?->name,
             'class' => $classTag?->name,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{address: ?string, city: ?string, state: ?string, pincode: ?string, email: ?string, gender: ?string, date_of_birth: ?string, extra: list<array{label: string, value: string}>}
+     */
+    protected function profileFromRow(array $data): array
+    {
+        $extra = [];
+
+        foreach ($data[LeadBulkImportFields::EXTRA] ?? [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $label = trim((string) ($item['label'] ?? ''));
+            $value = trim((string) ($item['value'] ?? ''));
+
+            if ($value === '') {
+                continue;
+            }
+
+            $extra[] = [
+                'label' => $label !== '' ? $label : 'Extra',
+                'value' => $value,
+            ];
+        }
+
+        $address = $this->nullableText($data[LeadBulkImportFields::ADDRESS] ?? null);
+        $city = $this->nullableText($data[LeadBulkImportFields::CITY] ?? null);
+        $state = $this->nullableText($data[LeadBulkImportFields::STATE] ?? null);
+        $pincode = $this->nullableText($data[LeadBulkImportFields::PINCODE] ?? null);
+
+        if ($pincode !== null) {
+            $pincode = preg_replace('/\s+/', '', $pincode) ?? $pincode;
+            $pincode = mb_substr($pincode, 0, 10);
+        }
+
+        $emailRaw = $this->nullableText($data[LeadBulkImportFields::EMAIL] ?? null);
+        $email = null;
+
+        if ($emailRaw !== null) {
+            $emailCandidate = strtolower($emailRaw);
+
+            if (filter_var($emailCandidate, FILTER_VALIDATE_EMAIL)) {
+                $email = $emailCandidate;
+            } else {
+                $extra[] = ['label' => 'Email', 'value' => $emailRaw];
+            }
+        }
+
+        $genderRaw = $this->nullableText($data[LeadBulkImportFields::GENDER] ?? null);
+        $gender = $genderRaw !== null ? $this->parseGender($genderRaw) : null;
+
+        if ($genderRaw !== null && $gender === null) {
+            $extra[] = ['label' => 'Gender', 'value' => $genderRaw];
+        }
+
+        $dobRaw = $this->nullableText($data[LeadBulkImportFields::DATE_OF_BIRTH] ?? null);
+        $dateOfBirth = $dobRaw !== null ? $this->parseOptionalDate($dobRaw) : null;
+
+        if ($dobRaw !== null && $dateOfBirth === null) {
+            $extra[] = ['label' => 'Date of birth', 'value' => $dobRaw];
+        }
+
+        return [
+            'address' => $address,
+            'city' => $city,
+            'state' => $state,
+            'pincode' => $pincode,
+            'email' => $email,
+            'gender' => $gender,
+            'date_of_birth' => $dateOfBirth,
+            'extra' => $extra,
+        ];
+    }
+
+    /**
+     * @param  array{address: ?string, city: ?string, state: ?string, pincode: ?string, email: ?string, gender: ?string, date_of_birth: ?string, extra: list<array{label: string, value: string}>}  $profile
+     */
+    protected function fillEmptyStudentDetails(?Student $student, array $profile): void
+    {
+        if (! $student instanceof Student) {
+            return;
+        }
+
+        $updates = [];
+
+        foreach (['address', 'city', 'state', 'pincode', 'email', 'gender', 'date_of_birth'] as $field) {
+            $value = $profile[$field] ?? null;
+
+            if (filled($value) && blank($student->{$field})) {
+                $updates[$field] = $value;
+            }
+        }
+
+        if ($updates !== []) {
+            $student->update($updates);
+        }
+    }
+
+    /**
+     * @param  list<array{label: string, value: string}>  $extra
+     */
+    protected function extraNote(array $extra): string
+    {
+        $parts = [];
+
+        foreach ($extra as $item) {
+            $parts[] = $item['label'].': '.$item['value'];
+        }
+
+        return implode('. ', $parts);
+    }
+
+    protected function nullableText(mixed $value): ?string
+    {
+        $text = trim((string) $value);
+
+        return $text !== '' ? $text : null;
+    }
+
+    protected function parseGender(string $value): ?string
+    {
+        $normalized = strtolower(trim($value));
+
+        $gender = match ($normalized) {
+            'm', 'male', 'boy' => Gender::Male,
+            'f', 'female', 'girl' => Gender::Female,
+            'other', 'o' => Gender::Other,
+            default => Gender::tryFrom($normalized),
+        };
+
+        return $gender?->value;
+    }
+
+    protected function parseOptionalDate(mixed $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        if (is_numeric($value)) {
+            $serial = (float) $value;
+
+            if ($serial >= 1 && $serial <= 60000) {
+                try {
+                    return Carbon::createFromTimestampUTC((int) (($serial - 25569) * 86400))->toDateString();
+                } catch (\Throwable) {
+                }
+            }
+        }
+
+        try {
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     protected function studentWithNumber(string $mobile): ?Student

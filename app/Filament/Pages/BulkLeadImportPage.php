@@ -172,7 +172,7 @@ class BulkLeadImportPage extends Page
         $import = $imports->begin(
             Auth::user(),
             $this->originalFilename !== '' ? $this->originalFilename : 'school-list.xlsx',
-            $imports->mapRows($this->readPendingRows(), $this->columnMapping),
+            $imports->mapRows($this->readPendingRows(), $this->columnMapping, $this->fileHeaders),
         );
 
         $this->deletePendingFile();
@@ -340,6 +340,8 @@ class BulkLeadImportPage extends Page
                     'recentImports' => $this->recentImportsForAdmin(),
                     'schoolMapped' => in_array(LeadBulkImportFields::SCHOOL, $this->columnMapping, true),
                     'classMapped' => in_array(LeadBulkImportFields::CLASS_NAME, $this->columnMapping, true),
+                    'addressMapped' => in_array(LeadBulkImportFields::ADDRESS, $this->columnMapping, true),
+                    'extraMapped' => in_array(LeadBulkImportFields::EXTRA, $this->columnMapping, true),
                 ]),
         ]);
     }

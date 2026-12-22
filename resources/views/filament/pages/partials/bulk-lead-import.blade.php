@@ -64,6 +64,7 @@
             <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Upload the marketing Excel</h2>
             <p class="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
                 One file can hold many schools. Put the school in its own column and the class in its own column.
+                Address, city, and other known columns are saved on the lead. A leftover useful column is kept as extra detail.
                 The people are saved as leads. They do not appear in All Students.
             </p>
 
@@ -119,6 +120,14 @@
                     'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $classMapped,
                     'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' => ! $classMapped,
                 ])>{{ $classMapped ? 'Class column found' : 'Class column not found — optional' }}</span>
+                <span @class([
+                    'rounded-full px-3 py-1 text-xs font-semibold',
+                    'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300' => $addressMapped ?? false,
+                    'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' => ! ($addressMapped ?? false),
+                ])>{{ ($addressMapped ?? false) ? 'Address column found' : 'Address column not found — optional' }}</span>
+                @if ($extraMapped ?? false)
+                    <span class="rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">Extra detail columns will be kept</span>
+                @endif
             </div>
 
             <div class="mt-5 overflow-x-auto">
@@ -132,7 +141,10 @@
                     </thead>
                     <tbody>
                         @foreach ($fileHeaders as $index => $header)
-                            <tr class="border-b border-gray-100 dark:border-white/5">
+                            <tr @class([
+                                'border-b border-gray-100 dark:border-white/5',
+                                'bg-amber-50/70 dark:bg-amber-500/5' => ($columnMapping[$index] ?? '') === 'skip',
+                            ])>
                                 <td class="px-3 py-3 font-medium text-gray-950 dark:text-white">{{ $header ?: 'Column '.($index + 1) }}</td>
                                 <td class="px-3 py-3 text-gray-600 dark:text-gray-300">{{ $sampleRows[0][$index] ?? '—' }}</td>
                                 <td class="px-3 py-3">

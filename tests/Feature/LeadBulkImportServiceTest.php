@@ -52,6 +52,84 @@ class LeadBulkImportServiceTest extends TestCase
         ], $mapping);
     }
 
+    public function test_column_guess_keeps_address_and_extra_detail(): void
+    {
+        $mapping = app(LeadBulkColumnMapper::class)->guess([
+            'Serial Number',
+            'Student Name',
+            "Father's Name",
+            'Class',
+            'Phone Number',
+            'School Name',
+            'Address',
+            'Board',
+        ]);
+
+        $this->assertSame([
+            0 => LeadBulkImportFields::SKIP,
+            1 => LeadBulkImportFields::NAME,
+            2 => LeadBulkImportFields::FATHER_NAME,
+            3 => LeadBulkImportFields::CLASS_NAME,
+            4 => LeadBulkImportFields::MOBILE,
+            5 => LeadBulkImportFields::SCHOOL,
+            6 => LeadBulkImportFields::ADDRESS,
+            7 => LeadBulkImportFields::EXTRA,
+        ], $mapping);
+    }
+
+    public function test_address_and_extra_detail_are_saved_on_the_lead(): void
+    {
+        $staff = $this->staff();
+        $service = app(LeadBulkImportService::class);
+        $mapped = $service->mapRows(
+            [[
+                '1',
+                'Virat Saxena',
+                'Mr. Jitendra Singh',
+                'IV',
+                '8827228103',
+                'Allen Convent School',
+                'H.N. KHERA AGRA',
+                'CBSE',
+            ]],
+            [
+                0 => LeadBulkImportFields::SKIP,
+                1 => LeadBulkImportFields::NAME,
+                2 => LeadBulkImportFields::FATHER_NAME,
+                3 => LeadBulkImportFields::CLASS_NAME,
+                4 => LeadBulkImportFields::MOBILE,
+                5 => LeadBulkImportFields::SCHOOL,
+                6 => LeadBulkImportFields::ADDRESS,
+                7 => LeadBulkImportFields::EXTRA,
+            ],
+            [
+                'Serial Number',
+                'Student Name',
+                "Father's Name",
+                'Class',
+                'Phone Number',
+                'School Name',
+                'Address',
+                'Board',
+            ],
+        );
+
+        $import = $this->import($staff, $mapped);
+
+        $this->assertSame(1, $import->created_count);
+
+        $student = Student::query()->where('mobile', '8827228103')->first();
+        $this->assertNotNull($student);
+        $this->assertSame('H.N. KHERA AGRA', $student->address);
+        $this->assertSame('Mr. Jitendra Singh', $student->father_name);
+
+        $enquiry = Enquiry::query()->where('student_id', $student->id)->first();
+        $this->assertNotNull($enquiry);
+        $this->assertTrue(
+            $enquiry->visits()->where('discussion_summary', 'like', '%Board: CBSE%')->exists(),
+        );
+    }
+
     public function test_class_labels_match_when_the_sheet_says_class_9_or_09(): void
     {
         $service = app(LeadBulkImportService::class);
