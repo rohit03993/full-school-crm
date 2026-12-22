@@ -198,25 +198,36 @@ class CallQueueService
             ->orderBy('name');
     }
 
+    public function overdueQueueCount(User $staff): int
+    {
+        return $this->assignedLeadQuery($staff)
+            ->whereNotNull('next_call_followup_at')
+            ->whereDate('next_call_followup_at', '<', today())
+            ->count();
+    }
+
     /**
-     * @return array{calls_today: int, connected_today: int, pending_followups: int, queue_count: int, scheduled_count: int}
+     * @return array{calls_today: int, connected_today: int, pending_followups: int, queue_count: int, overdue_count: int, scheduled_count: int}
      */
     public function todayStats(User $staff): array
     {
         $today = today();
+        $dueCount = $this->dueQueueCount($staff);
+
+        $leadCallsToday = StudentCall::query()
+            ->where('user_id', $staff->id)
+            ->whereDate('called_at', $today)
+            ->whereNull('call_purpose')
+            ->whereNull('student_case_id');
 
         return [
-            'calls_today' => StudentCall::query()
-                ->where('user_id', $staff->id)
-                ->whereDate('called_at', $today)
-                ->count(),
-            'connected_today' => StudentCall::query()
-                ->where('user_id', $staff->id)
-                ->whereDate('called_at', $today)
+            'calls_today' => (clone $leadCallsToday)->count(),
+            'connected_today' => (clone $leadCallsToday)
                 ->where('call_status', CallStatus::Connected)
                 ->count(),
-            'pending_followups' => $this->dueQueueCount($staff),
-            'queue_count' => $this->dueQueueCount($staff),
+            'pending_followups' => $dueCount,
+            'queue_count' => $dueCount,
+            'overdue_count' => $this->overdueQueueCount($staff),
             'scheduled_count' => $this->scheduledQueueCount($staff),
         ];
     }

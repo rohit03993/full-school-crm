@@ -174,6 +174,15 @@
                                         {{ $missLabel }}
                                     </button>
                                 @endforeach
+                                <button
+                                    type="button"
+                                    wire:click="quickLogMissedCall('wrong_number')"
+                                    wire:confirm="Mark this lead as Wrong Number and move to Closed / Lost?"
+                                    wire:loading.attr="disabled"
+                                    class="col-span-2 min-h-10 touch-manipulation rounded-xl border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100 active:scale-[0.98]"
+                                >
+                                    Wrong Number (Close Lead)
+                                </button>
                             </div>
                         </div>
 
@@ -242,15 +251,19 @@
 
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
         @foreach ([
-            ['label' => 'Calls today', 'value' => $stats['calls_today'] ?? 0],
-            ['label' => 'Connected', 'value' => $stats['connected_today'] ?? 0],
-            ['label' => 'Due now', 'value' => $stats['queue_count'] ?? 0],
-            ['label' => 'Scheduled', 'value' => $stats['scheduled_count'] ?? 0],
-            ['label' => 'Overdue / due', 'value' => $stats['pending_followups'] ?? 0],
+            ['label' => 'Calls today', 'value' => $stats['calls_today'] ?? 0, 'danger' => false],
+            ['label' => 'Connected', 'value' => $stats['connected_today'] ?? 0, 'danger' => false],
+            ['label' => 'Due now', 'value' => $stats['queue_count'] ?? 0, 'danger' => false],
+            ['label' => 'Overdue', 'value' => $stats['overdue_count'] ?? 0, 'danger' => ($stats['overdue_count'] ?? 0) > 0],
+            ['label' => 'Scheduled', 'value' => $stats['scheduled_count'] ?? 0, 'danger' => false],
         ] as $stat)
             <div class="rounded-xl bg-white px-3 py-3 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <p class="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $stat['label'] }}</p>
-                <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ $stat['value'] }}</p>
+                <p @class([
+                    'mt-1 text-2xl font-bold tabular-nums',
+                    'text-rose-600 dark:text-rose-400' => $stat['danger'],
+                    'text-gray-950 dark:text-white' => ! $stat['danger'],
+                ])>{{ $stat['value'] }}</p>
             </div>
         @endforeach
     </div>
@@ -388,7 +401,7 @@
                 {{-- 1-Tap Fast Missed Call Strip (Desktop) --}}
                 <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
                     <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">1-tap fast missed call (logs &amp; advances to next lead)</p>
-                    <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                         @foreach ([
                             'no_answer' => 'No Answer',
                             'busy' => 'Busy (+2h)',
@@ -404,6 +417,15 @@
                                 {{ $missLabel }}
                             </button>
                         @endforeach
+                        <button
+                            type="button"
+                            wire:click="quickLogMissedCall('wrong_number')"
+                            wire:confirm="Mark this lead as Wrong Number and move to Closed / Lost?"
+                            wire:loading.attr="disabled"
+                            class="col-span-2 min-h-10 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100 sm:col-span-1 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                        >
+                            Wrong Number
+                        </button>
                     </div>
                 </div>
 

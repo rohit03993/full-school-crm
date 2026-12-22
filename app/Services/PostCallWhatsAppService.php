@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CallDirection;
 use App\Enums\CallStatus;
+use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAutoStatus;
 use App\Enums\WhatsAppCampaignStatus;
 use App\Enums\WhatsAppRecipientStatus;
@@ -24,6 +25,12 @@ class PostCallWhatsAppService
     public function maybeQueueAfterConnectedCall(StudentCall $call, User $staff): void
     {
         if ($call->call_direction !== CallDirection::Outgoing || $call->call_status !== CallStatus::Connected) {
+            return;
+        }
+
+        if ($call->visit_status_changed_to instanceof VisitStatus && $call->visit_status_changed_to->isClosed()) {
+            $call->update(['whatsapp_auto_status' => WhatsAppAutoStatus::Skipped]);
+
             return;
         }
 

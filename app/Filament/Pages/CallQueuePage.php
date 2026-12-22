@@ -179,34 +179,66 @@ class CallQueuePage extends Page
 
     public function skipLead(CallQueueService $queue): void
     {
-        $students = $queue->dueQueue(Auth::user());
-        $foundCurrent = false;
+        $staff = Auth::user();
+        if (! $staff) {
+            return;
+        }
 
-        foreach ($students as $student) {
-            if ($foundCurrent) {
-                $this->currentStudentId = $student->id;
-                $this->showLogCallModal = false;
-                $this->js("sessionStorage.removeItem('crmCallStartedFor')");
-                $this->refreshQueue($queue);
+        if ($this->todayLeads === []) {
+            $this->refreshQueue($queue);
+        }
 
-                return;
-            }
+        $ordered = $this->counsellorOnPhoneQueue()
+            ? $this->todayList()
+            : $this->todayLeads;
 
-            if ((int) $student->id === (int) $this->currentStudentId) {
-                $foundCurrent = true;
+        $count = count($ordered);
+
+        if ($count === 0) {
+            $this->currentStudentId = null;
+            $this->currentLead = null;
+            $this->showLogCallModal = false;
+            $this->stats = $queue->todayStats($staff);
+
+            Notification::make()
+                ->title('Queue complete')
+                ->body('No more leads in today\'s call queue.')
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        $currentIndex = null;
+        foreach ($ordered as $idx => $lead) {
+            if ((int) ($lead['id'] ?? 0) === (int) $this->currentStudentId) {
+                $currentIndex = $idx;
+                break;
             }
         }
 
-        $this->currentStudentId = null;
-        $this->currentLead = null;
-        $this->showLogCallModal = false;
-        $this->stats = $queue->todayStats(Auth::user());
+        $nextIndex = $currentIndex === null ? 0 : $currentIndex + 1;
+        $wrapped = false;
 
-        Notification::make()
-            ->title('Queue complete')
-            ->body('No more leads in today\'s call queue.')
-            ->success()
-            ->send();
+        if ($nextIndex >= $count) {
+            $nextIndex = 0;
+            $wrapped = true;
+        }
+
+        $nextLead = $ordered[$nextIndex];
+        $this->currentStudentId = (int) $nextLead['id'];
+        $this->showLogCallModal = false;
+        $this->dayListPassed = false;
+        $this->js("sessionStorage.removeItem('crmCallStartedFor'); window.CrmPendingCall?.clearPending?.();");
+        $this->refreshQueue($queue);
+
+        if ($wrapped && $count > 1) {
+            Notification::make()
+                ->title('Back to first remaining lead')
+                ->body('You reached the end of your due list — cycling back to skipped leads.')
+                ->info()
+                ->send();
+        }
     }
 
     public function selectQueueLead(int $studentId, CallQueueService $queue): void
@@ -244,7 +276,7 @@ class CallQueuePage extends Page
             ->success()
             ->send();
 
-        $this->js("sessionStorage.removeItem('crmCallStartedFor')");
+        $this->js("sessionStorage.removeItem('crmCallStartedFor'); window.CrmPendingCall?.clearPending?.();");
         $this->currentStudentId = null;
         $this->dayListPassed = false;
         $this->refreshQueue($queue);
@@ -266,6 +298,7 @@ class CallQueuePage extends Page
             CallStatus::Busy->value,
             CallStatus::SwitchedOff->value,
             CallStatus::NotReachable->value,
+            CallStatus::WrongNumber->value,
         ];
 
         if (! in_array($statusValue, $allowed, true)) {
@@ -299,7 +332,13 @@ class CallQueuePage extends Page
         $attempts = $callLog->failedAttemptsSinceReopen($freshStudent);
         $label = CallStatus::from($statusValue)->label();
 
-        if ($freshStudent->is_call_blocked) {
+        if ($statusValue === CallStatus::WrongNumber->value) {
+            Notification::make()
+                ->title('Wrong Number logged')
+                ->body($freshStudent->name.' marked Not Interested and moved to Closed / Lost.')
+                ->warning()
+                ->send();
+        } elseif ($freshStudent->is_call_blocked) {
             Notification::make()
                 ->title("{$label} logged ({$attempts}/".CallLogService::MAX_NOT_CONNECTED_ATTEMPTS.')')
                 ->body($freshStudent->name.' marked Unreachable and moved to Closed / Lost.')

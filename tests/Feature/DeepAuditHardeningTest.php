@@ -530,6 +530,122 @@ class DeepAuditHardeningTest extends TestCase
             ->assertDontSee('Lead Caller Radha');
     }
 
+    public function test_calling_desk_six_operational_fixes_work_end_to_end(): void
+    {
+        $admin = $this->createAdmin();
+        $caller = $this->createRoleStaff('Power Caller', [StaffJobRole::Counsellor->value]);
+        $course = $this->createCourse();
+
+        // Freeze time to 14:30 today so we deterministically test Today follow-up picker & evening clamping
+        $this->travelTo(today()->setTime(14, 30));
+
+        $lead1 = app(EnquiryService::class)->create([
+            'name' => 'Lead One Overdue',
+            'mobile' => '9876100061',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+        $lead2 = app(EnquiryService::class)->create([
+            'name' => 'Lead Two Fresh',
+            'mobile' => '9876100062',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+
+        app(LeadAssignmentService::class)->assignForCalling($lead1, $caller, $admin);
+        app(LeadAssignmentService::class)->assignForCalling($lead2, $caller, $admin);
+
+        // Make lead1 strictly overdue (< today) while lead2 is uncalled (due now, not overdue)
+        $lead1->student->forceFill([
+            'total_calls' => 1,
+            'last_call_at' => now()->subDays(2),
+            'next_call_followup_at' => now()->subDay(),
+        ])->save();
+
+        // Enrolled call by same user must NOT count in Lead Call Queue todayStats
+        $enrolledEnq = app(EnquiryService::class)->create([
+            'name' => 'Enrolled Kid Excluded',
+            'mobile' => '9876100063',
+            'course_id' => $course->id,
+        ], $admin, LeadSource::WalkIn);
+        $this->enrollExistingLead($admin, $course, $enrolledEnq->student->fresh(), $enrolledEnq->id);
+        app(CallLogService::class)->logForEnrolledStudent($enrolledEnq->student->fresh(['activeEnrollment']), $caller, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'call_purpose' => \App\Enums\EnrolledCallPurpose::FeeQuery->value,
+            'call_notes' => 'Enrolled fee reminder call today.',
+        ]);
+
+        // 5. todayStats separates overdue_count (1) from queue_count (2) and excludes enrolled calls (calls_today = 0)
+        $stats = app(CallQueueService::class)->todayStats($caller);
+        $this->assertSame(0, $stats['calls_today']);
+        $this->assertSame(2, $stats['queue_count']);
+        $this->assertSame(1, $stats['overdue_count']);
+
+        // 1. skipLead cycles cleanly and wraps back to first lead instead of showing empty queue
+        $this->actingAs($caller);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $queueComponent = Livewire::test(\App\Filament\Pages\CallQueuePage::class)
+            ->assertOk();
+        $firstId = $queueComponent->get('currentStudentId');
+        $this->assertNotNull($firstId);
+
+        $queueComponent->call('skipLead');
+        $secondId = $queueComponent->get('currentStudentId');
+        $this->assertNotSame($firstId, $secondId);
+
+        // Wrapping past the last lead returns to the first lead (never clears to null while leads remain)
+        $queueComponent->call('skipLead');
+        $this->assertSame($firstId, $queueComponent->get('currentStudentId'));
+
+        // 3. Picking Today after pre-filled 10:00 AM at 14:30 shifts automatically to a future time (> now)
+        $queueComponent
+            ->call('openLogCallModal')
+            ->set('logCallForm.next_followup_at', now()->addDay()->format('Y-m-d').'T10:00')
+            ->call('pickFollowUpDate', now()->toDateString());
+        $picked = \Illuminate\Support\Carbon::parse((string) $queueComponent->get('logCallForm.next_followup_at'));
+        $this->assertTrue($picked->isFuture(), 'Picking Today at 14:30 must never keep a past 10:00 AM slot');
+
+        // 6. 1-tap Wrong Number closes lead cleanly to NotInterested + is_call_blocked and advances queue
+        $targetWrongId = (int) $queueComponent->get('currentStudentId');
+        $queueComponent->call('quickLogMissedCall', CallStatus::WrongNumber->value);
+        $wrongStudent = Student::query()->findOrFail($targetWrongId);
+        $this->assertTrue($wrongStudent->is_call_blocked);
+        $this->assertSame(VisitStatus::NotInterested, $wrongStudent->enquiries()->latest()->first()?->latest_visit_status);
+
+        // 2. PostCallWhatsAppService skips auto-WhatsApp when outcome is NotInterested
+        \App\Models\Setting::setValue('whatsapp.postcall_autosend_enabled', '1');
+        $notIntLead = app(EnquiryService::class)->create([
+            'name' => 'Not Interested Parent',
+            'mobile' => '9876100064',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+        app(LeadAssignmentService::class)->assignForCalling($notIntLead, $caller, $admin);
+        $closedCall = app(CallLogService::class)->log($notIntLead->student->fresh(), $caller, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'visit_status' => VisitStatus::NotInterested->value,
+            'call_notes' => 'Father clearly said not interested this year.',
+        ]);
+        $this->assertSame(\App\Enums\WhatsAppAutoStatus::Skipped, $closedCall->fresh()->whatsapp_auto_status);
+        $this->assertSame(0, \App\Models\WhatsAppCampaign::query()->count());
+
+        // 4. Busy (+2h) at 19:15 clamps to 09:00 next morning instead of 21:15
+        $this->travelTo(today()->setTime(19, 15));
+        $eveningLead = app(EnquiryService::class)->create([
+            'name' => 'Evening Busy Lead',
+            'mobile' => '9876100065',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+        app(LeadAssignmentService::class)->assignForCalling($eveningLead, $caller, $admin);
+        $busyCall = app(CallLogService::class)->log($eveningLead->student->fresh(), $caller, [
+            'call_connected' => false,
+            'call_status' => CallStatus::Busy->value,
+        ]);
+        $this->assertSame(today()->addDay()->setTime(9, 0)->format('Y-m-d H:i'), $busyCall->next_followup_at?->format('Y-m-d H:i'));
+
+        $this->travelBack();
+    }
+
     protected function createAdmin(): User
     {
         $user = User::factory()->create(['name' => 'Admin User', 'is_active' => true]);

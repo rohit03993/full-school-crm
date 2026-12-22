@@ -399,18 +399,31 @@ trait HandlesLogCallModal
             if (preg_match('/^\d{2}:\d{2}$/', $parts[1] ?? '')) {
                 $time = $parts[1];
             }
-        } elseif ($date === now()->toDateString()) {
-            $candidate = now()->addHours(2);
-            $roundedMin = (int) (ceil($candidate->minute / 15) * 15);
-            if ($roundedMin >= 60) {
-                $candidate->addHour()->minute(0);
-            } else {
-                $candidate->minute($roundedMin);
-            }
-            $time = $candidate->hour >= 20 ? '19:00' : $candidate->format('H:i');
         }
 
-        $this->logCallForm['next_followup_at'] = $date.'T'.$time;
+        $candidate = \Illuminate\Support\Carbon::parse($date.' '.$time);
+
+        // If the caller tapped Today (or a date) while keeping an earlier time that is already
+        // in the past, automatically advance to the next valid future slot so Save never fails.
+        if (! $candidate->isFuture()) {
+            $nextSlot = now()->copy()->addHours(2);
+            $roundedMin = (int) (ceil($nextSlot->minute / 15) * 15);
+            if ($roundedMin >= 60) {
+                $nextSlot->addHour()->minute(0)->second(0);
+            } else {
+                $nextSlot->minute($roundedMin)->second(0);
+            }
+
+            if ($nextSlot->toDateString() === $date && $nextSlot->hour < 20) {
+                $candidate = $nextSlot;
+            } elseif (now()->hour < 19 && $date === now()->toDateString()) {
+                $candidate = now()->copy()->setTime(19, 30);
+            } else {
+                $candidate = now()->copy()->addDay()->setTime(10, 0);
+            }
+        }
+
+        $this->logCallForm['next_followup_at'] = $candidate->format('Y-m-d\TH:i');
     }
 
     public function pickFollowUpTime(string $time): void
@@ -421,9 +434,13 @@ trait HandlesLogCallModal
             $target = now()->addHours(2);
             $roundedMin = (int) (ceil($target->minute / 15) * 15);
             if ($roundedMin >= 60) {
-                $target->addHour()->minute(0);
+                $target->addHour()->minute(0)->second(0);
             } else {
-                $target->minute($roundedMin);
+                $target->minute($roundedMin)->second(0);
+            }
+
+            if ($target->hour >= 20) {
+                $target = now()->copy()->addDay()->setTime(10, 0);
             }
 
             $this->logCallForm['next_followup_at'] = $target->format('Y-m-d\TH:i');
@@ -447,10 +464,16 @@ trait HandlesLogCallModal
             }
         }
 
+        [$h, $m] = array_map('intval', explode(':', $time));
+
         if ($date === null) {
-            [$h, $m] = array_map('intval', explode(':', $time));
             $todaySlot = now()->copy()->setTime($h, $m);
             $date = $todaySlot->isFuture() ? now()->toDateString() : now()->addDay()->toDateString();
+        } else {
+            $chosen = \Illuminate\Support\Carbon::parse($date.' '.$time);
+            if (! $chosen->isFuture()) {
+                $date = now()->copy()->addDay()->toDateString();
+            }
         }
 
         $this->logCallForm['next_followup_at'] = $date.'T'.$time;

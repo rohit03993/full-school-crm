@@ -568,13 +568,15 @@ class CallLogService
                 return null;
             }
 
-            return match ($callStatus) {
+            $retry = match ($callStatus) {
                 CallStatus::NoAnswer, CallStatus::NotReachable, CallStatus::SwitchedOff => now()->addDay(),
                 CallStatus::Busy => now()->addHours(2),
                 CallStatus::Callback => now()->addHours(4),
                 CallStatus::WrongNumber => null,
                 default => null,
             };
+
+            return $retry ? $this->clampBusinessHours($retry) : null;
         }
 
         return null;
