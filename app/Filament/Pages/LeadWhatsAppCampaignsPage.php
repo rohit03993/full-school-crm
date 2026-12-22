@@ -5,6 +5,8 @@ namespace App\Filament\Pages;
 use App\Enums\CrmPermission;
 use App\Enums\LeadTagKind;
 use App\Enums\LicenseFeature;
+use App\Enums\RoleName;
+use App\Enums\StaffJobRole;
 use App\Enums\WhatsAppAudienceType;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
@@ -66,11 +68,22 @@ class LeadWhatsAppCampaignsPage extends Page
             return false;
         }
 
-        return CrmAccess::canAny(
-            Auth::user(),
-            CrmPermission::LeadsViewAll,
-            CrmPermission::LeadsViewAssigned,
-        );
+        return self::userCanSendLeadCampaigns();
+    }
+
+    public static function userCanSendLeadCampaigns(): bool
+    {
+        $user = Auth::user();
+
+        if (! $user?->is_active) {
+            return false;
+        }
+
+        if ($user->hasRole(RoleName::SuperAdmin->value)) {
+            return true;
+        }
+
+        return in_array(StaffJobRole::AdmissionOfficer->value, CrmAccess::jobRoleNamesFor($user), true);
     }
 
     public static function getNavigationLabel(): string
@@ -85,9 +98,7 @@ class LeadWhatsAppCampaignsPage extends Page
 
     public function getSubheading(): ?string
     {
-        return $this->canSendAllLeads()
-            ? 'Send one approved WhatsApp template to open leads. Choose a school, a class, selected leads, or particular numbers.'
-            : 'Send one approved WhatsApp template to your assigned open leads. Choose a school, a class, selected leads, or particular numbers.';
+        return 'Send one approved WhatsApp template to open leads. Choose a school, a class, selected leads, or particular numbers.';
     }
 
     public function mount(): void
@@ -215,6 +226,8 @@ class LeadWhatsAppCampaignsPage extends Page
 
     public function send(WhatsAppCampaignService $campaigns): void
     {
+        abort_unless(self::canAccess(), 403);
+
         $data = $this->form->getState();
         $payload = $this->campaignPayload($data);
 

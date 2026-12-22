@@ -119,7 +119,7 @@ class LeadWhatsAppCampaignTest extends TestCase
         $this->assertSame($counsellor->id, (int) $campaign->campaignVariable('_assigned_staff_id'));
     }
 
-    public function test_lead_roles_can_open_lead_campaigns_and_whatsapp_only_roles_cannot(): void
+    public function test_only_super_admin_and_admission_officer_can_open_lead_campaigns(): void
     {
         $admin = $this->createSuperAdmin();
         $counsellor = $this->createRoleStaff('Lead Caller', [StaffJobRole::Counsellor->value]);
@@ -133,8 +133,7 @@ class LeadWhatsAppCampaignTest extends TestCase
         $this->assertTrue(LeadWhatsAppCampaignsPage::canAccess());
 
         $this->actingAs($counsellor);
-        $this->assertTrue(LeadWhatsAppCampaignsPage::canAccess());
-        $this->assertFalse(LeadWhatsAppCampaignsPage::userCanSendAllLeads());
+        $this->assertFalse(LeadWhatsAppCampaignsPage::canAccess());
 
         $this->actingAs($admission);
         $this->assertTrue(LeadWhatsAppCampaignsPage::canAccess());
