@@ -110,7 +110,7 @@ class EnquiryResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
-            ->searchPlaceholder('Name, mobile, city, stream, source, or enquiry no.')
+            ->searchPlaceholder('Name, mobile, caller, city, stream, or enquiry no.')
             ->columns([
                 TextColumn::make('enquiry_number')
                     ->label('Enquiry No.')
@@ -138,7 +138,8 @@ class EnquiryResource extends Resource
                                         $student->orWhere('mobile', 'like', '%'.$digits.'%')
                                             ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
                                     }
-                                });
+                                })
+                                ->orWhereHas('meetingWith', fn (Builder $staff): Builder => $staff->where('name', 'like', $term));
                         });
                     })
                     ->sortable()

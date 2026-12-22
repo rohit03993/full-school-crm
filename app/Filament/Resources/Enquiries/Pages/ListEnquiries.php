@@ -40,11 +40,14 @@ class ListEnquiries extends ListRecords
 
     public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v3';
 
+    public const ASSIGNED_CALLERS_CACHE_KEY = 'crm.enquiries.assigned_callers.v1';
+
     public const TAB_COUNTS_CACHE_SECONDS = 30;
 
     public static function flushTabCountsCache(): void
     {
         Cache::forget(self::TAB_COUNTS_CACHE_KEY);
+        Cache::forget(self::ASSIGNED_CALLERS_CACHE_KEY);
     }
 
     public string $alreadyStudentsSearch = '';
@@ -106,6 +109,68 @@ class ListEnquiries extends ListRecords
         $this->duplicatesPage++;
     }
 
+    public function updatedActiveTab(): void
+    {
+        parent::updatedActiveTab();
+
+        if ($this->activeTab === 'unassigned' && filled($this->tableFilters['meeting_with_user_id']['value'] ?? null)) {
+            $this->tableFilters['meeting_with_user_id']['value'] = null;
+        }
+    }
+
+    public function selectAssignedCaller(?int $staffId): void
+    {
+        $this->tableFilters['meeting_with_user_id']['value'] = $staffId !== null && $staffId > 0
+            ? (string) $staffId
+            : null;
+
+        $this->resetPage();
+    }
+
+    /**
+     * @return list<array{id: int, name: string, count: int}>
+     */
+    protected function assignedCallersBreakdown(): array
+    {
+        return Cache::remember(
+            self::ASSIGNED_CALLERS_CACHE_KEY,
+            self::TAB_COUNTS_CACHE_SECONDS,
+            function (): array {
+                $counts = Enquiry::query()
+                    ->openPipelineLeads()
+                    ->whereNotNull('calling_assigned_at')
+                    ->whereNotNull('meeting_with_user_id')
+                    ->select('meeting_with_user_id')
+                    ->selectRaw('COUNT(*) as cnt')
+                    ->groupBy('meeting_with_user_id')
+                    ->toBase()
+                    ->pluck('cnt', 'meeting_with_user_id');
+
+                if ($counts->isEmpty()) {
+                    return [];
+                }
+
+                $names = User::query()
+                    ->whereIn('id', $counts->keys()->all())
+                    ->pluck('name', 'id');
+
+                $rows = [];
+                foreach ($counts as $userId => $count) {
+                    $uid = (int) $userId;
+                    $rows[] = [
+                        'id' => $uid,
+                        'name' => (string) ($names[$uid] ?? 'Staff #'.$uid),
+                        'count' => (int) $count,
+                    ];
+                }
+
+                usort($rows, fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcasecmp($a['name'], $b['name']));
+
+                return $rows;
+            },
+        );
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema
@@ -124,6 +189,17 @@ class ListEnquiries extends ListRecords
                             'closedLostCount' => $counts['closed_lost'],
                             'alreadyStudentsCount' => $counts['already_students'],
                             'duplicatesCount' => $counts['duplicates'],
+                        ];
+                    }),
+                View::make('filament.pages.partials.leads-assigned-caller-bar')
+                    ->visible(fn (): bool => $this->activeTab === 'assigned')
+                    ->viewData(function (): array {
+                        $selected = $this->tableFilters['meeting_with_user_id']['value'] ?? null;
+
+                        return [
+                            'totalAssigned' => $this->tabCounts()['assigned'],
+                            'callers' => $this->assignedCallersBreakdown(),
+                            'selectedCallerId' => filled($selected) ? (int) $selected : null,
                         ];
                     }),
                 EmbeddedTable::make()

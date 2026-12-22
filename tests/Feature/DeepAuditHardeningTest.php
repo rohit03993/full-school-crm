@@ -394,6 +394,7 @@ class DeepAuditHardeningTest extends TestCase
     {
         $admin = $this->createAdmin();
         $caller = $this->createRoleStaff('Caller Radha', [StaffJobRole::Counsellor->value]);
+        $callerTwo = $this->createRoleStaff('Caller Shaina', [StaffJobRole::Counsellor->value]);
         $accountant = $this->createRoleStaff('Masked Accountant', [StaffJobRole::Accountant->value]);
         CrmAccess::setStudentMobileVisibility($accountant, false);
         $course = $this->createCourse();
@@ -410,11 +411,18 @@ class DeepAuditHardeningTest extends TestCase
             'course_id' => $course->id,
         ], $admin, LeadSource::WalkIn);
 
+        $assignedLeadTwo = app(EnquiryService::class)->create([
+            'name' => 'Assigned Lead Nitesh',
+            'mobile' => '9876100023',
+            'course_id' => $course->id,
+        ], $admin, LeadSource::WalkIn);
+
         app(LeadAssignmentService::class)->assignForCalling($assignedLead, $caller, $admin);
+        app(LeadAssignmentService::class)->assignForCalling($assignedLeadTwo, $callerTwo, $admin);
 
         \App\Filament\Resources\Enquiries\Pages\ListEnquiries::flushTabCountsCache();
 
-        // Assigned tab shows ONLY assigned leads, hides unassigned leads, and hides Assign this filter button
+        // Assigned tab shows ONLY assigned leads, renders 1-click telecaller pills, and filters cleanly on click
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
@@ -422,12 +430,24 @@ class DeepAuditHardeningTest extends TestCase
             ->assertOk()
             ->assertSee('View Assigned')
             ->set('activeTab', 'assigned')
+            ->assertSee('All Callers')
+            ->assertSee('Caller Radha')
+            ->assertSee('Caller Shaina')
             ->assertSee('Assigned Lead Parul')
+            ->assertSee('Assigned Lead Nitesh')
             ->assertDontSee('Unassigned Lead One')
-            ->assertActionHidden('assignFilteredForCalling');
+            ->assertActionHidden('assignFilteredForCalling')
+            ->call('selectAssignedCaller', $caller->id)
+            ->assertSee('Assigned Lead Parul')
+            ->assertDontSee('Assigned Lead Nitesh')
+            ->call('selectAssignedCaller', null)
+            ->assertSee('Assigned Lead Parul')
+            ->assertSee('Assigned Lead Nitesh');
 
-        // Unassigned tab shows ONLY unassigned leads
+        // Unassigned tab shows ONLY unassigned leads (and clears caller filter automatically)
         Livewire::test(\App\Filament\Resources\Enquiries\Pages\ListEnquiries::class)
+            ->set('activeTab', 'assigned')
+            ->call('selectAssignedCaller', $caller->id)
             ->set('activeTab', 'unassigned')
             ->assertSee('Unassigned Lead One')
             ->assertDontSee('Assigned Lead Parul');
