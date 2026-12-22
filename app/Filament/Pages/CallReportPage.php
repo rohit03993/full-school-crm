@@ -85,6 +85,8 @@ class CallReportPage extends Page
 
     public string $dateTo = '';
 
+    public string $callScope = 'leads';
+
     public string $connectionFilter = 'all';
 
     public ?string $callStatusFilter = null;
@@ -189,8 +191,25 @@ class CallReportPage extends Page
         $this->loadReport(app(CallReportService::class));
     }
 
+    public function setCallScope(string $scope): void
+    {
+        if (! in_array($scope, ['leads', 'all', 'enrolled'], true)) {
+            return;
+        }
+
+        $this->callScope = $scope;
+        if ($scope === 'leads') {
+            $this->purposeFilter = null;
+        }
+        $this->resetPage();
+        $this->loadReport(app(CallReportService::class));
+    }
+
     public function updatedPurposeFilter(): void
     {
+        if (filled($this->purposeFilter) && $this->callScope === 'leads') {
+            $this->callScope = 'enrolled';
+        }
         $this->resetPage();
         $this->loadReport(app(CallReportService::class));
     }
@@ -209,6 +228,7 @@ class CallReportPage extends Page
 
     public function resetFilters(): void
     {
+        $this->callScope = 'leads';
         $this->connectionFilter = 'all';
         $this->callStatusFilter = null;
         $this->visitStatusFilter = null;
@@ -280,6 +300,7 @@ class CallReportPage extends Page
         $filters = $report->normalizeFilters([
             'from' => $this->dateFrom,
             'to' => $this->dateTo,
+            'scope' => $this->callScope,
             'connection' => $this->connectionFilter,
             'call_status' => $this->callStatusFilter,
             'visit_status' => $this->visitStatusFilter,
@@ -291,6 +312,7 @@ class CallReportPage extends Page
 
         $this->dateFrom = $filters['from'];
         $this->dateTo = $filters['to'];
+        $this->callScope = $filters['scope'];
         $this->summary = $report->summary($filters, $viewer);
         $this->callers = $report->callerProductivity($filters, $viewer);
     }
@@ -310,6 +332,7 @@ class CallReportPage extends Page
         $list = app(CallReportService::class)->callerMetricList($userId, $metric, [
             'from' => $this->dateFrom,
             'to' => $this->dateTo,
+            'scope' => $this->callScope,
         ], $viewer);
 
         $this->detailTitle = $list['title'];
@@ -349,6 +372,7 @@ class CallReportPage extends Page
         return $report->normalizeFilters([
             'from' => $this->dateFrom,
             'to' => $this->dateTo,
+            'scope' => $this->callScope,
             'connection' => $this->connectionFilter,
             'call_status' => $this->callStatusFilter,
             'visit_status' => $this->visitStatusFilter,
@@ -374,6 +398,7 @@ class CallReportPage extends Page
                     $calls = $this->callsPaginator($report);
 
                     return [
+                        'callScope' => $this->callScope,
                         'summary' => $this->summary,
                         'callers' => $this->callers,
                         'staffUserId' => $this->staffUserId,

@@ -193,8 +193,9 @@ class LeadsCallingDashboardPage extends Page
                         $reportFilters = $callReport->normalizeFilters([
                             'from' => ($from ?? today()->subDays(29))->toDateString(),
                             'to' => ($to ?? today())->toDateString(),
+                            'scope' => 'leads',
                         ], Auth::user());
-                        $teamBoard = $callReport->callerProductivity($reportFilters, Auth::user());
+                        $teamBoard = $callReport->callerProductivity($reportFilters, Auth::user(), leadsOnly: true);
                     }
 
                     $slaLeads = $this->activeSection === 'sla_risk'

@@ -181,8 +181,8 @@
         <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/80 dark:bg-gray-900 dark:ring-white/10">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-white/10">
                 <div>
-                    <h2 class="text-base font-bold text-slate-950 dark:text-white">Calling Team Leaderboard</h2>
-                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Calls, connect rate, talk time, speed-to-lead, visits booked, and admissions closed.</p>
+                    <h2 class="text-base font-bold text-slate-950 dark:text-white">Calling Team Leaderboard (Leads Only)</h2>
+                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Auto-detected lead telecallers only — enrolled student &amp; academic calls are tracked separately under Students → Student call log.</p>
                 </div>
                 @if ($callReportUrl)
                     <a href="{{ $callReportUrl }}" class="text-xs font-semibold text-amber-700 hover:underline">Open full Call Report →</a>

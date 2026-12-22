@@ -3,6 +3,40 @@
 @endphp
 
 <div class="w-full space-y-4 pb-24 lg:pb-6">
+    {{-- Call Scope Toggle (defaults to Lead Calls Only so enrolled/academic calls stay separate) --}}
+    @if (\App\Support\CrmAccess::canAccessEnrolledStudents(auth()->user()))
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2.5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="flex flex-wrap items-center gap-1.5">
+                @foreach ([
+                    'leads' => 'Lead Calls Only',
+                    'enrolled' => 'Enrolled Student Calls',
+                    'all' => 'All Calls',
+                ] as $scopeKey => $scopeLabel)
+                    <button
+                        type="button"
+                        wire:click="setCallScope('{{ $scopeKey }}')"
+                        @class([
+                            'rounded-full px-3 py-1.5 text-xs font-bold transition',
+                            'bg-amber-500 text-white shadow-2xs' => ($callScope ?? 'leads') === $scopeKey,
+                            'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10' => ($callScope ?? 'leads') !== $scopeKey,
+                        ])
+                    >
+                        {{ $scopeLabel }}
+                    </button>
+                @endforeach
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                @if (($callScope ?? 'leads') === 'leads')
+                    Showing auto-detected lead telecallers only (enrolled student calls excluded).
+                @elseif (($callScope ?? 'leads') === 'enrolled')
+                    Showing enrolled student / academic service calls only.
+                @else
+                    Showing both lead calls and enrolled student service calls.
+                @endif
+            </p>
+        </div>
+    @endif
+
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         @foreach ([
             ['label' => 'Total calls', 'value' => $summary['total'] ?? 0, 'sub' => null, 'tone' => '', 'accent' => 'border-t-slate-400'],

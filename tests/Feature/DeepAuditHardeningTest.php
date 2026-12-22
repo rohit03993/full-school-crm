@@ -473,6 +473,63 @@ class DeepAuditHardeningTest extends TestCase
         $this->assertContains('9876100022', $mobilesAdmin);
     }
 
+    public function test_leads_calling_leaderboard_and_call_report_exclude_enrolled_student_academic_callers(): void
+    {
+        $admin = $this->createAdmin();
+        $leadCaller = $this->createRoleStaff('Lead Caller Radha', [StaffJobRole::Counsellor->value]);
+        $academicCaller = $this->createRoleStaff('Academic Khushi', [StaffJobRole::AcademicCoordinator->value]);
+        $course = $this->createCourse();
+
+        // Lead called by Radha
+        $leadEnquiry = app(EnquiryService::class)->create([
+            'name' => 'Prospect Student',
+            'mobile' => '9876100051',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+        app(LeadAssignmentService::class)->assignForCalling($leadEnquiry, $leadCaller, $admin);
+        app(CallLogService::class)->log($leadEnquiry->student->fresh(), $leadCaller, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'visit_status' => VisitStatus::Interested->value,
+            'call_notes' => 'Discussed batch timings and syllabus.',
+            'next_followup_at' => now()->addDay()->toDateTimeString(),
+        ]);
+
+        // Enrolled student called by Academic Khushi (attendance service call)
+        $enrolledEnquiry = app(EnquiryService::class)->create([
+            'name' => 'Existing Enrolled Kid',
+            'mobile' => '9876100052',
+            'course_id' => $course->id,
+        ], $admin, LeadSource::WalkIn);
+        $this->enrollExistingLead($admin, $course, $enrolledEnquiry->student->fresh(), $enrolledEnquiry->id);
+
+        app(CallLogService::class)->logForEnrolledStudent($enrolledEnquiry->student->fresh(['activeEnrollment']), $academicCaller, [
+            'call_connected' => true,
+            'who_answered' => 'mother',
+            'call_purpose' => \App\Enums\EnrolledCallPurpose::Attendance->value,
+            'call_notes' => 'Checked absence for morning physics class.',
+        ]);
+
+        // 1. Leads & Calling Command Center must ONLY show Lead Caller Radha, NEVER Academic Khushi
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(\App\Filament\Pages\LeadsCallingDashboardPage::class)
+            ->assertOk()
+            ->assertSee('Lead Caller Radha')
+            ->assertDontSee('Academic Khushi');
+
+        // 2. Call Report defaults to Lead Calls Only -> shows Radha, hides Khushi; switching to Enrolled shows Khushi
+        Livewire::test(CallReportPage::class)
+            ->assertOk()
+            ->assertSet('callScope', 'leads')
+            ->assertSee('Lead Caller Radha')
+            ->assertDontSee('Academic Khushi')
+            ->call('setCallScope', 'enrolled')
+            ->assertSee('Academic Khushi')
+            ->assertDontSee('Lead Caller Radha');
+    }
+
     protected function createAdmin(): User
     {
         $user = User::factory()->create(['name' => 'Admin User', 'is_active' => true]);

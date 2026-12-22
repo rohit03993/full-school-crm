@@ -64,9 +64,18 @@ class CallReportService
             $purpose = null;
         }
 
+        $rawScope = (string) ($input['scope'] ?? 'all');
+        $scope = in_array($rawScope, ['all', 'leads', 'enrolled'], true) ? $rawScope : 'all';
+
+        // Selecting an enrolled-student call purpose automatically broadens out of leads-only scope.
+        if ($purpose !== null && $scope === 'leads') {
+            $scope = 'enrolled';
+        }
+
         return [
             'from' => $from,
             'to' => $to,
+            'scope' => $scope,
             'connection' => in_array($input['connection'] ?? 'all', ['all', 'connected', 'not_connected'], true)
                 ? ($input['connection'] ?? 'all')
                 : 'all',
@@ -190,17 +199,27 @@ class CallReportService
      *     not_interested: int
      * }>
      */
-    public function callerProductivity(array $filters, User $viewer): array
+    public function callerProductivity(array $filters, User $viewer, bool $leadsOnly = false): array
     {
         $from = Carbon::parse($filters['from'])->startOfDay();
         $to = Carbon::parse($filters['to'])->endOfDay();
         $now = now();
         $today = today()->toDateString();
         $onlyUserId = $this->canViewAllStaff($viewer) ? null : $viewer->id;
+        $isLeadsOnly = $leadsOnly || (($filters['scope'] ?? 'all') === 'leads');
+        $isEnrolledOnly = ! $leadsOnly && (($filters['scope'] ?? 'all') === 'enrolled');
 
-        $calls = StudentCall::query()
+        $callsQuery = StudentCall::query()
             ->whereBetween('called_at', [$from, $to])
-            ->when($onlyUserId, fn (Builder $query) => $query->where('user_id', $onlyUserId))
+            ->when($onlyUserId, fn (Builder $query) => $query->where('user_id', $onlyUserId));
+
+        if ($isLeadsOnly) {
+            $this->applyLeadCallsOnlyScope($callsQuery);
+        } elseif ($isEnrolledOnly) {
+            $this->applyEnrolledCallsOnlyScope($callsQuery);
+        }
+
+        $calls = $callsQuery
             ->select('user_id')
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('SUM(CASE WHEN call_status = ? THEN 1 ELSE 0 END) as connected', [CallStatus::Connected->value])
@@ -295,23 +314,25 @@ class CallReportService
             ->select('student_id', DB::raw('MAX(id) as last_call_id'))
             ->groupBy('student_id');
 
-        $studentFollowupsDue = DB::table('students as s')
-            ->joinSub($latestCalls, 'latest', 'latest.student_id', '=', 's.id')
-            ->join('student_calls as sc', 'sc.id', '=', 'latest.last_call_id')
-            ->whereNull('s.deleted_at')
-            ->where('s.is_call_blocked', false)
-            ->whereNotNull('s.next_call_followup_at')
-            ->whereDate('s.next_call_followup_at', '<=', $today)
-            ->when($onlyUserId, fn ($query) => $query->where('sc.user_id', $onlyUserId))
-            ->whereExists(function ($query): void {
-                $query->selectRaw('1')
-                    ->from('enrollments')
-                    ->whereColumn('enrollments.student_id', 's.id')
-                    ->where('enrollments.is_active', true);
-            })
-            ->groupBy('sc.user_id')
-            ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_due')
-            ->pluck('student_followups_due', 'user_id');
+        $studentFollowupsDue = $isLeadsOnly
+            ? collect()
+            : DB::table('students as s')
+                ->joinSub($latestCalls, 'latest', 'latest.student_id', '=', 's.id')
+                ->join('student_calls as sc', 'sc.id', '=', 'latest.last_call_id')
+                ->whereNull('s.deleted_at')
+                ->where('s.is_call_blocked', false)
+                ->whereNotNull('s.next_call_followup_at')
+                ->whereDate('s.next_call_followup_at', '<=', $today)
+                ->when($onlyUserId, fn ($query) => $query->where('sc.user_id', $onlyUserId))
+                ->whereExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('enrollments')
+                        ->whereColumn('enrollments.student_id', 's.id')
+                        ->where('enrollments.is_active', true);
+                })
+                ->groupBy('sc.user_id')
+                ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_due')
+                ->pluck('student_followups_due', 'user_id');
 
         $campusVisits = Visit::query()
             ->realCampusVisits()
@@ -341,12 +362,13 @@ class CallReportService
         $speedToLeadMinutes = $this->speedToLeadMinutesByCaller($from, $to, $onlyUserId);
 
         $userIds = $calls->keys()
-            ->merge($assigned->keys())
-            ->merge($waiting->keys())
-            ->merge($followupsDue->keys())
-            ->merge($studentFollowupsDue->keys())
-            ->merge($campusVisits->keys())
-            ->merge($admissions->keys())
+            ->when(! $isEnrolledOnly, fn ($ids) => $ids
+                ->merge($assigned->keys())
+                ->merge($waiting->keys())
+                ->merge($followupsDue->keys())
+                ->merge($campusVisits->keys())
+                ->merge($admissions->keys()))
+            ->when(! $isLeadsOnly, fn ($ids) => $ids->merge($studentFollowupsDue->keys()))
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values();
@@ -464,6 +486,13 @@ class CallReportService
         $query = StudentCall::query()
             ->whereBetween('called_at', [$from, $to]);
 
+        $scope = $filters['scope'] ?? 'all';
+        if ($scope === 'leads') {
+            $this->applyLeadCallsOnlyScope($query);
+        } elseif ($scope === 'enrolled') {
+            $this->applyEnrolledCallsOnlyScope($query);
+        }
+
         if ($this->canViewAllStaff($viewer)) {
             if ($filters['staff_user_id']) {
                 $query->where('user_id', $filters['staff_user_id']);
@@ -528,6 +557,35 @@ class CallReportService
             ->joinSub($firstCallSub, 'fc', fn ($join) => $join->on('fc.student_id', '=', 'sc.student_id'))
             ->whereBetween('sc.called_at', [$from, $to]);
 
+        $scope = $filters['scope'] ?? 'all';
+        if ($scope === 'leads') {
+            $query->whereNull('sc.call_purpose')
+                ->whereNull('sc.student_case_id')
+                ->where(function (QueryBuilder $leadCall): void {
+                    $leadCall->whereNotNull('sc.enquiry_id')
+                        ->orWhereNotExists(function ($enr): void {
+                            $enr->selectRaw('1')
+                                ->from('enrollments')
+                                ->whereColumn('enrollments.student_id', 'sc.student_id')
+                                ->where('enrollments.is_active', true);
+                        });
+                });
+        } elseif ($scope === 'enrolled') {
+            $query->where(function (QueryBuilder $enrolledCall): void {
+                $enrolledCall->whereNotNull('sc.call_purpose')
+                    ->orWhereNotNull('sc.student_case_id')
+                    ->orWhere(function (QueryBuilder $unlinked): void {
+                        $unlinked->whereNull('sc.enquiry_id')
+                            ->whereExists(function ($enr): void {
+                                $enr->selectRaw('1')
+                                    ->from('enrollments')
+                                    ->whereColumn('enrollments.student_id', 'sc.student_id')
+                                    ->where('enrollments.is_active', true);
+                            });
+                    });
+            });
+        }
+
         if ($this->canViewAllStaff($viewer)) {
             if ($filters['staff_user_id']) {
                 $query->where('sc.user_id', $filters['staff_user_id']);
@@ -586,6 +644,39 @@ class CallReportService
             'new_calls' => (int) ($row->new_calls ?? 0),
             'followup_calls' => (int) ($row->followup_calls ?? 0),
         ];
+    }
+
+    /**
+     * Restrict a StudentCall Eloquent query to pure lead/sales calls — excludes enrolled
+     * student service calls (call_purpose set) and support case calls (student_case_id set).
+     *
+     * @param  Builder<StudentCall>  $query
+     */
+    protected function applyLeadCallsOnlyScope(Builder $query): void
+    {
+        $query->whereNull('call_purpose')
+            ->whereNull('student_case_id')
+            ->where(function (Builder $leadCall): void {
+                $leadCall->whereNotNull('enquiry_id')
+                    ->orWhereHas('student', fn (Builder $student) => $student->whereDoesntHave('activeEnrollment'));
+            });
+    }
+
+    /**
+     * Restrict a StudentCall Eloquent query to enrolled-student / academic / case calls only.
+     *
+     * @param  Builder<StudentCall>  $query
+     */
+    protected function applyEnrolledCallsOnlyScope(Builder $query): void
+    {
+        $query->where(function (Builder $enrolledCall): void {
+            $enrolledCall->whereNotNull('call_purpose')
+                ->orWhereNotNull('student_case_id')
+                ->orWhere(function (Builder $unlinked): void {
+                    $unlinked->whereNull('enquiry_id')
+                        ->whereHas('student', fn (Builder $student) => $student->whereHas('activeEnrollment'));
+                });
+        });
     }
 
     protected function applyCallTypeFilter(Builder $query, string $callType): void
@@ -723,6 +814,13 @@ class CallReportService
                 ->where('user_id', $userId)
                 ->whereBetween('called_at', [$from, $to])
                 ->with(['student.enquiries.schoolTag']);
+
+            $scope = $filters['scope'] ?? 'all';
+            if ($scope === 'leads') {
+                $this->applyLeadCallsOnlyScope($query);
+            } elseif ($scope === 'enrolled') {
+                $this->applyEnrolledCallsOnlyScope($query);
+            }
 
             if ($metric === 'connected') {
                 $query->where('call_status', CallStatus::Connected);

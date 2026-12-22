@@ -132,10 +132,17 @@ class LeadsCallingDashboardService
 
                 $totalLeads = (clone $base)->count();
                 $unassigned = (clone $base)->openPipelineLeads()->whereNull('calling_assigned_at')->count();
-                $notCalled = (clone $base)->whereHas('student', fn (Builder $s) => $s->where('total_calls', 0))->count();
+                $notCalled = (clone $base)->whereDoesntHave('student.calls', function (Builder $c): void {
+                    $c->whereNull('call_purpose')
+                        ->whereNull('student_case_id');
+                })->count();
                 $contacted = max(0, $totalLeads - $notCalled);
 
-                $connected = (clone $base)->whereHas('student.calls', fn (Builder $c) => $c->where('call_status', CallStatus::Connected))->count();
+                $connected = (clone $base)->whereHas('student.calls', function (Builder $c): void {
+                    $c->where('call_status', CallStatus::Connected)
+                        ->whereNull('call_purpose')
+                        ->whereNull('student_case_id');
+                })->count();
 
                 $inProgress = (clone $base)
                     ->openPipelineLeads()
@@ -227,8 +234,15 @@ class LeadsCallingDashboardService
                     return [];
                 }
 
-                $notCalled = $groupCounts((clone $base)->whereHas('student', fn (Builder $s) => $s->where('total_calls', 0)));
-                $connected = $groupCounts((clone $base)->whereHas('student.calls', fn (Builder $c) => $c->where('call_status', CallStatus::Connected)));
+                $notCalled = $groupCounts((clone $base)->whereDoesntHave('student.calls', function (Builder $c): void {
+                    $c->whereNull('call_purpose')
+                        ->whereNull('student_case_id');
+                }));
+                $connected = $groupCounts((clone $base)->whereHas('student.calls', function (Builder $c): void {
+                    $c->where('call_status', CallStatus::Connected)
+                        ->whereNull('call_purpose')
+                        ->whereNull('student_case_id');
+                }));
                 $visitBooked = $groupCounts((clone $base)->openPipelineLeads()->where('latest_visit_status', VisitStatus::VisitScheduled->value));
                 $campusVisited = $groupCounts((clone $base)->whereHas('student.visits', fn (Builder $v) => $v->realCampusVisits()));
                 $converted = $groupCounts((clone $base)->where(function (Builder $conv): void {
