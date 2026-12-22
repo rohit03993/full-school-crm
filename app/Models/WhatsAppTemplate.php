@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\WhatsAppTemplateAudience;
 use App\Support\WhatsAppTemplateParamMappingInferrer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,7 @@ class WhatsAppTemplate extends Model
         'param_mappings',
         'body',
         'is_active',
+        'crm_audience',
         'synced_at',
         'provider_meta',
     ];
@@ -27,6 +29,7 @@ class WhatsAppTemplate extends Model
             'param_count' => 'integer',
             'param_mappings' => 'array',
             'is_active' => 'boolean',
+            'crm_audience' => WhatsAppTemplateAudience::class,
             'synced_at' => 'datetime',
             'provider_meta' => 'array',
         ];

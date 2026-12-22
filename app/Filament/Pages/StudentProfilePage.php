@@ -1822,7 +1822,10 @@ class StudentProfilePage extends Page
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            \App\Enums\WhatsAppTemplateAudience::forStudent($this->record),
+        );
 
         if (! $template) {
             return;
@@ -1851,7 +1854,10 @@ class StudentProfilePage extends Page
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            \App\Enums\WhatsAppTemplateAudience::forStudent($this->record),
+        );
 
         if (! $template) {
             return;
@@ -1881,7 +1887,7 @@ class StudentProfilePage extends Page
                 'metaReplyText' => $this->metaReplyText,
                 'showMetaReplyAttachment' => $this->showMetaReplyAttachment,
                 'metaReplyAttachment' => $this->metaReplyAttachment,
-                'waTemplates' => $catalog->selectableTemplates(),
+                'waTemplates' => $catalog->selectableTemplates(\App\Enums\WhatsAppTemplateAudience::forStudent($this->record)),
                 'waTemplateSyncHint' => $this->whatsAppTemplateSyncHint($catalog),
                 'sendWhatsAppTemplateId' => $this->sendWhatsAppTemplateId,
                 'sendWhatsAppTemplateFields' => $this->sendWhatsAppTemplateFields,
@@ -2186,7 +2192,10 @@ class StudentProfilePage extends Page
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            \App\Enums\WhatsAppTemplateAudience::forStudent($this->record),
+        );
 
         if (! $template) {
             Notification::make()

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\MetaWhatsAppTemplates;
 
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
+use App\Enums\WhatsAppTemplateAudience;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Filament\Resources\MetaWhatsAppTemplates\Pages\CreateMetaWhatsAppTemplate;
 use App\Filament\Resources\MetaWhatsAppTemplates\Pages\EditMetaWhatsAppTemplate;
@@ -27,6 +28,7 @@ use App\Support\TestMarksWhatsAppTemplate;
 use App\Support\MetaWhatsAppTemplateBuilder;
 use App\Support\MetaWhatsAppTemplateVariableHelper;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -293,6 +295,13 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->required()
                 ->live()
                 ->helperText('Authentication is required for login OTP. CRM submits Meta’s Copy code OTP template — not a custom Utility body.'),
+            Select::make('crm_audience')
+                ->label('Who can use this template in CRM?')
+                ->options(WhatsAppTemplateAudience::options())
+                ->default(WhatsAppTemplateAudience::Both->value)
+                ->required()
+                ->native(false)
+                ->helperText('CRM-only filter: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Meta does not see this setting.'),
             Select::make('header_format')
                 ->label('Header')
                 ->options([
@@ -599,6 +608,13 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->label('Active for sending')
                 ->helperText('Only approved templates can be sent. Turn off to hide from campaign pickers.')
                 ->visible(fn (MetaWhatsAppTemplate $record): bool => strtoupper($record->status) === 'APPROVED'),
+            Select::make('crm_audience')
+                ->label('Who can use this template in CRM?')
+                ->options(WhatsAppTemplateAudience::options())
+                ->default(WhatsAppTemplateAudience::Both->value)
+                ->required()
+                ->native(false)
+                ->helperText('Filter template visibility in CRM: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Does not ask Meta for approval.'),
         ];
     }
 
@@ -650,6 +666,16 @@ class MetaWhatsAppTemplateResource extends Resource
                 IconColumn::make('is_active')
                     ->boolean()
                     ->label('Active'),
+                TextColumn::make('crm_audience')
+                    ->label('Team')
+                    ->badge()
+                    ->formatStateUsing(fn (mixed $state): string => $state instanceof WhatsAppTemplateAudience
+                        ? $state->shortLabel()
+                        : WhatsAppTemplateAudience::tryFrom((string) $state)?->shortLabel() ?? 'Both')
+                    ->color(fn (mixed $state): string => $state instanceof WhatsAppTemplateAudience
+                        ? $state->color()
+                        : WhatsAppTemplateAudience::tryFrom((string) $state)?->color() ?? 'gray')
+                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -658,11 +684,39 @@ class MetaWhatsAppTemplateResource extends Resource
                         'PENDING' => 'Pending',
                         'REJECTED' => 'Rejected',
                     ]),
+                SelectFilter::make('crm_audience')
+                    ->label('Team')
+                    ->options(WhatsAppTemplateAudience::options()),
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
                 EditAction::make(),
                 static::deleteTemplateAction(),
+            ])
+            ->toolbarActions([
+                BulkAction::make('setCrmAudience')
+                    ->label('Set team')
+                    ->icon(Heroicon::OutlinedUserGroup)
+                    ->form([
+                        Select::make('crm_audience')
+                            ->label('Who can use selected templates?')
+                            ->options(WhatsAppTemplateAudience::options())
+                            ->required()
+                            ->native(false),
+                    ])
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records, array $data): void {
+                        $audience = (string) ($data['crm_audience'] ?? WhatsAppTemplateAudience::Both->value);
+                        foreach ($records as $record) {
+                            /** @var MetaWhatsAppTemplate $record */
+                            $record->update(['crm_audience' => $audience]);
+                            static::mirrorMappingsToWhatsAppTemplate($record->refresh());
+                        }
+                        Notification::make()
+                            ->success()
+                            ->title('Team updated for '.$records->count().' template(s)')
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 
@@ -780,6 +834,7 @@ class MetaWhatsAppTemplateResource extends Resource
                     ['meta_language' => $record->language, 'source' => 'meta'],
                 ),
                 'is_active' => (bool) $record->is_active,
+                'crm_audience' => $record->crm_audience?->value ?? 'both',
                 'synced_at' => now(),
             ],
         );

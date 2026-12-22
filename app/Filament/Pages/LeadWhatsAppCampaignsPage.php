@@ -10,6 +10,7 @@ use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
 use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAudienceType;
+use App\Enums\WhatsAppTemplateAudience;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
@@ -131,7 +132,7 @@ class LeadWhatsAppCampaignsPage extends Page
                         ->maxLength(255),
                     Select::make('whatsapp_template_id')
                         ->label('WhatsApp template')
-                        ->options(fn (): array => app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions())
+                        ->options(fn (): array => app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions(WhatsAppTemplateAudience::Marketing))
                         ->searchable()
                         ->preload()
                         ->required()

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\WhatsAppTemplateAudience;
 use App\Support\MetaWhatsAppTemplateBuilder;
 use App\Support\MetaWhatsAppTemplateParser;
 use App\Support\WhatsAppTemplateParamMappingInferrer;
@@ -23,6 +24,7 @@ class MetaWhatsAppTemplate extends Model
         'components',
         'provider_meta',
         'is_active',
+        'crm_audience',
         'synced_at',
         'created_by_user_id',
     ];
@@ -35,6 +37,7 @@ class MetaWhatsAppTemplate extends Model
             'components' => 'array',
             'provider_meta' => 'array',
             'is_active' => 'boolean',
+            'crm_audience' => WhatsAppTemplateAudience::class,
             'synced_at' => 'datetime',
         ];
     }

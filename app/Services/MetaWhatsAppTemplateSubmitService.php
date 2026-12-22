@@ -95,6 +95,9 @@ class MetaWhatsAppTemplateSubmitService
 
         $language = (string) $payload['language'];
         $status = strtoupper((string) ($metaResponse['status'] ?? 'PENDING'));
+        $crmAudience = in_array((string) ($data['crm_audience'] ?? ''), ['marketing', 'academics', 'both'], true)
+            ? (string) $data['crm_audience']
+            : 'both';
 
         $template = MetaWhatsAppTemplate::query()->updateOrCreate(
             ['name' => $name, 'language' => $language],
@@ -112,6 +115,7 @@ class MetaWhatsAppTemplateSubmitService
                     'header_format' => $headerFormat,
                 ],
                 'is_active' => $status === 'APPROVED',
+                'crm_audience' => $crmAudience,
                 'synced_at' => now(),
             ],
         );
@@ -211,6 +215,7 @@ class MetaWhatsAppTemplateSubmitService
                     ['meta_language' => $template->language, 'source' => 'meta'],
                 ),
                 'is_active' => true,
+                'crm_audience' => $template->crm_audience?->value ?? 'both',
                 'synced_at' => now(),
             ],
         );

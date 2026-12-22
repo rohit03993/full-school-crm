@@ -114,7 +114,7 @@ class WhatsAppCampaignResource extends Resource
                         ->helperText('Auto-generated as YYYY-MM-DD-001. Edit if needed.'),
                     Select::make('whatsapp_template_id')
                         ->label('WhatsApp template')
-                        ->options(fn (): array => app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions())
+                        ->options(fn (): array => app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions(\App\Enums\WhatsAppTemplateAudience::Academics))
                         ->searchable()
                         ->preload()
                         ->required()

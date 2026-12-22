@@ -365,7 +365,7 @@ class ParentFeeNoticeService
      */
     public function templateOptions(): array
     {
-        $all = $this->templates->selectableTemplateOptions();
+        $all = $this->templates->selectableTemplateOptions(\App\Enums\WhatsAppTemplateAudience::Academics);
 
         $preferred = collect($all)
             ->filter(function (string $label, int $id): bool {

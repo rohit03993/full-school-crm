@@ -101,9 +101,14 @@ class EditMetaWhatsAppTemplate extends EditRecord
                 $isActive = (bool) $record->is_active;
             }
 
+            $crmAudience = array_key_exists('crm_audience', $data) && filled($data['crm_audience'])
+                ? (string) $data['crm_audience']
+                : ($record->crm_audience?->value ?? 'both');
+
             $record->update([
                 'param_mappings' => $mappings,
                 'is_active' => $isActive,
+                'crm_audience' => $crmAudience,
             ]);
         } catch (InvalidArgumentException $exception) {
             Notification::make()

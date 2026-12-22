@@ -64,6 +64,7 @@ class MetaWhatsAppTemplateSyncService
 
             $inferredMappings = WhatsAppTemplateParamMappingInferrer::infer($bodyVariables, $paramCount, $name);
             $paramMappings = $this->resolveParamMappings($existing, $inferredMappings, $paramCount);
+            $crmAudience = $existing?->crm_audience?->value ?? 'both';
 
             MetaWhatsAppTemplate::query()->updateOrCreate(
                 ['name' => $name, 'language' => $language],
@@ -82,6 +83,7 @@ class MetaWhatsAppTemplateSyncService
                     ],
                     'param_mappings' => $paramMappings,
                     'is_active' => $status === 'APPROVED',
+                    'crm_audience' => $crmAudience,
                     'synced_at' => now(),
                 ],
             );
@@ -105,6 +107,7 @@ class MetaWhatsAppTemplateSyncService
                             'header_format' => $headerFormat,
                         ],
                         'is_active' => true,
+                        'crm_audience' => $crmAudience,
                         'synced_at' => now(),
                     ],
                 );

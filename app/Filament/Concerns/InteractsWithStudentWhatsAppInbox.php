@@ -108,7 +108,10 @@ trait InteractsWithStudentWhatsAppInbox
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            \App\Enums\WhatsAppTemplateAudience::forStudent($student),
+        );
 
         if (! $template) {
             return;
@@ -137,7 +140,11 @@ trait InteractsWithStudentWhatsAppInbox
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $student = $this->whatsAppMessageStudent();
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            $student ? \App\Enums\WhatsAppTemplateAudience::forStudent($student) : null,
+        );
 
         if (! $template) {
             return;
@@ -170,7 +177,9 @@ trait InteractsWithStudentWhatsAppInbox
                 'metaReplyText' => $this->metaReplyText,
                 'showMetaReplyAttachment' => $this->showMetaReplyAttachment,
                 'metaReplyAttachment' => $this->metaReplyAttachment,
-                'waTemplates' => $student ? $catalog->selectableTemplates() : collect(),
+                'waTemplates' => $student
+                    ? $catalog->selectableTemplates(\App\Enums\WhatsAppTemplateAudience::forStudent($student))
+                    : collect(),
                 'waTemplateSyncHint' => $student ? $this->whatsAppTemplateSyncHint($catalog) : null,
                 'sendWhatsAppTemplateId' => $this->sendWhatsAppTemplateId,
                 'sendWhatsAppTemplateFields' => $this->sendWhatsAppTemplateFields,
@@ -541,7 +550,10 @@ trait InteractsWithStudentWhatsAppInbox
             return;
         }
 
-        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate((int) $this->sendWhatsAppTemplateId);
+        $template = app(WhatsAppTemplateCatalog::class)->findSelectableTemplate(
+            (int) $this->sendWhatsAppTemplateId,
+            \App\Enums\WhatsAppTemplateAudience::forStudent($student),
+        );
 
         if (! $template) {
             Notification::make()

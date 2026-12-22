@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\WhatsAppTemplateAudience;
 use App\Models\MetaWhatsAppTemplate;
 use App\Models\WhatsAppTemplate;
 use App\Support\MetaWhatsAppTemplateParser;
@@ -19,9 +20,9 @@ class WhatsAppTemplateCatalog
      *
      * @return Collection<int, WhatsAppTemplate>
      */
-    public function selectableTemplates(): Collection
+    public function selectableTemplates(?WhatsAppTemplateAudience $audience = null): Collection
     {
-        $templates = $this->baseQuery()->get();
+        $templates = $this->baseQuery($audience)->get();
 
         if ($templates->isEmpty()) {
             return $templates;
@@ -55,9 +56,9 @@ class WhatsAppTemplateCatalog
     /**
      * @return array<int, string>
      */
-    public function selectableTemplateOptions(): array
+    public function selectableTemplateOptions(?WhatsAppTemplateAudience $audience = null): array
     {
-        return $this->selectableTemplates()
+        return $this->selectableTemplates($audience)
             ->mapWithKeys(fn (WhatsAppTemplate $template): array => [
                 $template->id => $template->name.' ('.(int) $template->param_count.' param'
                     .((int) $template->param_count === 1 ? '' : 's').')',
@@ -65,9 +66,9 @@ class WhatsAppTemplateCatalog
             ->all();
     }
 
-    public function findSelectableTemplate(int $id): ?WhatsAppTemplate
+    public function findSelectableTemplate(int $id, ?WhatsAppTemplateAudience $audience = null): ?WhatsAppTemplate
     {
-        return $this->baseQuery()->whereKey($id)->first();
+        return $this->baseQuery($audience)->whereKey($id)->first();
     }
 
     public function headerFormatForName(string $name): ?string
@@ -136,11 +137,15 @@ class WhatsAppTemplateCatalog
         return $this->orphanedLocalTemplateNames();
     }
 
-    protected function baseQuery(): Builder
+    protected function baseQuery(?WhatsAppTemplateAudience $audience = null): Builder
     {
         $query = WhatsAppTemplate::query()
             ->where('is_active', true)
             ->orderBy('name');
+
+        if ($audience !== null && $audience !== WhatsAppTemplateAudience::Both) {
+            $query->whereIn('crm_audience', $audience->allowedValues());
+        }
 
         if ($this->resolver->isMetaActive()) {
             $metaNames = $this->metaReadyTemplateNames();
