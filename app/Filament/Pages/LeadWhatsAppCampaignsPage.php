@@ -123,6 +123,7 @@ class LeadWhatsAppCampaignsPage extends Page
         return $schema->components([
             Section::make('1. Message')
                 ->description('Bulk lead messages use a Meta-approved template.')
+                ->icon(Heroicon::OutlinedChatBubbleBottomCenterText)
                 ->schema([
                     TextInput::make('name')
                         ->label('Campaign name')
@@ -177,9 +178,11 @@ class LeadWhatsAppCampaignsPage extends Page
                         ->required(fn (Get $get): bool => in_array($this->headerFormat($get('whatsapp_template_id')), ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
                         ->dehydrated(false)
                         ->columnSpanFull(),
-                ]),
+                ])
+                ->columns(2),
             Section::make('2. Which leads')
                 ->description('Target open leads by source, stream, city, status, school, class, or specific numbers.')
+                ->icon(Heroicon::OutlinedFunnel)
                 ->schema([
                     Select::make('lead_source')
                         ->label('Lead source')
@@ -241,7 +244,8 @@ class LeadWhatsAppCampaignsPage extends Page
                         ])
                         ->required()
                         ->native(false)
-                        ->live(),
+                        ->live()
+                        ->columnSpanFull(),
                     Select::make('enquiry_ids')
                         ->label('Selected leads')
                         ->multiple()
@@ -266,14 +270,19 @@ class LeadWhatsAppCampaignsPage extends Page
                         ->content(fn (Get $get): HtmlString => $this->estimateHtml($get))
                         ->columnSpanFull(),
                 ])
-                ->columns(2),
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 3]),
             Section::make('3. Template details')
+                ->description('Fill the fields below once. They apply to every lead in this campaign.')
+                ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                 ->schema(fn (Get $get): array => WhatsAppCampaignFormHelper::messageDetailFields(
                     filled($get('whatsapp_template_id')) ? (int) $get('whatsapp_template_id') : null,
                 ))
+                ->key(fn (Get $get): string => 'lead-message-details-'.($get('whatsapp_template_id') ?? 'none'))
                 ->visible(fn (Get $get): bool => filled($get('whatsapp_template_id')))
                 ->columns(2),
             Section::make('4. Send')
+                ->description('Start sending immediately or save as a draft to review first.')
+                ->icon(Heroicon::OutlinedPaperAirplane)
                 ->schema([
                     Toggle::make('send_immediately')
                         ->label('Send immediately')
@@ -568,10 +577,23 @@ class LeadWhatsAppCampaignsPage extends Page
             'lead_mobiles' => $get('lead_mobiles'),
         ]));
 
+        $tone = $count > 0
+            ? 'border-amber-200/90 bg-gradient-to-r from-amber-50 to-orange-50/60 text-slate-800 dark:border-amber-500/20 dark:from-amber-500/10 dark:to-orange-500/10 dark:text-slate-100'
+            : 'border-dashed border-slate-300 bg-slate-50 text-slate-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-400';
+
+        $numTone = $count > 0
+            ? 'text-amber-700 dark:text-amber-300'
+            : 'text-slate-500 dark:text-slate-400';
+
+        $sub = $count > 0
+            ? '<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Only open leads with a valid mobile number are included.</p>'
+            : '<p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Adjust your filters or selection above to match leads.</p>';
+
         return new HtmlString(
-            '<div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-slate-800">'
-            .'<strong class="text-2xl tabular-nums text-amber-800">'.$count.'</strong>'
-            .' lead'.($count === 1 ? '' : 's').' will receive this message'
+            '<div class="rounded-xl border px-4 py-3 '.$tone.'">'
+            .'<p class="text-sm"><strong class="text-2xl tabular-nums '.$numTone.'">'.$count.'</strong>'
+            .' lead'.($count === 1 ? '' : 's').' will receive this message</p>'
+            .$sub
             .'</div>'
         );
     }

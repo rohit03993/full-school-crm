@@ -1,10 +1,30 @@
 <div wire:poll.5s="refreshProgress" class="space-y-4 pb-24 lg:pb-6">
+  @php
+    $total = max(0, (int) $campaign->total_recipients);
+    $sent = max(0, (int) $campaign->sent_count);
+    $failed = max(0, (int) $campaign->failed_count);
+    $pending = max(0, $total - $sent - $failed);
+    $pct = $total > 0 ? (int) min(100, round((($sent + $failed) / $total) * 100)) : 0;
+  @endphp
+
   <x-crm.stat-tiles :stats="[
-    ['label' => 'Leads', 'value' => $campaign->total_recipients, 'tone' => 'primary'],
-    ['label' => 'Sent', 'value' => $campaign->sent_count, 'tone' => 'success'],
-    ['label' => 'Failed', 'value' => $campaign->failed_count, 'tone' => 'warning'],
-    ['label' => 'Pending', 'value' => max(0, (int) $campaign->total_recipients - (int) $campaign->sent_count - (int) $campaign->failed_count), 'tone' => 'warning'],
+    ['label' => 'Leads', 'value' => $total, 'tone' => 'primary'],
+    ['label' => 'Sent', 'value' => $sent, 'tone' => 'success'],
+    ['label' => 'Failed', 'value' => $failed, 'tone' => 'warning'],
+    ['label' => 'Pending', 'value' => $pending, 'tone' => 'warning'],
   ]" />
+
+  @if ($total > 0)
+    <div class="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs dark:border-white/10 dark:bg-slate-900">
+      <div class="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+        <span>Delivery progress</span>
+        <span class="tabular-nums font-semibold">{{ $pct }}% ({{ $sent + $failed }} / {{ $total }})</span>
+      </div>
+      <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+        <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: {{ $pct }}%"></div>
+      </div>
+    </div>
+  @endif
 
   <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-slate-900">
     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Template</p>

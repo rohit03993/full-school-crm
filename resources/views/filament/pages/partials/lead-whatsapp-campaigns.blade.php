@@ -4,7 +4,12 @@
 
 <div class="mt-6 space-y-3">
   <div class="flex items-center justify-between px-1">
-    <p class="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">Recent lead campaigns</p>
+    <div class="flex items-center gap-2">
+      <p class="text-xs font-semibold uppercase tracking-[0.06em] text-slate-600 dark:text-slate-300">Recent lead campaigns</p>
+      @if ($campaigns->isNotEmpty())
+        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">{{ $campaigns->count() }}</span>
+      @endif
+    </div>
     <p class="text-[11px] text-slate-400 dark:text-slate-500">Newest first</p>
   </div>
 

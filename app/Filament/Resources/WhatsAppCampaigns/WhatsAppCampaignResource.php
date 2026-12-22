@@ -104,6 +104,7 @@ class WhatsAppCampaignResource extends Resource
         return $schema->components([
             Section::make('1. Template')
                 ->description('Choose the WhatsApp message to send. Student name, roll number, and batch are filled automatically per recipient.')
+                ->icon(Heroicon::OutlinedChatBubbleBottomCenterText)
                 ->schema([
                     TextInput::make('name')
                         ->label('Campaign name')
@@ -164,9 +165,10 @@ class WhatsAppCampaignResource extends Resource
                         ->dehydrated(false)
                         ->columnSpanFull(),
                 ])
-                ->columns(1),
+                ->columns(2),
             Section::make('2. Audience')
                 ->description('Tick one or more classes. For batches, tick every batch that should get the message. Only students with a mobile number are included. A student in two chosen classes is messaged once.')
+                ->icon(Heroicon::OutlinedUsers)
                 ->schema([
                     Select::make('audience_type')
                         ->label('Send to')
@@ -263,6 +265,7 @@ class WhatsAppCampaignResource extends Resource
                 ->visible(fn (Get $get): bool => filled($get('whatsapp_template_id'))),
             Section::make('3. Campaign details')
                 ->description('Fill the fields below once. They apply to every message in this campaign.')
+                ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                 ->schema(fn (Get $get): array => WhatsAppCampaignFormHelper::messageDetailFields(
                     filled($get('whatsapp_template_id')) ? (int) $get('whatsapp_template_id') : null,
                 ))
@@ -271,6 +274,7 @@ class WhatsAppCampaignResource extends Resource
                 ->visible(fn (Get $get): bool => filled($get('whatsapp_template_id'))),
             Section::make('4. Send')
                 ->description('Review the summary below, then create the campaign. Large sends may take a few minutes to finish.')
+                ->icon(Heroicon::OutlinedPaperAirplane)
                 ->schema([
                     Toggle::make('send_immediately')
                         ->label('Send immediately after create')
