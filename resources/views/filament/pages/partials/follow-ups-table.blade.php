@@ -24,7 +24,7 @@
                     <tr>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Follow-up</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Student</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Course</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ ($showLeadClass ?? true) ? 'Class' : 'Course' }}</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Visit</th>
                         @if ($canViewAllFollowUps ?? false)
                             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Staff</th>
@@ -57,8 +57,10 @@
                                 />
                                 <p class="text-xs text-gray-500 dark:text-gray-400"><x-crm.student-mobile :mobile="$visit->student?->mobile" /></p>
                             </td>
-                            <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Course">
-                                {{ $visit->enquiry?->course?->name ?? 'Not decided' }}
+                            <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="{{ ($showLeadClass ?? true) ? 'Class' : 'Course' }}">
+                                {{ ($showLeadClass ?? true)
+                                    ? ($visit->enquiry?->leadClassLabel() ?? '—')
+                                    : ($visit->student?->activeEnrollment?->course?->name ?? $visit->enquiry?->course?->name ?? '—') }}
                             </td>
                             <td class="px-4 py-3" data-label="Visit">
                                 <p class="text-sm text-gray-700 dark:text-gray-300">{{ $visit->visit_date?->format('d M Y') ?? '—' }}</p>

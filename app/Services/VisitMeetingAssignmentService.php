@@ -61,7 +61,7 @@ class VisitMeetingAssignmentService
             $this->notifyAssignedStaff($assignment);
             $this->flushCaches($assignedTo->id);
 
-            return $assignment->load(['student', 'enquiry.course', 'assignedTo', 'assignedBy']);
+            return $assignment->load(['student', 'enquiry.course', 'enquiry.classTag', 'assignedTo', 'assignedBy']);
         });
     }
 
@@ -158,7 +158,7 @@ class VisitMeetingAssignmentService
 
             $this->flushCaches($assignment->assigned_to_user_id);
 
-            return $assignment->fresh(['student', 'enquiry.course', 'assignedTo', 'assignedBy', 'resultingVisit']);
+            return $assignment->fresh(['student', 'enquiry.course', 'enquiry.classTag', 'assignedTo', 'assignedBy', 'resultingVisit']);
         });
     }
 
@@ -167,7 +167,7 @@ class VisitMeetingAssignmentService
         return VisitMeetingAssignment::query()
             ->where('student_id', $student->id)
             ->where('status', VisitMeetingAssignmentStatus::Open)
-            ->with(['assignedTo', 'assignedBy', 'enquiry.course'])
+            ->with(['assignedTo', 'assignedBy', 'enquiry.course', 'enquiry.classTag'])
             ->latest('id')
             ->first();
     }
@@ -240,7 +240,7 @@ class VisitMeetingAssignmentService
     ): LengthAwarePaginator {
         $query = VisitMeetingAssignment::query()
             ->where('assigned_to_user_id', $staff->id)
-            ->with(['student.activeEnrollment', 'enquiry.course', 'assignedBy', 'resultingVisit']);
+            ->with(['student.activeEnrollment', 'enquiry.course', 'enquiry.classTag', 'assignedBy', 'resultingVisit']);
 
         if ($statusFilter === 'closed') {
             $query->where('status', VisitMeetingAssignmentStatus::Closed)->orderByDesc('closed_at');

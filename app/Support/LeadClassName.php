@@ -107,4 +107,51 @@ final class LeadClassName
 
         return mb_strtolower($normalized);
     }
+
+    public static function isClassNumber(?string $raw): bool
+    {
+        $normalized = self::normalize($raw);
+
+        return ctype_digit($normalized) && (int) $normalized >= 1 && (int) $normalized <= 12;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function variants(?string $raw): array
+    {
+        $normalized = self::normalize($raw);
+
+        if ($normalized === '') {
+            return [];
+        }
+
+        if (! self::isClassNumber($normalized)) {
+            return array_values(array_unique([$normalized, trim((string) $raw)]));
+        }
+
+        $number = (int) $normalized;
+        $roman = array_search($number, self::ROMAN, true);
+        $words = array_keys(self::WORDS, $number, true);
+
+        $values = [
+            (string) $number,
+            str_pad((string) $number, 2, '0', STR_PAD_LEFT),
+            'Class '.$number,
+            'class '.$number,
+        ];
+
+        if (is_string($roman)) {
+            $values[] = strtoupper($roman);
+            $values[] = $roman;
+            $values[] = 'Class '.strtoupper($roman);
+        }
+
+        foreach ($words as $word) {
+            $values[] = $word;
+            $values[] = 'class '.$word;
+        }
+
+        return array_values(array_unique($values));
+    }
 }

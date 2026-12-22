@@ -72,6 +72,8 @@ class MyLeadsService
                     ),
                 ]),
                 'course',
+                'classTag',
+                'schoolTag',
                 'meetingWith',
                 'callingAssignedBy',
             ]);
@@ -83,7 +85,7 @@ class MyLeadsService
     public function closedBaseQuery(User $staff): Builder
     {
         return $this->closedCountBaseQuery($staff)
-            ->with(['student.lastCall.staff', 'student.activeEnrollment', 'course', 'meetingWith', 'callingAssignedBy']);
+            ->with(['student.lastCall.staff', 'student.activeEnrollment', 'course', 'classTag', 'schoolTag', 'meetingWith', 'callingAssignedBy']);
     }
 
     /**

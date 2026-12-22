@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\LeadSource;
 use App\Enums\VisitStatus;
 use App\Enums\VisitType;
+use App\Support\LeadClassName;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -78,6 +79,21 @@ class Enquiry extends Model
     public function classTag(): BelongsTo
     {
         return $this->belongsTo(LeadTag::class, 'lead_class_tag_id');
+    }
+
+    public function leadClassLabel(): string
+    {
+        $meta = is_array($this->leadsquared_meta) ? $this->leadsquared_meta : [];
+        $classVal = $this->classTag?->name
+            ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
+
+        if (! filled($classVal)) {
+            return '—';
+        }
+
+        $label = LeadClassName::display((string) $classVal);
+
+        return $label !== '' ? $label : '—';
     }
 
     public function leadImport(): BelongsTo

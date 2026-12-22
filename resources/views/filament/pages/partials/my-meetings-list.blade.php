@@ -117,9 +117,9 @@
                             @if ($assignment->enquiry)
                                 <span class="font-mono font-semibold text-gray-700 dark:text-gray-300">{{ $assignment->enquiry->enquiry_number }}</span>
                             @endif
-                            @if ($assignment->enquiry?->course)
+                            @if ($assignment->enquiry && $assignment->enquiry->leadClassLabel() !== '—')
                                 <span class="text-gray-300 dark:text-gray-600">·</span>
-                                <span class="truncate">{{ $assignment->enquiry->course->name }}</span>
+                                <span class="truncate">{{ $assignment->enquiry->leadClassLabel() }}</span>
                             @endif
                             <span class="text-gray-300 dark:text-gray-600">·</span>
                             <span>From {{ $assignment->assignedBy?->name ?? 'Staff' }}</span>

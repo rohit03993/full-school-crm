@@ -142,7 +142,7 @@ class CallReportService
     public function calls(array $filters, User $viewer, ?int $perPage = null, ?int $page = null): LengthAwarePaginator
     {
         $query = $this->filteredQuery($filters, $viewer)
-            ->with(['student', 'staff', 'enquiry.course'])
+            ->with(['student', 'staff', 'enquiry.course', 'enquiry.classTag'])
             ->orderByDesc('called_at');
 
         $perPage = $perPage ?? CrmPagination::PER_PAGE;

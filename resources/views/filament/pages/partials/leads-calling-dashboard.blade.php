@@ -247,7 +247,7 @@
                         <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-white/5 dark:text-slate-400">
                             <tr>
                                 <th class="whitespace-nowrap px-4 py-3 text-left">Lead</th>
-                                <th class="whitespace-nowrap px-4 py-3 text-left">Course</th>
+                                <th class="whitespace-nowrap px-4 py-3 text-left">Class</th>
                                 <th class="whitespace-nowrap px-4 py-3 text-left">Source</th>
                                 <th class="whitespace-nowrap px-4 py-3 text-left">Scheduled / Follow-up</th>
                                 <th class="whitespace-nowrap px-4 py-3 text-left">Assigned Caller</th>
@@ -429,7 +429,7 @@
                             <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-white/5">
                                 <tr>
                                     <th class="whitespace-nowrap px-4 py-3 text-left">Lead</th>
-                                    <th class="whitespace-nowrap px-4 py-3 text-left">Course</th>
+                                    <th class="whitespace-nowrap px-4 py-3 text-left">Class</th>
                                     <th class="whitespace-nowrap px-4 py-3 text-left">Source</th>
                                     <th class="whitespace-nowrap px-4 py-3 text-left">Assigned Caller</th>
                                     <th class="whitespace-nowrap px-4 py-3 text-left">{{ $slaMode === 'overdue' ? 'Overdue Since' : 'Assigned Since' }}</th>

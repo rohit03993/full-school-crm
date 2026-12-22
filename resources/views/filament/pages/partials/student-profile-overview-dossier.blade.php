@@ -68,7 +68,7 @@
                 @foreach ($enquiries as $enquiry)
                     <div class="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <div class="min-w-0">
-                            <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $enquiry->course?->name ?? 'Course not selected' }}</p>
+                            <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $enquiry->leadClassLabel() !== '—' ? $enquiry->leadClassLabel() : ($enquiry->schoolTag?->name ?: 'Lead') }}</p>
                             <p class="mt-0.5 font-mono text-xs text-primary-600 dark:text-primary-400">{{ $enquiry->enquiry_number }}</p>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                 {{ $enquiry->lead_source?->label() }} · {{ $enquiry->created_at?->format('d M Y') }}

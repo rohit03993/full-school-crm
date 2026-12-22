@@ -322,7 +322,7 @@ class FollowUpWorklistService
     protected function visitBaseQuery(User $viewer): Builder
     {
         return $this->visitCountQuery($viewer)
-            ->with(['student', 'enquiry.course', 'staff', 'enquiry.meetingWith']);
+            ->with(['student', 'enquiry.course', 'enquiry.classTag', 'staff', 'enquiry.meetingWith']);
     }
 
     /**
@@ -350,7 +350,7 @@ class FollowUpWorklistService
     protected function leadVisitBaseQuery(User $viewer): Builder
     {
         return $this->leadVisitCountQuery($viewer)
-            ->with(['student', 'enquiry.course', 'staff', 'enquiry.meetingWith']);
+            ->with(['student', 'enquiry.course', 'enquiry.classTag', 'staff', 'enquiry.meetingWith']);
     }
 
     /**
@@ -463,6 +463,7 @@ class FollowUpWorklistService
                 'lastCall.staff',
                 'enquiries' => fn ($query) => $query->latest()->limit(1),
                 'enquiries.course',
+                'enquiries.classTag',
                 'enquiries.meetingWith',
             ]);
     }

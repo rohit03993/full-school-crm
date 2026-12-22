@@ -454,8 +454,8 @@
                                         <span class="text-sm font-semibold text-gray-950 dark:text-white">{{ $call->student?->name ?? '—' }}</span>
                                     @endif
                                     <p class="text-xs text-gray-500 dark:text-gray-400"><x-crm.student-mobile :mobile="$call->student?->mobile" /></p>
-                                    @if ($call->enquiry?->course)
-                                        <p class="mt-0.5 text-xs text-gray-400">{{ $call->enquiry->course->name }}</p>
+                                    @if ($call->enquiry && $call->enquiry->leadClassLabel() !== '—')
+                                        <p class="mt-0.5 text-xs text-gray-400">{{ $call->enquiry->leadClassLabel() }}</p>
                                     @endif
                                 </td>
                                 <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Caller">

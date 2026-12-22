@@ -120,9 +120,13 @@
 
                         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
                             <span class="font-mono font-semibold text-gray-700 dark:text-gray-300">{{ $enquiry->enquiry_number }}</span>
-                            @if ($enquiry->course)
+                            @if ($enquiry->leadClassLabel() !== '—')
                                 <span class="text-gray-300 dark:text-gray-600">·</span>
-                                <span class="truncate">{{ $enquiry->course->name }}</span>
+                                <span class="truncate">{{ $enquiry->leadClassLabel() }}</span>
+                            @endif
+                            @if ($enquiry->schoolTag?->name)
+                                <span class="text-gray-300 dark:text-gray-600">·</span>
+                                <span class="truncate">{{ $enquiry->schoolTag->name }}</span>
                             @endif
                             @if ($enquiry->latest_visit_status)
                                 <span class="text-gray-300 dark:text-gray-600">·</span>

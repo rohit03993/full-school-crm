@@ -24,7 +24,7 @@
                     <tr>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Callback</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Student</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Course</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ ($assigneeFromLastCall ?? false) ? 'Course' : 'Class' }}</th>
                         @if ($canViewAllFollowUps ?? false)
                             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Assigned to</th>
                         @endif
@@ -40,8 +40,8 @@
                             $isDueToday = $followUpAt?->isToday();
                             $enquiry = $student->enquiries->first();
                             $courseName = ($assigneeFromLastCall ?? false)
-                                ? ($student->activeEnrollment?->course?->name ?? $enquiry?->course?->name)
-                                : $enquiry?->course?->name;
+                                ? ($student->activeEnrollment?->course?->name ?? $enquiry?->leadClassLabel())
+                                : $enquiry?->leadClassLabel();
                         @endphp
                         <tr class="hover:bg-gray-50/80 dark:hover:bg-white/5">
                             <td class="crm-responsive-table__wide whitespace-nowrap px-4 py-3" data-label="Callback">
@@ -61,8 +61,8 @@
                                 />
                                 <p class="text-xs text-gray-500 dark:text-gray-400"><x-crm.student-mobile :mobile="$student->mobile" /></p>
                             </td>
-                            <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Course">
-                                {{ $courseName ?? 'Not decided' }}
+                            <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="{{ ($assigneeFromLastCall ?? false) ? 'Course' : 'Class' }}">
+                                {{ $courseName ?? '—' }}
                             </td>
                             @if ($canViewAllFollowUps ?? false)
                                 @php

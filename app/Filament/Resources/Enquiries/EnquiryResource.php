@@ -113,7 +113,7 @@ class EnquiryResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
-            ->searchPlaceholder('Name, mobile, caller, city, stream, or enquiry no.')
+            ->searchPlaceholder('Name, mobile, father, address, school, class, or enquiry no.')
             ->columns([
                 TextColumn::make('enquiry_number')
                     ->label('Enquiry No.')
@@ -135,13 +135,18 @@ class EnquiryResource extends Resource
                                 ->orWhereHas('student', function (Builder $student) use ($term, $digits): void {
                                     $student->where('name', 'like', $term)
                                         ->orWhere('father_name', 'like', $term)
-                                        ->orWhere('city', 'like', $term);
+                                        ->orWhere('city', 'like', $term)
+                                        ->orWhere('address', 'like', $term)
+                                        ->orWhere('email', 'like', $term);
 
                                     if (strlen($digits) >= 4) {
                                         $student->orWhere('mobile', 'like', '%'.$digits.'%')
                                             ->orWhere('alternate_mobile', 'like', '%'.$digits.'%');
                                     }
                                 })
+                                ->orWhere('excel_source_name', 'like', $term)
+                                ->orWhereHas('schoolTag', fn (Builder $school): Builder => $school->where('name', 'like', $term))
+                                ->orWhereHas('classTag', fn (Builder $class): Builder => $class->where('name', 'like', $term))
                                 ->orWhereHas('meetingWith', fn (Builder $staff): Builder => $staff->where('name', 'like', $term));
                         });
                     })
@@ -171,7 +176,7 @@ class EnquiryResource extends Resource
                     ->label('Class')
                     ->placeholder('—')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): string => LeadClassName::normalize($state) ?: '—')
+                    ->state(fn (Enquiry $record): string => $record->leadClassLabel())
                     ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('class')),
                 TextColumn::make('student.city')
                     ->label('City')
@@ -209,12 +214,6 @@ class EnquiryResource extends Resource
                     ->color('info')
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('course_display')
-                    ->label('Course / Class')
-                    ->state(fn (Enquiry $record): string => self::formatCourseOrStreamLabel($record))
-                    ->description(fn (Enquiry $record): ?string => self::formatCourseSubtitle($record))
-                    ->limit(32)
-                    ->toggleable(),
                 TextColumn::make('meta_contact_source')
                     ->label('Contact Source')
                     ->state(fn (Enquiry $record): ?string => $record->leadsquared_meta['contact_source'] ?? $record->leadsquared_meta['contact_origin'] ?? null)
@@ -429,15 +428,13 @@ class EnquiryResource extends Resource
                     )),
                 SelectFilter::make('lead_class_tag_id')
                     ->label('Class')
-                    ->options(function (): array {
-                        return LeadTag::query()
-                            ->where('kind', LeadTagKind::ClassName->value)
-                            ->get()
-                            ->sortBy(fn (LeadTag $tag): string => LeadClassName::sortKey($tag->name))
-                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => LeadClassName::display($tag->name)])
-                            ->all();
-                    })
-                    ->searchable(),
+                    ->native(false)
+                    ->options(fn (): array => self::classFilterOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $inner): Builder => self::constrainToClass($inner, (string) $data['value']),
+                    )),
                 SelectFilter::make('city')
                     ->label('City')
                     ->options(fn (): array => self::distinctCityOptions())
@@ -591,11 +588,6 @@ class EnquiryResource extends Resource
                             ->where('meeting_with_user_id', $data['value'])
                             ->whereNotNull('calling_assigned_at'),
                     )),
-                SelectFilter::make('course_id')
-                    ->label('Course')
-                    ->relationship('course', 'name')
-                    ->searchable()
-                    ->preload(),
                 TernaryFilter::make('has_school')
                     ->label('School availability')
                     ->native(false)
@@ -735,10 +727,29 @@ class EnquiryResource extends Resource
                 ->stickyModalHeader()
                 ->stickyModalFooter()
                 ->modalHeading('Filter Leads')
-                ->modalDescription('Combine any filters below and tap Apply filters. Works with Assign this filter too.')
+                ->modalDescription('These filters use lead details only: class, school, Excel source, address, calling, and status.')
                 ->modalIcon(Heroicon::OutlinedFunnel)
                 ->modalIconColor('primary'))
             ->filtersFormSchema(fn (array $filters): array => [
+                Section::make('Lead details')
+                    ->description('Class 8, VIII, and eight are the same class.')
+                    ->icon(Heroicon::OutlinedUserCircle)
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        $filters['lead_class_tag_id'],
+                        $filters['lead_school_tag_id'],
+                        $filters['excel_source_name'],
+                        $filters['student_address'],
+                        $filters['city'],
+                        $filters['student_name'],
+                        $filters['father_name'],
+                        $filters['student_mobile'],
+                        $filters['student_email'],
+                        $filters['student_state'],
+                        $filters['student_pincode'],
+                        $filters['has_school'],
+                    ]),
                 Section::make('Calling & Source')
                     ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                     ->compact()
@@ -747,22 +758,20 @@ class EnquiryResource extends Resource
                         $filters['assigned_for_calling'],
                         $filters['meeting_with_user_id'],
                         $filters['lead_source'],
-                        $filters['excel_source_name'],
-                        $filters['on_leadsquared'],
-                        $filters['central_team_sub_source'],
                         $filters['latest_visit_status'],
+                        $filters['website_form_id'],
+                        $filters['meeting_for'],
                     ]),
-                Section::make('Academic & Location')
-                    ->icon(Heroicon::OutlinedAcademicCap)
+                Section::make('Central Team')
+                    ->description('Use these only for Central Team leads.')
+                    ->icon(Heroicon::OutlinedFunnel)
                     ->compact()
+                    ->collapsed()
                     ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
+                        $filters['on_leadsquared'],
                         $filters['central_team_stream'],
-                        $filters['lead_class_tag_id'],
-                        $filters['course_id'],
-                        $filters['city'],
-                        $filters['lead_school_tag_id'],
-                        $filters['has_school'],
+                        $filters['central_team_sub_source'],
                     ]),
                 Section::make('Date Ranges')
                     ->icon(Heroicon::OutlinedCalendarDays)
@@ -771,22 +780,6 @@ class EnquiryResource extends Resource
                     ->schema([
                         $filters['lead_created_at'],
                         $filters['modified_at'],
-                    ]),
-                Section::make('Lead details')
-                    ->description('Filter by the details saved on the lead, including Excel address and father name.')
-                    ->icon(Heroicon::OutlinedUserCircle)
-                    ->compact()
-                    ->columns(['default' => 1, 'sm' => 2])
-                    ->schema([
-                        $filters['student_name'],
-                        $filters['father_name'],
-                        $filters['student_mobile'],
-                        $filters['student_address'],
-                        $filters['student_email'],
-                        $filters['student_state'],
-                        $filters['student_pincode'],
-                        $filters['website_form_id'],
-                        $filters['meeting_for'],
                     ]),
             ])
             ->toolbarActions([
@@ -1014,59 +1007,6 @@ class EnquiryResource extends Resource
         return min(CallLogService::MAX_NOT_CONNECTED_ATTEMPTS, max(0, $count));
     }
 
-    protected static function formatCourseOrStreamLabel(Enquiry $record): string
-    {
-        $courseName = trim((string) ($record->course?->name ?? ''));
-        $isUndecided = $courseName === '' || strcasecmp($courseName, 'Course Not Decided') === 0;
-
-        if (! $isUndecided) {
-            return $courseName;
-        }
-
-        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
-        $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
-        $classVal = $record->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
-        $classLabel = filled($classVal) ? LeadClassName::display((string) $classVal) : null;
-
-        $bits = array_filter([$stream, $classLabel]);
-
-        if ($bits !== []) {
-            return implode(' · ', $bits);
-        }
-
-        return 'Not decided';
-    }
-
-    protected static function formatCourseSubtitle(Enquiry $record): ?string
-    {
-        $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
-        $courseName = trim((string) ($record->course?->name ?? ''));
-        $isUndecided = $courseName === '' || strcasecmp($courseName, 'Course Not Decided') === 0;
-
-        $bits = [];
-
-        if (! $isUndecided) {
-            $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
-            $classVal = $record->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
-            if ($stream) {
-                $bits[] = $stream;
-            }
-            if ($classVal) {
-                $bits[] = LeadClassName::display((string) $classVal);
-            }
-        }
-
-        if (filled($meta['contact_stage'] ?? null)) {
-            $bits[] = (string) $meta['contact_stage'];
-        }
-
-        if (filled($meta['contact_score'] ?? null)) {
-            $bits[] = 'Score '.$meta['contact_score'];
-        }
-
-        return $bits === [] ? null : implode(' · ', array_slice($bits, 0, 3));
-    }
-
     protected static function formatSourceSubtitle(Enquiry $record): ?string
     {
         $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
@@ -1219,6 +1159,70 @@ class EnquiryResource extends Resource
             ->sort(SORT_NATURAL | SORT_FLAG_CASE)
             ->mapWithKeys(fn (string $name): array => [$name => $name])
             ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function classFilterOptions(): array
+    {
+        $options = [];
+
+        foreach (LeadTag::query()->where('kind', LeadTagKind::ClassName->value)->get() as $tag) {
+            $key = LeadClassName::normalize($tag->name);
+
+            if ($key !== '') {
+                $options[$key] = LeadClassName::display($tag->name);
+            }
+        }
+
+        foreach (array_keys(self::distinctMetaOptions('current_class')) as $classValue) {
+            $key = LeadClassName::normalize((string) $classValue);
+
+            if ($key !== '') {
+                $options[$key] = LeadClassName::display((string) $classValue);
+            }
+        }
+
+        uksort($options, fn (string $left, string $right): int => LeadClassName::sortKey($left) <=> LeadClassName::sortKey($right));
+
+        return $options;
+    }
+
+    public static function constrainToClass(Builder $query, string $selected): Builder
+    {
+        $normalized = LeadClassName::normalize($selected);
+
+        if (ctype_digit($selected) && ! LeadClassName::isClassNumber($selected)) {
+            $tag = LeadTag::query()->find((int) $selected);
+            $normalized = LeadClassName::normalize($tag?->name);
+        }
+
+        if ($normalized === '') {
+            return $query;
+        }
+
+        $tagIds = LeadTag::query()
+            ->where('kind', LeadTagKind::ClassName->value)
+            ->get()
+            ->filter(fn (LeadTag $tag): bool => LeadClassName::normalize($tag->name) === $normalized)
+            ->pluck('id')
+            ->all();
+
+        $variants = array_map(
+            fn (string $value): string => mb_strtolower($value),
+            LeadClassName::variants($normalized),
+        );
+
+        return $query->where(function (Builder $inner) use ($tagIds, $variants): void {
+            if ($tagIds !== []) {
+                $inner->orWhereIn('lead_class_tag_id', $tagIds);
+            }
+
+            foreach ($variants as $variant) {
+                self::whereJsonFieldEquals($inner, 'current_class', $variant, 'or');
+            }
+        });
     }
 
     protected static function leadColumnHasValue(string $column): bool

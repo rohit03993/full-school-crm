@@ -3,18 +3,21 @@
 namespace App\Services;
 
 use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
 use App\Support\MeetingForOptions;
 use App\Enums\NumberSequenceType;
 use App\Enums\StudentStatus;
 use App\Enums\VisitStatus;
 use App\Enums\VisitType;
 use App\Models\Enquiry;
+use App\Models\LeadTag;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Visit;
 use App\Services\CustomFieldService;
 use App\Support\CrmCacheInvalidator;
 use App\Support\DefaultCourse;
+use App\Support\LeadClassName;
 use App\Support\SoftDeleteRecordGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -139,6 +142,8 @@ class EnquiryService
                 ? (string) $data['enquiry_number']
                 : $this->numberGenerator->generate(NumberSequenceType::Enquiry),
             'course_id' => $courseId,
+            'lead_class_tag_id' => $this->leadClassTagId($data['lead_class'] ?? null),
+            'lead_school_tag_id' => $this->leadSchoolTagId($data['lead_school'] ?? null),
             'lead_source' => $leadSource,
             'meeting_with_user_id' => $data['meeting_with_user_id'] ?? null,
             'meeting_for' => $meetingFor,
@@ -249,5 +254,44 @@ class EnquiryService
     protected function ensureStudentCanReceiveEnquiry(Student $student): void
     {
         SoftDeleteRecordGuard::ensureEnquirySlotAvailable($student);
+    }
+
+    protected function leadClassTagId(mixed $raw): ?int
+    {
+        $value = trim((string) $raw);
+
+        if ($value === '') {
+            return null;
+        }
+
+        $normalized = LeadClassName::normalize($value);
+        $display = LeadClassName::isClassNumber($normalized) ? $normalized : $value;
+
+        return $this->leadTagId(LeadTagKind::ClassName, $display);
+    }
+
+    protected function leadSchoolTagId(mixed $raw): ?int
+    {
+        $value = preg_replace('/\s+/u', ' ', trim((string) $raw)) ?? '';
+        $value = trim($value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        return $this->leadTagId(LeadTagKind::School, $value);
+    }
+
+    protected function leadTagId(LeadTagKind $kind, string $display): int
+    {
+        return LeadTag::query()->firstOrCreate(
+            [
+                'kind' => $kind->value,
+                'name_key' => mb_strtolower($display),
+            ],
+            [
+                'name' => $display,
+            ],
+        )->id;
     }
 }

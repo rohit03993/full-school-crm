@@ -301,7 +301,7 @@ class LeadsCallingDashboardService
         $query = Enquiry::query()
             ->openPipelineLeads()
             ->where('latest_visit_status', VisitStatus::VisitScheduled->value)
-            ->with(['student', 'course', 'meetingWith']);
+            ->with(['student', 'course', 'classTag', 'meetingWith']);
 
         $this->applyStudentSearch($query, $search);
 
@@ -322,7 +322,7 @@ class LeadsCallingDashboardService
                     'enquiry_number' => $enquiry->enquiry_number,
                     'name' => $student?->name ?? 'Lead',
                     'mobile' => $student?->mobile,
-                    'course' => $enquiry->course?->name ?? 'Not decided',
+                    'course' => $enquiry->leadClassLabel(),
                     'source' => $enquiry->lead_source?->label() ?? '—',
                     'caller' => $enquiry->meetingWith?->name ?? 'Unassigned',
                     'scheduled_at' => $student?->next_call_followup_at?->format('d M Y, h:i A') ?? 'Not set',
@@ -475,7 +475,7 @@ class LeadsCallingDashboardService
             : $this->slaUntouchedQuery($untouchedHours, $staffUserId);
 
         return $query
-            ->with(['student', 'course', 'meetingWith'])
+            ->with(['student', 'course', 'classTag', 'meetingWith'])
             ->orderBy('calling_assigned_at')
             ->limit($limit)
             ->get()
@@ -487,7 +487,7 @@ class LeadsCallingDashboardService
                     'student_id' => $enquiry->student_id,
                     'name' => $student?->name ?? 'Lead',
                     'mobile' => $student?->mobile,
-                    'course' => $enquiry->course?->name ?? 'Not decided',
+                    'course' => $enquiry->leadClassLabel(),
                     'source' => $enquiry->lead_source?->label() ?? '—',
                     'caller' => $enquiry->meetingWith?->name ?? 'Staff',
                     'assigned_at' => $enquiry->calling_assigned_at?->diffForHumans(),

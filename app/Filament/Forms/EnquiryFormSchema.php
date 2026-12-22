@@ -14,7 +14,6 @@ use App\Models\Course;
 use App\Models\User;
 use App\Services\CustomFieldService;
 use App\Support\CustomFieldFormBuilder;
-use App\Support\DefaultCourse;
 use App\Support\InstituteProfile;
 use App\Support\StaffOptions;
 use Filament\Support\Icons\Heroicon;
@@ -49,16 +48,14 @@ class EnquiryFormSchema
                 ->default(MeetingForOptions::defaultValue())
                 ->required()
                 ->native(false),
-            Select::make('course_id')
-                ->label('Course interest')
-                ->placeholder('Not decided yet')
-                ->options(fn () => InstituteProfile::adminCoursesQuery(Course::query())
-                    ->active()
-                    ->where('code', '!=', DefaultCourse::UNDECIDED_CODE)
-                    ->orderBy('name')
-                    ->pluck('name', 'id'))
-                ->searchable()
-                ->native(false),
+            TextInput::make('lead_class')
+                ->label('Class')
+                ->placeholder('8, VIII, or Class 8')
+                ->maxLength(50),
+            TextInput::make('lead_school')
+                ->label('School')
+                ->placeholder('Current school')
+                ->maxLength(255),
             Textarea::make('discussion_summary')
                 ->label('Note')
                 ->placeholder('Walk-in, fees question, batch timing…')
@@ -105,17 +102,14 @@ class EnquiryFormSchema
                         ->default(MeetingForOptions::defaultValue())
                         ->required()
                         ->native(false),
-                    Select::make('course_id')
-                        ->label('Course Interest')
-                        ->placeholder('Not decided yet')
-                        ->options(fn () => InstituteProfile::adminCoursesQuery(Course::query())
-                            ->active()
-                            ->where('code', '!=', DefaultCourse::UNDECIDED_CODE)
-                            ->orderBy('name')
-                            ->pluck('name', 'id'))
-                        ->searchable()
-                        ->native(false)
-                        ->columnSpan(['default' => 1, 'sm' => 2]),
+                    TextInput::make('lead_class')
+                        ->label('Class')
+                        ->placeholder('8, VIII, or Class 8')
+                        ->maxLength(50),
+                    TextInput::make('lead_school')
+                        ->label('School')
+                        ->placeholder('Current school')
+                        ->maxLength(255),
                     Textarea::make('discussion_summary')
                         ->label('Quick Note')
                         ->placeholder('e.g. Walk-in, asked about fees & batch timing')
@@ -183,16 +177,14 @@ class EnquiryFormSchema
                 ->default(MeetingForOptions::defaultValue())
                 ->required()
                 ->native(false),
-            Select::make('course_id')
-                ->label('Course Interest')
-                ->placeholder('Not decided yet')
-                ->options(fn () => InstituteProfile::adminCoursesQuery(Course::query())
-                    ->active()
-                    ->where('code', '!=', DefaultCourse::UNDECIDED_CODE)
-                    ->orderBy('name')
-                    ->pluck('name', 'id'))
-                ->searchable()
-                ->native(false),
+            TextInput::make('lead_class')
+                ->label('Class')
+                ->placeholder('8, VIII, or Class 8')
+                ->maxLength(50),
+            TextInput::make('lead_school')
+                ->label('School')
+                ->placeholder('Current school')
+                ->maxLength(255),
             Textarea::make('discussion_summary')
                 ->label('Quick Note')
                 ->rows(2)
@@ -221,10 +213,10 @@ class EnquiryFormSchema
     {
         return [
             Select::make('enquiry_id')
-                ->label('Enquiry / Course')
+                ->label('Enquiry')
                 ->options(
                     $enquiries->mapWithKeys(fn ($enquiry) => [
-                        $enquiry->id => $enquiry->enquiry_number.' — '.$enquiry->course?->name,
+                        $enquiry->id => $enquiry->enquiry_number.' — '.$enquiry->leadClassLabel(),
                     ]),
                 )
                 ->required()
@@ -312,10 +304,10 @@ class EnquiryFormSchema
 
         if ($enquiries->count() > 1) {
             $fields[] = Select::make('enquiry_id')
-                ->label('Enquiry / Course')
+                ->label('Enquiry')
                 ->options(
                     $enquiries->mapWithKeys(fn ($enquiry) => [
-                        $enquiry->id => $enquiry->enquiry_number.' — '.$enquiry->course?->name,
+                        $enquiry->id => $enquiry->enquiry_number.' — '.$enquiry->leadClassLabel(),
                     ]),
                 )
                 ->required()

@@ -120,7 +120,7 @@
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Date</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Student</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Type</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Course</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Class</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Status</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Logged by</th>
               <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"></th>
@@ -155,8 +155,10 @@
                     {{ $isEnrolled ? 'Enrolled' : 'Lead' }}
                   </x-crm.badge>
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Course">
-                  {{ $visit->enquiry?->course?->name ?? 'Not decided' }}
+                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300" data-label="Class">
+                  {{ $isEnrolled
+                      ? ($visit->student?->activeEnrollment?->course?->name ?? '—')
+                      : ($visit->enquiry?->leadClassLabel() ?? '—') }}
                 </td>
                 <td class="px-4 py-3" data-label="Status">
                   @if ($visit->status)

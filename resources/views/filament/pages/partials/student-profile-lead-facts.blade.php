@@ -82,7 +82,7 @@
             </div>
             <div class="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-white/5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Class</dt>
-                <dd class="mt-1 text-sm font-semibold text-slate-950 dark:text-white">{{ filled($latestEnquiry?->classTag?->name) ? \App\Support\LeadClassName::normalize($latestEnquiry->classTag->name) : '—' }}</dd>
+                <dd class="mt-1 text-sm font-semibold text-slate-950 dark:text-white">{{ $latestEnquiry?->leadClassLabel() ?? '—' }}</dd>
             </div>
             <div class="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-white/5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Email</dt>
@@ -105,7 +105,7 @@
             <div class="divide-y divide-slate-100 dark:divide-white/10">
                 @foreach ($enquiries->take(5) as $enquiry)
                     <div class="px-4 py-3">
-                        <p class="truncate font-semibold text-slate-950 dark:text-white">{{ $enquiry->course?->name ?? ($enquiry->schoolTag?->name ?: 'Course not selected') }}</p>
+                        <p class="truncate font-semibold text-slate-950 dark:text-white">{{ $enquiry->leadClassLabel() !== '—' ? $enquiry->leadClassLabel() : ($enquiry->schoolTag?->name ?: 'Lead') }}</p>
                         <p class="mt-0.5 text-xs text-slate-500 dark:text-gray-400">
                             {{ $enquiry->enquiry_number }}
                             · {{ $enquiry->latest_visit_status?->label() ?? '—' }}

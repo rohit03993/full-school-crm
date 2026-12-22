@@ -17,7 +17,7 @@ class InstituteVisitsService
     public function baseQuery(Carbon $from, Carbon $to, string $enrollmentFilter = 'all', ?string $search = null): Builder
     {
         $query = Visit::query()
-            ->with(['student.activeEnrollment', 'enquiry.course', 'staff'])
+            ->with(['student.activeEnrollment.course', 'enquiry.course', 'enquiry.classTag', 'staff'])
             ->whereDate('visit_date', '>=', $from->toDateString())
             ->whereDate('visit_date', '<=', $to->toDateString());
 

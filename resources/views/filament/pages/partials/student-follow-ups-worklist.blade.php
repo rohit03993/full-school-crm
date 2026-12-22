@@ -41,6 +41,7 @@
             'total' => $dueEnrolledVisitsTotal,
             'listLimit' => $listLimit,
             'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+            'showLeadClass' => false,
         ])
     @endif
 
@@ -68,6 +69,7 @@
             'total' => $upcomingEnrolledVisitsTotal,
             'listLimit' => $listLimit,
             'canViewAllFollowUps' => $canViewAllFollowUps ?? false,
+            'showLeadClass' => false,
         ])
     @endif
 </div>

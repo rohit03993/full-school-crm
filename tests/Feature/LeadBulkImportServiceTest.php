@@ -150,6 +150,27 @@ class LeadBulkImportServiceTest extends TestCase
         $this->assertSame('Wisdom School List', $import->fresh()->source_name);
     }
 
+    public function test_class_filter_finds_roman_class_from_the_lead(): void
+    {
+        $staff = $this->staff();
+        $service = app(LeadBulkImportService::class);
+        $import = $service->begin($staff, 'class-eleven.xlsx', [
+            $this->row('Class Eleven Child', '9811100011', 'WISDOM', 'XI'),
+        ], 'Class Eleven List');
+
+        do {
+            $result = $service->processNextChunk($import->fresh(), $staff);
+        } while (! $result['done']);
+
+        $matched = \App\Filament\Resources\Enquiries\EnquiryResource::constrainToClass(
+            Enquiry::query()->activeLeads(),
+            '11',
+        )->count();
+
+        $this->assertSame(1, $matched);
+        $this->assertSame('Class 11', \App\Filament\Resources\Enquiries\EnquiryResource::classFilterOptions()['11'] ?? null);
+    }
+
     public function test_class_labels_match_when_the_sheet_says_class_9_or_09(): void
     {
         $service = app(LeadBulkImportService::class);
@@ -160,6 +181,7 @@ class LeadBulkImportServiceTest extends TestCase
         $this->assertSame('8', $service->classDisplay('Class VIII'));
         $this->assertSame('8', $service->classDisplay('eight'));
         $this->assertSame('4', $service->classDisplay('IV'));
+        $this->assertSame('11', $service->classDisplay('Class 11'));
         $this->assertSame('Army School', $service->schoolDisplay('  Army   School  '));
     }
 
