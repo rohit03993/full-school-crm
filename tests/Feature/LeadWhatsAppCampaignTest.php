@@ -11,6 +11,7 @@ use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAudienceType;
 use App\Enums\WhatsAppCampaignStatus;
 use App\Filament\Pages\LeadWhatsAppCampaignsPage;
+use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
@@ -174,6 +175,23 @@ class LeadWhatsAppCampaignTest extends TestCase
         $this->assertContains($studentCampaign->id, $ids);
         $this->assertNotContains($leadCampaign->id, $ids);
         $this->assertFalse(WhatsAppCampaignResource::canView($leadCampaign));
+    }
+
+    public function test_school_and_class_lists_hide_unused_old_excel_names(): void
+    {
+        $usedSchool = $this->createTag(LeadTagKind::School, 'Army School');
+        $unusedSchool = $this->createTag(LeadTagKind::School, 'Old Excel School');
+        $usedClass = $this->createTag(LeadTagKind::ClassName, '8');
+        $this->createTag(LeadTagKind::ClassName, '12');
+        $this->createLead('Army Eight', '9876504001', $usedSchool->id, $usedClass->id);
+
+        $schools = EnquiryResource::schoolFilterOptions();
+        $classes = EnquiryResource::classFilterOptions();
+
+        $this->assertSame('Army School', $schools[$usedSchool->id] ?? null);
+        $this->assertArrayNotHasKey($unusedSchool->id, $schools);
+        $this->assertSame('Class 8', $classes['8'] ?? null);
+        $this->assertArrayNotHasKey('12', $classes);
     }
 
     public function test_lead_campaigns_page_loads_for_super_admin(): void

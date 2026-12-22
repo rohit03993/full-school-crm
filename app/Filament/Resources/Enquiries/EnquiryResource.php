@@ -604,11 +604,7 @@ class EnquiryResource extends Resource
                     ),
                 SelectFilter::make('lead_school_tag_id')
                     ->label('School')
-                    ->options(fn (): array => LeadTag::query()
-                        ->where('kind', LeadTagKind::School->value)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->options(fn (): array => self::schoolFilterOptions())
                     ->searchable(),
                 Filter::make('student_name')
                     ->label('Student name')
@@ -1167,25 +1163,71 @@ class EnquiryResource extends Resource
     /**
      * @return array<string, string>
      */
-    public static function classFilterOptions(): array
+    /**
+     * @return array<int, string>
+     */
+    public static function schoolFilterOptions(?Builder $leadQuery = null): array
     {
+        $leadQuery ??= Enquiry::query()->activeLeads();
+
+        $ids = (clone $leadQuery)
+            ->whereNotNull('lead_school_tag_id')
+            ->distinct()
+            ->pluck('lead_school_tag_id')
+            ->filter()
+            ->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return LeadTag::query()
+            ->where('kind', LeadTagKind::School->value)
+            ->whereIn('id', $ids)
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function classFilterOptions(?Builder $leadQuery = null): array
+    {
+        $leadQuery ??= Enquiry::query()->activeLeads();
         $options = [];
 
-        foreach (LeadTag::query()->where('kind', LeadTagKind::ClassName->value)->get() as $tag) {
-            $key = LeadClassName::normalize($tag->name);
+        $tagIds = (clone $leadQuery)
+            ->whereNotNull('lead_class_tag_id')
+            ->distinct()
+            ->pluck('lead_class_tag_id')
+            ->filter()
+            ->all();
 
-            if ($key !== '') {
-                $options[$key] = LeadClassName::display($tag->name);
+        if ($tagIds !== []) {
+            foreach (LeadTag::query()->where('kind', LeadTagKind::ClassName->value)->whereIn('id', $tagIds)->get() as $tag) {
+                $key = LeadClassName::normalize($tag->name);
+
+                if ($key !== '') {
+                    $options[$key] = LeadClassName::display($tag->name);
+                }
             }
         }
 
-        foreach (array_keys(self::distinctMetaOptions('current_class')) as $classValue) {
-            $key = LeadClassName::normalize((string) $classValue);
+        (clone $leadQuery)
+            ->whereNotNull('leadsquared_meta')
+            ->pluck('leadsquared_meta')
+            ->each(function ($meta) use (&$options): void {
+                if (! is_array($meta) || blank($meta['current_class'] ?? null)) {
+                    return;
+                }
 
-            if ($key !== '') {
-                $options[$key] = LeadClassName::display((string) $classValue);
-            }
-        }
+                $key = LeadClassName::normalize((string) $meta['current_class']);
+
+                if ($key !== '') {
+                    $options[$key] = LeadClassName::display((string) $meta['current_class']);
+                }
+            });
 
         uksort($options, fn (string $left, string $right): int => LeadClassName::sortKey($left) <=> LeadClassName::sortKey($right));
 

@@ -3,14 +3,12 @@
 namespace App\Filament\Pages;
 
 use App\Enums\CrmPermission;
-use App\Enums\LeadTagKind;
 use App\Enums\LicenseFeature;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
 use App\Enums\WhatsAppAudienceType;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
-use App\Models\LeadTag;
 use App\Models\WhatsAppCampaign;
 use App\Services\MetaWhatsAppMediaService;
 use App\Services\WhatsAppCampaignService;
@@ -163,14 +161,14 @@ class LeadWhatsAppCampaignsPage extends Page
                 ->schema([
                     Select::make('lead_school_tag_id')
                         ->label('School')
-                        ->options(fn (): array => $this->schoolOptions())
+                        ->options(fn (): array => EnquiryResource::schoolFilterOptions($this->visibleLeadQuery()))
                         ->searchable()
                         ->native(false)
                         ->placeholder('All schools')
                         ->live(),
                     Select::make('lead_class')
                         ->label('Class')
-                        ->options(fn (): array => EnquiryResource::classFilterOptions())
+                        ->options(fn (): array => EnquiryResource::classFilterOptions($this->visibleLeadQuery()))
                         ->searchable()
                         ->native(false)
                         ->placeholder('All classes')
@@ -322,23 +320,6 @@ class LeadWhatsAppCampaignsPage extends Page
     public static function userCanSendAllLeads(): bool
     {
         return CrmAccess::can(Auth::user(), CrmPermission::LeadsViewAll);
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    protected function schoolOptions(): array
-    {
-        $query = LeadTag::query()
-            ->where('kind', LeadTagKind::School->value)
-            ->orderBy('name');
-
-        if (! $this->canSendAllLeads()) {
-            $ids = $this->visibleLeadQuery()->whereNotNull('lead_school_tag_id')->pluck('lead_school_tag_id');
-            $query->whereIn('id', $ids);
-        }
-
-        return $query->pluck('name', 'id')->all();
     }
 
     /**
