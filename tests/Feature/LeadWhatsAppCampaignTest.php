@@ -194,6 +194,34 @@ class LeadWhatsAppCampaignTest extends TestCase
         $this->assertArrayNotHasKey('12', $classes);
     }
 
+    public function test_lead_campaign_class_list_follows_the_chosen_school_and_shows_counts(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $army = $this->createTag(LeadTagKind::School, 'Army School');
+        $city = $this->createTag(LeadTagKind::School, 'City School');
+        $class8 = $this->createTag(LeadTagKind::ClassName, '8');
+        $class11 = $this->createTag(LeadTagKind::ClassName, '11');
+        $this->createLead('Army Eight', '9876505001', $army->id, $class8->id);
+        $this->createLead('City Eleven', '9876505002', $city->id, $class11->id);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $test = Livewire::test(LeadWhatsAppCampaignsPage::class);
+        $schoolOptions = implode(' | ', $test->instance()->getSchema('form')->getFlatFields(withHidden: true)['lead_school_tag_id']->getOptions());
+        $classOptions = implode(' | ', $test->instance()->getSchema('form')->getFlatFields(withHidden: true)['lead_class']->getOptions());
+
+        $this->assertStringContainsString('Army School (1 lead)', $schoolOptions);
+        $this->assertStringContainsString('Class 8 (1 lead)', $classOptions);
+        $this->assertStringContainsString('Class 11 (1 lead)', $classOptions);
+
+        $test->set('data.lead_school_tag_id', $army->id);
+        $filteredClassOptions = implode(' | ', $test->instance()->getSchema('form')->getFlatFields(withHidden: true)['lead_class']->getOptions());
+
+        $this->assertStringContainsString('Class 8 (1 lead)', $filteredClassOptions);
+        $this->assertStringNotContainsString('Class 11 (1 lead)', $filteredClassOptions);
+    }
+
     public function test_lead_campaigns_page_loads_for_super_admin(): void
     {
         $admin = $this->createSuperAdmin();
@@ -204,6 +232,93 @@ class LeadWhatsAppCampaignTest extends TestCase
             ->assertSuccessful()
             ->assertSee('Lead campaigns')
             ->assertSee('All matching leads');
+    }
+
+    public function test_empty_numbers_or_selected_scope_never_falls_back_to_all_leads_and_marketing_filters_work(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $admission = $this->createRoleStaff('Masked Admission', [StaffJobRole::AdmissionOfficer->value]);
+        \App\Support\CrmAccess::setStudentMobileVisibility($admission, false);
+
+        $webAgra = $this->createLead('Web Agra Lead', '9876506001');
+        $webAgra->update(['lead_source' => LeadSource::Website, 'latest_visit_status' => VisitStatus::Interested]);
+        $webAgra->student->update(['city' => 'Agra']);
+
+        $ctDelhi = $this->createLead('CT Delhi Lead', '9876506002');
+        $ctDelhi->update([
+            'lead_source' => LeadSource::LeadSquared,
+            'latest_visit_status' => VisitStatus::NotCalled,
+            'leadsquared_meta' => ['stream' => 'JEE'],
+        ]);
+        $ctDelhi->student->update(['city' => 'Delhi']);
+
+        $service = app(WhatsAppCampaignService::class);
+
+        // Empty numbers or selected scope MUST estimate 0 (never all open leads)
+        $this->assertSame(0, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_scope' => 'numbers',
+            'lead_mobiles' => '12345',
+        ]));
+        $this->assertSame(0, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_scope' => 'selected',
+            'enquiry_ids' => [],
+        ]));
+
+        // Marketing filters: source, stream, city, visit_status
+        $this->assertSame(1, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_source' => LeadSource::Website->value,
+            'lead_city' => 'Agra',
+            'lead_visit_status' => VisitStatus::Interested->value,
+        ]));
+        $this->assertSame(1, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_source' => LeadSource::LeadSquared->value,
+            'lead_stream' => 'JEE',
+            'lead_city' => 'Delhi',
+        ]));
+
+        // Selected leads dropdown hides mobile numbers when Admission Officer has mobile visibility OFF
+        $this->actingAs($admission);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $test = Livewire::test(LeadWhatsAppCampaignsPage::class)
+            ->set('data.lead_scope', 'selected');
+        $selectedLeadOptions = implode(' | ', $test->instance()->getSchema('form')->getFlatFields(withHidden: true)['enquiry_ids']->getOptions());
+
+        $this->assertStringContainsString('Web Agra Lead', $selectedLeadOptions);
+        $this->assertStringNotContainsString('9876506001', $selectedLeadOptions);
+    }
+
+    public function test_lead_campaign_view_page_can_pause_and_shows_failed_error_reason(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $template = $this->createTemplate();
+        $lead = $this->createLead('Failed Lead', '9876507001');
+
+        $campaign = app(WhatsAppCampaignService::class)->createCampaign([
+            'name' => 'Pause Test Campaign',
+            'whatsapp_template_id' => $template->id,
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+        ], $admin);
+
+        $campaign->update(['status' => WhatsAppCampaignStatus::Running]);
+        $campaign->recipients()->where('student_id', $lead->student_id)->update([
+            'status' => \App\Enums\WhatsAppRecipientStatus::Failed,
+            'error_message' => 'Meta rejected template parameter',
+        ]);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(\App\Filament\Pages\LeadWhatsAppCampaignViewPage::class, ['campaign' => $campaign])
+            ->assertOk()
+            ->assertSee('Meta rejected template parameter')
+            ->callAction('pauseSending');
+
+        $this->assertSame(WhatsAppCampaignStatus::Paused, $campaign->fresh()->status);
     }
 
     protected function createSuperAdmin(): User

@@ -29,7 +29,7 @@ class LeadSquaredSyncPage extends Page
 
     protected static ?string $slug = 'leadsquared-sync';
 
-    protected static ?int $navigationSort = 25;
+    protected static ?int $navigationSort = 51;
 
     protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 

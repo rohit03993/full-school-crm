@@ -58,7 +58,7 @@ class WebsiteFormResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Website forms';
 
-    protected static ?int $navigationSort = 25;
+    protected static ?int $navigationSort = 52;
 
     protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 

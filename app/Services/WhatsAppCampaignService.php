@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\EnrollmentStatus;
+use App\Enums\LeadSource;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAudienceType;
 use App\Enums\WhatsAppCampaignStatus;
 use App\Enums\WhatsAppRecipientStatus;
@@ -80,6 +82,18 @@ class WhatsAppCampaignService
     {
         $audienceType = WhatsAppAudienceType::tryFrom((string) ($data['audience_type'] ?? ''))
             ?? WhatsAppAudienceType::Batch;
+
+        if ($audienceType === WhatsAppAudienceType::Leads) {
+            return (int) $this->leadAudienceBaseQuery($data)
+                ->whereHas('student', function (Builder $student): void {
+                    $student->where('status', '!=', StudentStatus::Dropped->value)
+                        ->whereNotNull('mobile')
+                        ->where('mobile', '!=', '')
+                        ->where('is_call_blocked', false);
+                })
+                ->distinct('student_id')
+                ->count('student_id');
+        }
 
         return $this->audienceStudents($data, $audienceType)->count();
     }
@@ -352,40 +366,7 @@ class WhatsAppCampaignService
      */
     protected function leadAudienceStudents(array $data): Collection
     {
-        $query = Enquiry::query()->openPipelineLeads();
-
-        if (! empty($data['assigned_staff_id'])) {
-            $query->where('meeting_with_user_id', (int) $data['assigned_staff_id'])
-                ->whereNotNull('calling_assigned_at');
-        }
-
-        if (! empty($data['lead_school_tag_id'])) {
-            $query->where('lead_school_tag_id', (int) $data['lead_school_tag_id']);
-        }
-
-        if (filled($data['lead_class'] ?? null)) {
-            EnquiryResource::constrainToClass($query, (string) $data['lead_class']);
-        }
-
-        $enquiryIds = self::idList($data['enquiry_ids'] ?? []);
-
-        if ($enquiryIds !== []) {
-            $query->whereIn('id', $enquiryIds);
-        }
-
-        $mobiles = $this->leadMobiles($data['lead_mobiles'] ?? null);
-
-        if ($mobiles !== []) {
-            $query->whereHas('student', function (Builder $student) use ($mobiles): void {
-                $student->where(function (Builder $mobileQuery) use ($mobiles): void {
-                    foreach ($mobiles as $mobile) {
-                        $mobileQuery->orWhere('mobile', 'like', '%'.$mobile);
-                    }
-                });
-            });
-        }
-
-        $studentIds = $query
+        $studentIds = $this->leadAudienceBaseQuery($data)
             ->pluck('student_id')
             ->filter()
             ->unique()
@@ -406,6 +387,103 @@ class WhatsAppCampaignService
 
     /**
      * @param  array<string, mixed>  $data
+     * @return Builder<Enquiry>
+     */
+    protected function leadAudienceBaseQuery(array $data): Builder
+    {
+        $query = Enquiry::query()->openPipelineLeads();
+        $scope = (string) ($data['lead_scope'] ?? '');
+
+        if (! empty($data['assigned_staff_id'])) {
+            $query->where('meeting_with_user_id', (int) $data['assigned_staff_id'])
+                ->whereNotNull('calling_assigned_at');
+        }
+
+        if (! empty($data['lead_school_tag_id'])) {
+            $query->where('lead_school_tag_id', (int) $data['lead_school_tag_id']);
+        }
+
+        if (filled($data['lead_class'] ?? null)) {
+            EnquiryResource::constrainToClass($query, (string) $data['lead_class']);
+        }
+
+        if (filled($data['lead_source'] ?? null)) {
+            $sourceVal = (string) $data['lead_source'];
+            if ($sourceVal === LeadSource::LeadSquared->value) {
+                $query->where(function (Builder $inner) use ($sourceVal): void {
+                    $inner->where('lead_source', $sourceVal)
+                        ->orWhereNotNull('leadsquared_prospect_id');
+                });
+            } else {
+                $query->where('lead_source', $sourceVal);
+            }
+        }
+
+        if (filled($data['lead_stream'] ?? null)) {
+            EnquiryResource::whereJsonFieldEquals($query, 'stream', (string) $data['lead_stream']);
+        }
+
+        if (filled($data['lead_city'] ?? null)) {
+            $city = mb_strtolower(trim((string) $data['lead_city']));
+            $query->whereHas(
+                'student',
+                fn (Builder $student): Builder => $student->whereRaw('LOWER(city) = ?', [$city]),
+            );
+        }
+
+        if (filled($data['lead_visit_status'] ?? null)) {
+            $statusVal = (string) $data['lead_visit_status'];
+            if ($statusVal === VisitStatus::NotCalled->value) {
+                $query->where(function (Builder $inner) use ($statusVal): void {
+                    $inner->whereNull('latest_visit_status')
+                        ->orWhere('latest_visit_status', $statusVal);
+                });
+            } else {
+                $query->where('latest_visit_status', $statusVal);
+            }
+        }
+
+        $enquiryIds = self::idList($data['enquiry_ids'] ?? []);
+
+        if ($scope === 'selected') {
+            if ($enquiryIds === []) {
+                return $query->whereRaw('0 = 1');
+            }
+
+            $query->whereIn('id', $enquiryIds);
+        } elseif ($enquiryIds !== []) {
+            $query->whereIn('id', $enquiryIds);
+        }
+
+        $mobiles = $this->leadMobiles($data['lead_mobiles'] ?? null);
+
+        if ($scope === 'numbers') {
+            if ($mobiles === []) {
+                return $query->whereRaw('0 = 1');
+            }
+
+            $query->whereHas('student', function (Builder $student) use ($mobiles): void {
+                $student->where(function (Builder $mobileQuery) use ($mobiles): void {
+                    foreach ($mobiles as $mobile) {
+                        $mobileQuery->orWhere('mobile', 'like', '%'.$mobile);
+                    }
+                });
+            });
+        } elseif ($mobiles !== []) {
+            $query->whereHas('student', function (Builder $student) use ($mobiles): void {
+                $student->where(function (Builder $mobileQuery) use ($mobiles): void {
+                    foreach ($mobiles as $mobile) {
+                        $mobileQuery->orWhere('mobile', 'like', '%'.$mobile);
+                    }
+                });
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>|null
      */
     protected function withLeadAudienceVariables(array $data, WhatsAppAudienceType $audienceType): ?array
@@ -417,8 +495,13 @@ class WhatsAppCampaignService
         }
 
         $variables['audience_source'] = 'leads';
+        $variables['_lead_scope'] = filled($data['lead_scope'] ?? null) ? (string) $data['lead_scope'] : null;
         $variables['_lead_school_tag_id'] = filled($data['lead_school_tag_id'] ?? null) ? (int) $data['lead_school_tag_id'] : null;
         $variables['_lead_class'] = filled($data['lead_class'] ?? null) ? (string) $data['lead_class'] : null;
+        $variables['_lead_source'] = filled($data['lead_source'] ?? null) ? (string) $data['lead_source'] : null;
+        $variables['_lead_stream'] = filled($data['lead_stream'] ?? null) ? (string) $data['lead_stream'] : null;
+        $variables['_lead_city'] = filled($data['lead_city'] ?? null) ? (string) $data['lead_city'] : null;
+        $variables['_lead_visit_status'] = filled($data['lead_visit_status'] ?? null) ? (string) $data['lead_visit_status'] : null;
         $variables['_enquiry_ids'] = self::idList($data['enquiry_ids'] ?? []);
         $variables['_lead_mobiles'] = $this->leadMobiles($data['lead_mobiles'] ?? null);
         $variables['_assigned_staff_id'] = filled($data['assigned_staff_id'] ?? null) ? (int) $data['assigned_staff_id'] : null;
@@ -459,8 +542,13 @@ class WhatsAppCampaignService
     {
         return [
             'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_scope' => $campaign->campaignVariable('_lead_scope', null),
             'lead_school_tag_id' => $campaign->campaignVariable('_lead_school_tag_id', null),
             'lead_class' => $campaign->campaignVariable('_lead_class', null),
+            'lead_source' => $campaign->campaignVariable('_lead_source', null),
+            'lead_stream' => $campaign->campaignVariable('_lead_stream', null),
+            'lead_city' => $campaign->campaignVariable('_lead_city', null),
+            'lead_visit_status' => $campaign->campaignVariable('_lead_visit_status', null),
             'enquiry_ids' => $campaign->campaignVariable('_enquiry_ids', []),
             'lead_mobiles' => $campaign->campaignVariable('_lead_mobiles', []),
             'assigned_staff_id' => $campaign->campaignVariable('_assigned_staff_id', null),

@@ -38,7 +38,7 @@ class BulkLeadImportPage extends Page
 
     protected static ?string $slug = 'bulk-upload-leads';
 
-    protected static ?int $navigationSort = 24;
+    protected static ?int $navigationSort = 50;
 
     protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 

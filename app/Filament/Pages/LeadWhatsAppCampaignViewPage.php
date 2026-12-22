@@ -29,11 +29,13 @@ class LeadWhatsAppCampaignViewPage extends Page
         return LeadWhatsAppCampaignsPage::canAccess();
     }
 
-    public function mount(int|string $campaign): void
+    public function mount(WhatsAppCampaign|int|string $campaign): void
     {
-        $record = WhatsAppCampaign::query()
-            ->with(['template', 'recipients.student'])
-            ->findOrFail($campaign);
+        $record = $campaign instanceof WhatsAppCampaign
+            ? $campaign->load(['template', 'recipients.student'])
+            : WhatsAppCampaign::query()
+                ->with(['template', 'recipients.student'])
+                ->findOrFail($campaign);
 
         abort_unless($record->audience_type === WhatsAppAudienceType::Leads, 404);
 
@@ -69,6 +71,21 @@ class LeadWhatsAppCampaignViewPage extends Page
                 ->label('Back to lead campaigns')
                 ->url(LeadWhatsAppCampaignsPage::getUrl())
                 ->color('gray'),
+            Action::make('pauseSending')
+                ->label('Pause')
+                ->color('warning')
+                ->visible(fn (): bool => in_array($this->campaign->status, [
+                    WhatsAppCampaignStatus::Queued,
+                    WhatsAppCampaignStatus::Running,
+                ], true))
+                ->requiresConfirmation()
+                ->modalHeading('Pause this lead campaign?')
+                ->modalDescription('Pending leads will stop receiving messages until you click Send / resume.')
+                ->action(function (): void {
+                    $this->campaign->update(['status' => WhatsAppCampaignStatus::Paused]);
+                    Notification::make()->title('Campaign paused')->warning()->send();
+                    $this->refreshProgress();
+                }),
             Action::make('sendNow')
                 ->label('Send / resume')
                 ->visible(fn (): bool => in_array($this->campaign->status, [

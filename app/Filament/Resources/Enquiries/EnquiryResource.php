@@ -1024,7 +1024,7 @@ class EnquiryResource extends Resource
         return $subBits === [] ? null : implode(' · ', $subBits);
     }
 
-    protected static function whereJsonFieldEquals(Builder $query, string $key, string $value, string $boolean = 'and'): Builder
+    public static function whereJsonFieldEquals(Builder $query, string $key, string $value, string $boolean = 'and'): Builder
     {
         $driver = $query->getConnection()->getDriverName();
         $normalized = mb_strtolower(trim($value));
@@ -1040,7 +1040,7 @@ class EnquiryResource extends Resource
      * @param  list<string>  $defaults
      * @return array<string, string>
      */
-    protected static function distinctMetaOptions(string $key, array $defaults = []): array
+    public static function distinctMetaOptions(string $key, array $defaults = []): array
     {
         $values = collect($defaults);
 
@@ -1100,7 +1100,7 @@ class EnquiryResource extends Resource
     /**
      * @return array<string, string>
      */
-    protected static function distinctCityOptions(): array
+    public static function distinctCityOptions(): array
     {
         return Student::query()
             ->whereHas('enquiries', fn (Builder $q): Builder => $q->activeLeads())

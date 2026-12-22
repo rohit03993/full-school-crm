@@ -52,6 +52,9 @@
                 </td>
                 <td class="px-4 py-3" data-label="Status">
                   <x-crm.badge :tone="$tone">{{ $recipient->status?->label() ?? 'Pending' }}</x-crm.badge>
+                  @if ($status === 'failed' && filled($recipient->error_message))
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $recipient->error_message }}</p>
+                  @endif
                 </td>
               </tr>
             @endforeach

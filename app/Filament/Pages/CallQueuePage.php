@@ -36,7 +36,7 @@ class CallQueuePage extends Page
 
     protected static ?string $title = null;
 
-    protected static ?int $navigationSort = 10;
+    protected static ?int $navigationSort = 12;
 
     public static function getNavigationLabel(): string
     {
@@ -48,7 +48,7 @@ class CallQueuePage extends Page
         return CrmMenuLabels::callQueue();
     }
 
-    protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_CALLS;
+    protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 
     public static function canAccess(): bool
     {

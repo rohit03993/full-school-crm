@@ -3,12 +3,16 @@
 namespace App\Filament\Pages;
 
 use App\Enums\CrmPermission;
+use App\Enums\LeadSource;
+use App\Enums\LeadTagKind;
 use App\Enums\LicenseFeature;
 use App\Enums\RoleName;
 use App\Enums\StaffJobRole;
+use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAudienceType;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
+use App\Models\LeadTag;
 use App\Models\WhatsAppCampaign;
 use App\Services\MetaWhatsAppMediaService;
 use App\Services\WhatsAppCampaignService;
@@ -17,6 +21,7 @@ use App\Support\CrmAccess;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
 use App\Support\FeatureGate;
+use App\Support\LeadClassName;
 use App\Support\WhatsAppCampaignFormHelper;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -51,7 +56,7 @@ class LeadWhatsAppCampaignsPage extends Page
 
     protected static ?string $slug = 'lead-campaigns';
 
-    protected static ?int $navigationSort = 22;
+    protected static ?int $navigationSort = 23;
 
     protected static string|UnitEnum|null $navigationGroup = CrmNavigation::GROUP_LEADS;
 
@@ -145,32 +150,86 @@ class LeadWhatsAppCampaignsPage extends Page
                         ->visible(fn (Get $get): bool => filled($get('whatsapp_template_id')))
                         ->columnSpanFull(),
                     FileUpload::make('campaign_header_file')
-                        ->label('File for this send')
+                        ->label(fn (Get $get): string => match ($this->headerFormat($get('whatsapp_template_id'))) {
+                            'VIDEO' => 'Video for this send',
+                            'DOCUMENT' => 'PDF for this send',
+                            default => 'Image for this send',
+                        })
+                        ->helperText(fn (Get $get): string => match ($this->headerFormat($get('whatsapp_template_id'))) {
+                            'VIDEO' => 'This template needs a video. Choose one MP4. The same video goes to every lead in this send.',
+                            'DOCUMENT' => 'This template needs a PDF. Choose one PDF. The same PDF goes to every lead in this send.',
+                            default => 'This template needs an image. Choose one JPG or PNG. The same image goes to every lead in this send.',
+                        })
                         ->disk('local')
                         ->directory('whatsapp-campaign-headers')
                         ->visibility('private')
-                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'video/mp4', 'application/pdf'])
-                        ->maxSize(16384)
+                        ->acceptedFileTypes(fn (Get $get): array => match ($this->headerFormat($get('whatsapp_template_id'))) {
+                            'VIDEO' => ['video/mp4'],
+                            'DOCUMENT' => ['application/pdf'],
+                            default => ['image/jpeg', 'image/png'],
+                        })
+                        ->maxSize(fn (Get $get): int => match ($this->headerFormat($get('whatsapp_template_id'))) {
+                            'VIDEO' => 16384,
+                            'DOCUMENT' => 102400,
+                            default => 5120,
+                        })
                         ->visible(fn (Get $get): bool => in_array($this->headerFormat($get('whatsapp_template_id')), ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
                         ->required(fn (Get $get): bool => in_array($this->headerFormat($get('whatsapp_template_id')), ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
                         ->dehydrated(false)
                         ->columnSpanFull(),
                 ]),
             Section::make('2. Which leads')
-                ->description('School and class use the values saved on the lead.')
+                ->description('Target open leads by source, stream, city, status, school, class, or specific numbers.')
                 ->schema([
+                    Select::make('lead_source')
+                        ->label('Lead source')
+                        ->options(fn (): array => collect(LeadSource::cases())
+                            ->reject(fn (LeadSource $s): bool => $s->isSystemEnrollment())
+                            ->mapWithKeys(fn (LeadSource $s): array => [$s->value => $s->label()])
+                            ->all())
+                        ->searchable()
+                        ->native(false)
+                        ->placeholder('All sources')
+                        ->live(),
+                    Select::make('lead_stream')
+                        ->label('Stream')
+                        ->options(fn (): array => EnquiryResource::distinctMetaOptions('stream', ['JEE', 'NEET', 'Foundation']))
+                        ->searchable()
+                        ->native(false)
+                        ->placeholder('All streams')
+                        ->live(),
+                    Select::make('lead_city')
+                        ->label('City')
+                        ->options(fn (): array => EnquiryResource::distinctCityOptions())
+                        ->searchable()
+                        ->native(false)
+                        ->placeholder('All cities')
+                        ->live(),
+                    Select::make('lead_visit_status')
+                        ->label('Lead status')
+                        ->options(fn (): array => collect([
+                            VisitStatus::NotCalled,
+                            VisitStatus::Interested,
+                            VisitStatus::FollowUpRequired,
+                            VisitStatus::VisitScheduled,
+                            VisitStatus::AdmissionReady,
+                        ])->mapWithKeys(fn (VisitStatus $s): array => [$s->value => $s->label()])->all())
+                        ->native(false)
+                        ->placeholder('All open statuses')
+                        ->live(),
                     Select::make('lead_school_tag_id')
                         ->label('School')
-                        ->options(fn (): array => EnquiryResource::schoolFilterOptions($this->visibleLeadQuery()))
+                        ->options(fn (Get $get): array => $this->schoolOptionsWithCounts($get))
                         ->searchable()
-                        ->native(false)
+                        ->preload()
                         ->placeholder('All schools')
-                        ->live(),
+                        ->live()
+                        ->afterStateUpdated(fn (callable $set): mixed => $set('lead_class', null)),
                     Select::make('lead_class')
                         ->label('Class')
-                        ->options(fn (): array => EnquiryResource::classFilterOptions($this->visibleLeadQuery()))
+                        ->options(fn (Get $get): array => $this->classOptionsWithCounts($get))
                         ->searchable()
-                        ->native(false)
+                        ->preload()
                         ->placeholder('All classes')
                         ->live(),
                     Select::make('lead_scope')
@@ -187,9 +246,11 @@ class LeadWhatsAppCampaignsPage extends Page
                         ->label('Selected leads')
                         ->multiple()
                         ->searchable()
+                        ->preload()
                         ->options(fn (Get $get): array => $this->leadOptions($get))
                         ->visible(fn (Get $get): bool => $get('lead_scope') === 'selected')
                         ->required(fn (Get $get): bool => $get('lead_scope') === 'selected')
+                        ->live()
                         ->columnSpanFull(),
                     Textarea::make('lead_mobiles')
                         ->label('Mobile numbers')
@@ -325,16 +386,108 @@ class LeadWhatsAppCampaignsPage extends Page
     /**
      * @return array<int, string>
      */
+    protected function schoolOptionsWithCounts(Get $get): array
+    {
+        $query = $this->visibleLeadQuery();
+
+        if (filled($get('lead_class'))) {
+            EnquiryResource::constrainToClass($query, (string) $get('lead_class'));
+        }
+
+        $counts = (clone $query)
+            ->whereNotNull('lead_school_tag_id')
+            ->selectRaw('lead_school_tag_id, count(*) as lead_count')
+            ->groupBy('lead_school_tag_id')
+            ->pluck('lead_count', 'lead_school_tag_id');
+
+        if ($counts->isEmpty()) {
+            return [];
+        }
+
+        return LeadTag::query()
+            ->where('kind', LeadTagKind::School->value)
+            ->whereIn('id', $counts->keys())
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (LeadTag $tag) use ($counts): array {
+                $count = (int) ($counts[$tag->id] ?? 0);
+
+                return [$tag->id => $tag->name.' ('.$count.' lead'.($count === 1 ? '' : 's').')'];
+            })
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function classOptionsWithCounts(Get $get): array
+    {
+        $query = $this->visibleLeadQuery();
+
+        if (filled($get('lead_school_tag_id'))) {
+            $query->where('lead_school_tag_id', (int) $get('lead_school_tag_id'));
+        }
+
+        $tagNames = LeadTag::query()
+            ->where('kind', LeadTagKind::ClassName->value)
+            ->pluck('name', 'id');
+
+        $counts = [];
+
+        $query->toBase()
+            ->select(['lead_class_tag_id', 'leadsquared_meta'])
+            ->get()
+            ->each(function (object $row) use (&$counts, $tagNames): void {
+                $classVal = filled($row->lead_class_tag_id ?? null)
+                    ? ($tagNames[(int) $row->lead_class_tag_id] ?? null)
+                    : null;
+
+                if ($classVal === null && filled($row->leadsquared_meta ?? null)) {
+                    $meta = is_string($row->leadsquared_meta)
+                        ? json_decode($row->leadsquared_meta, true)
+                        : (array) $row->leadsquared_meta;
+                    if (is_array($meta) && filled($meta['current_class'] ?? null)) {
+                        $classVal = trim((string) $meta['current_class']);
+                    }
+                }
+
+                $key = LeadClassName::normalize((string) $classVal);
+
+                if ($key === '') {
+                    return;
+                }
+
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+            });
+
+        uksort($counts, fn (string $left, string $right): int => LeadClassName::sortKey($left) <=> LeadClassName::sortKey($right));
+
+        $options = [];
+
+        foreach ($counts as $key => $count) {
+            $options[$key] = LeadClassName::display($key).' ('.$count.' lead'.($count === 1 ? '' : 's').')';
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array<int, string>
+     */
     protected function leadOptions(Get $get): array
     {
+        $viewer = Auth::user();
+
         return $this->visibleLeadQuery($get)
             ->with(['student', 'schoolTag', 'classTag'])
             ->latest('id')
             ->limit(300)
             ->get()
-            ->mapWithKeys(function (Enquiry $enquiry): array {
+            ->mapWithKeys(function (Enquiry $enquiry) use ($viewer): array {
                 $name = $enquiry->student?->name ?? 'Lead';
-                $mobile = $enquiry->student?->mobile ?: 'No mobile';
+                $mobile = filled($enquiry->student?->mobile)
+                    ? CrmAccess::studentMobileLabel($viewer, $enquiry->student->mobile)
+                    : 'No mobile';
                 $class = $enquiry->leadClassLabel();
 
                 return [$enquiry->id => trim($name.' · '.$mobile.' · '.$class)];
@@ -351,12 +504,50 @@ class LeadWhatsAppCampaignsPage extends Page
                 ->whereNotNull('calling_assigned_at');
         }
 
-        if ($get !== null && filled($get('lead_school_tag_id'))) {
-            $query->where('lead_school_tag_id', (int) $get('lead_school_tag_id'));
-        }
+        if ($get !== null) {
+            if (filled($get('lead_source'))) {
+                $sourceVal = (string) $get('lead_source');
+                if ($sourceVal === LeadSource::LeadSquared->value) {
+                    $query->where(function ($inner) use ($sourceVal): void {
+                        $inner->where('lead_source', $sourceVal)
+                            ->orWhereNotNull('leadsquared_prospect_id');
+                    });
+                } else {
+                    $query->where('lead_source', $sourceVal);
+                }
+            }
 
-        if ($get !== null && filled($get('lead_class'))) {
-            EnquiryResource::constrainToClass($query, (string) $get('lead_class'));
+            if (filled($get('lead_stream'))) {
+                EnquiryResource::whereJsonFieldEquals($query, 'stream', (string) $get('lead_stream'));
+            }
+
+            if (filled($get('lead_city'))) {
+                $city = mb_strtolower(trim((string) $get('lead_city')));
+                $query->whereHas(
+                    'student',
+                    fn ($student) => $student->whereRaw('LOWER(city) = ?', [$city]),
+                );
+            }
+
+            if (filled($get('lead_visit_status'))) {
+                $statusVal = (string) $get('lead_visit_status');
+                if ($statusVal === VisitStatus::NotCalled->value) {
+                    $query->where(function ($inner) use ($statusVal): void {
+                        $inner->whereNull('latest_visit_status')
+                            ->orWhere('latest_visit_status', $statusVal);
+                    });
+                } else {
+                    $query->where('latest_visit_status', $statusVal);
+                }
+            }
+
+            if (filled($get('lead_school_tag_id'))) {
+                $query->where('lead_school_tag_id', (int) $get('lead_school_tag_id'));
+            }
+
+            if (filled($get('lead_class'))) {
+                EnquiryResource::constrainToClass($query, (string) $get('lead_class'));
+            }
         }
 
         return $query;
@@ -366,6 +557,10 @@ class LeadWhatsAppCampaignsPage extends Page
     {
         $count = app(WhatsAppCampaignService::class)->estimateAudienceCount($this->campaignPayload([
             'whatsapp_template_id' => $get('whatsapp_template_id') ?: 0,
+            'lead_source' => $get('lead_source'),
+            'lead_stream' => $get('lead_stream'),
+            'lead_city' => $get('lead_city'),
+            'lead_visit_status' => $get('lead_visit_status'),
             'lead_school_tag_id' => $get('lead_school_tag_id'),
             'lead_class' => $get('lead_class'),
             'lead_scope' => $get('lead_scope'),
@@ -393,6 +588,11 @@ class LeadWhatsAppCampaignsPage extends Page
             'name' => (string) ($data['name'] ?? WhatsAppCampaignFormHelper::generateDefaultName()),
             'whatsapp_template_id' => (int) ($data['whatsapp_template_id'] ?? 0),
             'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_scope' => $scope,
+            'lead_source' => $data['lead_source'] ?? null,
+            'lead_stream' => $data['lead_stream'] ?? null,
+            'lead_city' => $data['lead_city'] ?? null,
+            'lead_visit_status' => $data['lead_visit_status'] ?? null,
             'lead_school_tag_id' => $data['lead_school_tag_id'] ?? null,
             'lead_class' => $data['lead_class'] ?? null,
             'enquiry_ids' => $scope === 'selected' ? ($data['enquiry_ids'] ?? []) : [],
