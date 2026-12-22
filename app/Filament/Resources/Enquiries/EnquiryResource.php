@@ -24,6 +24,7 @@ use App\Support\CrmAccess;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
+use App\Support\CrmPagination;
 use App\Support\LeadClassName;
 use App\Support\MeetingForOptions;
 use Carbon\Carbon;
@@ -113,6 +114,8 @@ class EnquiryResource extends Resource
     public static function table(Table $table): Table
     {
         return CrmTable::configure($table)
+            ->paginationPageOptions(CrmPagination::leadPerPageOptions())
+            ->defaultPaginationPageOption(CrmPagination::LEADS_PER_PAGE)
             ->searchPlaceholder('Name, mobile, father, address, school, class, or enquiry no.')
             ->columns([
                 TextColumn::make('enquiry_number')

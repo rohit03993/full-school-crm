@@ -15,6 +15,7 @@ use App\Models\Visit;
 use App\Services\LeadAssignmentService;
 use App\Services\UncalledExcelLeadDeleteService;
 use App\Support\CrmAccess;
+use App\Support\CrmPagination;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -68,6 +69,11 @@ class ListEnquiries extends ListRecords
     }
 
     protected static string $resource = EnquiryResource::class;
+
+    public function getTablePerPageSessionKey(): string
+    {
+        return parent::getTablePerPageSessionKey().'.leads50';
+    }
 
     public function updatedAlreadyStudentsSearch(): void
     {
@@ -522,7 +528,7 @@ class ListEnquiries extends ListRecords
      */
     protected function alreadyStudentsViewData(): array
     {
-        $perPage = 25;
+        $perPage = CrmPagination::LEADS_PER_PAGE;
         $query = $this->alreadyStudentsBaseQuery()
             ->with([
                 'activeEnrollment.course',
@@ -667,7 +673,7 @@ class ListEnquiries extends ListRecords
      */
     protected function duplicatesViewData(): array
     {
-        $perPage = 25;
+        $perPage = CrmPagination::LEADS_PER_PAGE;
         $allRows = $this->collectDuplicateRows($this->duplicatesKind, $this->duplicatesSearch);
         $total = $allRows->count();
         $maxPage = max(1, (int) ceil($total / $perPage));

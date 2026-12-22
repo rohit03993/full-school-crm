@@ -70,7 +70,7 @@ class MyLeadsPage extends Page
 
     public string $calledFilter = 'all';
 
-    public int $perPage = CrmPagination::PER_PAGE;
+    public int $perPage = CrmPagination::LEADS_PER_PAGE;
 
     /**
      * @var array{total: int, uncalled: int, called: int, due_call_followups: int}
@@ -134,6 +134,7 @@ class MyLeadsPage extends Page
                             $staff,
                             $this->search,
                             $this->calledFilter,
+                            $this->perPage,
                             page: $this->getPage(),
                         )
                         : null,
