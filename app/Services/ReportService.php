@@ -22,9 +22,11 @@ use App\Models\FeeInstallment;
 use App\Models\HomeworkCheck;
 use App\Models\Payment;
 use App\Models\Student;
+use App\Support\CrmAccess;
 use App\Support\StudentExamMarksMatrix;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ReportService
@@ -178,7 +180,7 @@ class ReportService
                 $enquiry->created_at->format('d M Y'),
                 $enquiry->enquiry_number,
                 $enquiry->student?->name ?? '—',
-                $enquiry->student?->mobile ?? '—',
+                $this->formatMobile($enquiry->student?->mobile),
                 $enquiry->course?->name ?? '—',
                 $enquiry->lead_source->label(),
             ])
@@ -283,7 +285,7 @@ class ReportService
                 'cells' => [
                     $enquiry->enquiry_number,
                     $student?->name ?? '—',
-                    $student?->mobile ?? '—',
+                    $this->formatMobile($student?->mobile),
                     $enquiry->course?->name ?? '—',
                     $enquiry->lead_source->label(),
                     $enquiry->latest_visit_status?->label() ?? '—',
@@ -536,7 +538,7 @@ class ReportService
                         $batch->name,
                         $student->name,
                         $student->activeEnrollment?->enrollment_number ?? '—',
-                        $student->mobile ?? '—',
+                        $this->formatMobile($student->mobile),
                         'Absent',
                     ];
 
@@ -771,7 +773,7 @@ class ReportService
                 'roll' => $student->activeEnrollment?->enrollment_number ?? '—',
                 'class_name' => $chosen->batch?->course?->name ?? '—',
                 'batch_name' => $chosen->batch?->name ?? '—',
-                'mobile' => $student->mobile ?? '—',
+                'mobile' => $this->formatMobile($student->mobile),
                 'present' => $presentDays,
                 'leave' => $leaveDays,
                 'absent' => max(0, $totalDays - $presentDays - $leaveDays),
@@ -1048,7 +1050,7 @@ class ReportService
                 $student->name,
                 $student->activeEnrollment?->enrollment_number ?? '—',
                 $batchStudent->batch?->name ?? '—',
-                $student->mobile ?? '—',
+                $this->formatMobile($student->mobile),
                 $summary['present_days'],
                 $summary['leave_days'],
                 $summary['absent_days'],
@@ -1098,7 +1100,7 @@ class ReportService
                 $row->attendable?->activityType?->name ?? '—',
                 $row->attendable?->displayTitle() ?? '—',
                 $row->student?->name ?? '—',
-                $row->student?->mobile ?? '—',
+                $this->formatMobile($row->student?->mobile),
                 $row->marks_obtained !== null
                     ? rtrim(rtrim(number_format((float) $row->marks_obtained, 2), '0'), '.')
                     : ($row->grade ?? '—'),
@@ -1223,7 +1225,7 @@ class ReportService
             ->get()
             ->map(fn (FeeStructure $fee): array => [
             $fee->enrollment?->student?->name ?? '—',
-            $fee->enrollment?->student?->mobile ?? '—',
+            $this->formatMobile($fee->enrollment?->student?->mobile),
             $fee->enrollment?->course?->name ?? '—',
             number_format((float) $fee->net_fee, 2),
             number_format((float) $fee->paid_amount, 2),
@@ -1271,7 +1273,7 @@ class ReportService
 
                 return [
                     $student?->name ?? '—',
-                    $student?->mobile ?? '—',
+                    $this->formatMobile($student?->mobile),
                     $course?->name ?? '—',
                     $installment->label,
                     $installment->due_date?->format('d M Y') ?? '—',
@@ -1462,5 +1464,18 @@ class ReportService
             'columns' => ['Date', 'Class', 'Subject', 'Students', 'Done', 'Not Done', 'Unmarked', 'Done %'],
             'rows' => $rows,
         ]);
+    }
+
+    protected function formatMobile(?string $mobile): string
+    {
+        if (! filled($mobile)) {
+            return '—';
+        }
+
+        if (Auth::check()) {
+            return CrmAccess::studentMobileLabel(Auth::user(), $mobile);
+        }
+
+        return (string) $mobile;
     }
 }

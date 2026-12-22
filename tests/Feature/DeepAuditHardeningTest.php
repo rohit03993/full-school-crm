@@ -390,6 +390,69 @@ class DeepAuditHardeningTest extends TestCase
         $this->assertSame(0, $sources[LeadSource::Website->value]['campus_visited'] ?? 0);
     }
 
+    public function test_all_leads_assigned_tab_and_report_service_mobile_masking(): void
+    {
+        $admin = $this->createAdmin();
+        $caller = $this->createRoleStaff('Caller Radha', [StaffJobRole::Counsellor->value]);
+        $accountant = $this->createRoleStaff('Masked Accountant', [StaffJobRole::Accountant->value]);
+        CrmAccess::setStudentMobileVisibility($accountant, false);
+        $course = $this->createCourse();
+
+        $unassignedLead = app(EnquiryService::class)->create([
+            'name' => 'Unassigned Lead One',
+            'mobile' => '9876100021',
+            'course_id' => $course->id,
+        ], null, LeadSource::Website);
+
+        $assignedLead = app(EnquiryService::class)->create([
+            'name' => 'Assigned Lead Parul',
+            'mobile' => '9876100022',
+            'course_id' => $course->id,
+        ], $admin, LeadSource::WalkIn);
+
+        app(LeadAssignmentService::class)->assignForCalling($assignedLead, $caller, $admin);
+
+        \App\Filament\Resources\Enquiries\Pages\ListEnquiries::flushTabCountsCache();
+
+        // Assigned tab shows ONLY assigned leads, hides unassigned leads, and hides Assign this filter button
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(\App\Filament\Resources\Enquiries\Pages\ListEnquiries::class)
+            ->assertOk()
+            ->assertSee('View Assigned')
+            ->set('activeTab', 'assigned')
+            ->assertSee('Assigned Lead Parul')
+            ->assertDontSee('Unassigned Lead One')
+            ->assertActionHidden('assignFilteredForCalling');
+
+        // Unassigned tab shows ONLY unassigned leads
+        Livewire::test(\App\Filament\Resources\Enquiries\Pages\ListEnquiries::class)
+            ->set('activeTab', 'unassigned')
+            ->assertSee('Unassigned Lead One')
+            ->assertDontSee('Assigned Lead Parul');
+
+        // ReportService masks mobile numbers for staff with can_view_student_mobile = OFF
+        $this->actingAs($accountant);
+        $maskedReport = app(\App\Services\ReportService::class)->generate(\App\Enums\ReportType::Enquiries, [
+            'date_from' => today()->toDateString(),
+            'date_to' => today()->toDateString(),
+        ]);
+        $mobilesMasked = array_column($maskedReport['rows'], 3);
+        $this->assertNotEmpty($mobilesMasked);
+        $this->assertSame(['Hidden'], array_values(array_unique($mobilesMasked)));
+
+        // Super Admin still receives full mobile numbers in reports
+        $this->actingAs($admin);
+        $adminReport = app(\App\Services\ReportService::class)->generate(\App\Enums\ReportType::Enquiries, [
+            'date_from' => today()->toDateString(),
+            'date_to' => today()->toDateString(),
+        ]);
+        $mobilesAdmin = array_column($adminReport['rows'], 3);
+        $this->assertContains('9876100021', $mobilesAdmin);
+        $this->assertContains('9876100022', $mobilesAdmin);
+    }
+
     protected function createAdmin(): User
     {
         $user = User::factory()->create(['name' => 'Admin User', 'is_active' => true]);

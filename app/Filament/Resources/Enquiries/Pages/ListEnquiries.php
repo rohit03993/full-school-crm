@@ -38,7 +38,7 @@ class ListEnquiries extends ListRecords
 {
     use ShowsCrmPageHint;
 
-    public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v2';
+    public const TAB_COUNTS_CACHE_KEY = 'crm.enquiries.tab_counts.v3';
 
     public const TAB_COUNTS_CACHE_SECONDS = 30;
 
@@ -119,6 +119,8 @@ class ListEnquiries extends ListRecords
 
                         return [
                             'openLeadsCount' => $counts['open'],
+                            'unassignedCount' => $counts['unassigned'],
+                            'assignedCount' => $counts['assigned'],
                             'closedLostCount' => $counts['closed_lost'],
                             'alreadyStudentsCount' => $counts['already_students'],
                             'duplicatesCount' => $counts['duplicates'],
@@ -156,6 +158,14 @@ class ListEnquiries extends ListRecords
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads()->whereNull('calling_assigned_at'))
                 ->badge($counts['unassigned'])
                 ->badgeColor('warning'),
+            'assigned' => Tab::make('Assigned')
+                ->icon(Heroicon::OutlinedPhoneArrowUpRight)
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                    ->openPipelineLeads()
+                    ->whereNotNull('calling_assigned_at')
+                    ->whereNotNull('meeting_with_user_id'))
+                ->badge($counts['assigned'])
+                ->badgeColor('info'),
             'direct' => Tab::make('Website & Walk-in')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->openPipelineLeads()->whereIn('lead_source', [
                     LeadSource::Website->value,
@@ -181,7 +191,7 @@ class ListEnquiries extends ListRecords
     }
 
     /**
-     * @return array{open: int, closed_lost: int, already_students: int, central_team: int, unassigned: int, direct: int, duplicates: int}
+     * @return array{open: int, closed_lost: int, already_students: int, central_team: int, unassigned: int, assigned: int, direct: int, duplicates: int}
      */
     protected function tabCounts(): array
     {
@@ -200,6 +210,11 @@ class ListEnquiries extends ListRecords
                     })
                     ->count(),
                 'unassigned' => Enquiry::query()->openPipelineLeads()->whereNull('calling_assigned_at')->count(),
+                'assigned' => Enquiry::query()
+                    ->openPipelineLeads()
+                    ->whereNotNull('calling_assigned_at')
+                    ->whereNotNull('meeting_with_user_id')
+                    ->count(),
                 'direct' => Enquiry::query()
                     ->openPipelineLeads()
                     ->whereIn('lead_source', [
@@ -221,7 +236,7 @@ class ListEnquiries extends ListRecords
                 ->label('Assign this filter')
                 ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                 ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign)
-                    && ! in_array($this->activeTab, ['already_students', 'duplicates', 'closed_lost'], true))
+                    && ! in_array($this->activeTab, ['assigned', 'already_students', 'duplicates', 'closed_lost'], true))
                 ->form([
                     Select::make('staff_user_ids')
                         ->label('Caller(s)')
