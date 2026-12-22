@@ -251,7 +251,7 @@ class CallQueueService
         ])));
         $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
         $classVal = $enquiry?->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
-        $classLabel = filled($classVal) ? (ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal) : null;
+        $classLabel = filled($classVal) ? \App\Support\LeadClassName::display((string) $classVal) : null;
         $city = trim((string) ($student->city ?: ($meta['city'] ?? '')));
         $contextLine = implode(' · ', array_filter([$stream, $classLabel, $city !== '' ? $city : null]));
 

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Support\IndianMobileNumber;
 use App\Support\LeadBulkImportFields;
+use App\Support\LeadClassName;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -36,11 +37,19 @@ class LeadBulkImportService
     /**
      * @param  list<array<string, mixed>>  $mappedRows
      */
-    public function begin(User $staff, string $filename, array $mappedRows): LeadImport
+    public function begin(User $staff, string $filename, array $mappedRows, ?string $sourceName = null): LeadImport
     {
+        $cleanSource = trim((string) $sourceName);
+
+        if ($cleanSource === '') {
+            $cleanSource = pathinfo($filename, PATHINFO_FILENAME);
+            $cleanSource = trim($cleanSource) !== '' ? trim($cleanSource) : 'School list';
+        }
+
         $import = LeadImport::query()->create([
             'user_id' => $staff->id,
             'original_filename' => $filename,
+            'source_name' => mb_substr($cleanSource, 0, 120),
             'status' => 'processing',
             'total_rows' => count($mappedRows),
             'school_counts' => [],
@@ -95,7 +104,7 @@ class LeadBulkImportService
         $invalid = 0;
 
         foreach ($slice['rows'] as $index => $item) {
-            $result = $this->importOne($staff, $item['data'], $numbers[$index] ?? null, $import->id);
+            $result = $this->importOne($staff, $item['data'], $numbers[$index] ?? null, $import->id, $import->source_name);
 
             if ($result['status'] === 'created') {
                 $created++;
@@ -227,7 +236,7 @@ class LeadBulkImportService
      * @param  array<string, mixed>  $data
      * @return array{status: string, reason: string|null, name: string|null, school: string|null, class: string|null}
      */
-    protected function importOne(User $staff, array $data, ?string $enquiryNumber = null, ?int $leadImportId = null): array
+    protected function importOne(User $staff, array $data, ?string $enquiryNumber = null, ?int $leadImportId = null, ?string $excelSourceName = null): array
     {
         $name = trim((string) ($data[LeadBulkImportFields::NAME] ?? ''));
         $schoolRaw = trim((string) ($data[LeadBulkImportFields::SCHOOL] ?? ''));
@@ -372,6 +381,7 @@ class LeadBulkImportService
             'lead_school_tag_id' => $school?->id,
             'lead_class_tag_id' => $classTag?->id,
             'lead_import_id' => $leadImportId,
+            'excel_source_name' => filled($excelSourceName) ? mb_substr(trim((string) $excelSourceName), 0, 120) : null,
         ]);
 
         $this->fillEmptyStudentDetails($enquiry->student, $profile);
@@ -635,26 +645,7 @@ class LeadBulkImportService
 
     public function classDisplay(string $raw): string
     {
-        $value = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
-        $value = trim($value);
-
-        if ($value === '') {
-            return '';
-        }
-
-        $lower = mb_strtolower($value);
-        $lower = preg_replace('/^(class|std|standard|grade)\s+/u', '', $lower) ?? $lower;
-        $lower = trim($lower);
-
-        if (preg_match('/^0*(\d{1,2})$/', $lower, $matches) === 1) {
-            $number = (int) $matches[1];
-
-            if ($number >= 1 && $number <= 12) {
-                return (string) $number;
-            }
-        }
-
-        return $value;
+        return LeadClassName::normalize($raw);
     }
 
     protected function finish(LeadImport $import): void

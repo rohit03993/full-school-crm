@@ -13,6 +13,7 @@ use App\Filament\Pages\StudentProfilePage;
 use App\Filament\Resources\Enquiries\Pages\ListEnquiries;
 use App\Filament\Support\CrmTable;
 use App\Models\Enquiry;
+use App\Models\LeadImport;
 use App\Models\LeadTag;
 use App\Models\Student;
 use App\Models\User;
@@ -23,6 +24,7 @@ use App\Support\CrmAccess;
 use App\Support\CrmHint;
 use App\Support\CrmMenuLabels;
 use App\Support\CrmNavigation;
+use App\Support\LeadClassName;
 use App\Support\MeetingForOptions;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -104,6 +106,7 @@ class EnquiryResource extends Resource
                 'websiteForm',
                 'schoolTag',
                 'classTag',
+                'leadImport',
             ]);
     }
 
@@ -163,17 +166,18 @@ class EnquiryResource extends Resource
                     ->placeholder('—')
                     ->badge()
                     ->color('info')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('school')),
                 TextColumn::make('classTag.name')
                     ->label('Class')
                     ->placeholder('—')
                     ->badge()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->formatStateUsing(fn (?string $state): string => LeadClassName::normalize($state) ?: '—')
+                    ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('class')),
                 TextColumn::make('student.city')
                     ->label('City')
                     ->state(fn (Enquiry $record): ?string => $record->student?->city ?: ($record->leadsquared_meta['city'] ?? null))
                     ->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('city')),
                 TextColumn::make('student.state')
                     ->label('State')
                     ->placeholder('—')
@@ -181,7 +185,12 @@ class EnquiryResource extends Resource
                 TextColumn::make('student.father_name')
                     ->label('Father Name')
                     ->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('father')),
+                TextColumn::make('student.address')
+                    ->label('Address')
+                    ->placeholder('—')
+                    ->limit(40)
+                    ->toggleable(isToggledHiddenByDefault: ! self::leadColumnHasValue('address')),
                 TextColumn::make('student.email')
                     ->label('Email')
                     ->placeholder('—')
@@ -291,7 +300,13 @@ class EnquiryResource extends Resource
                         LeadSource::LeadSquared => 'primary',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn (LeadSource $state): string => $state->label())
+                    ->formatStateUsing(function (LeadSource $state, Enquiry $record): string {
+                        if ($state === LeadSource::SchoolList && filled($record->excel_source_name)) {
+                            return (string) $record->excel_source_name;
+                        }
+
+                        return $state->label();
+                    })
                     ->description(fn (Enquiry $record): ?string => self::formatSourceSubtitle($record)),
                 TextColumn::make('meeting_for')
                     ->label('Meeting for')
@@ -388,6 +403,11 @@ class EnquiryResource extends Resource
                     ->options(collect(LeadSource::cases())
                         ->mapWithKeys(fn (LeadSource $source): array => [$source->value => $source->label()])
                         ->all()),
+                SelectFilter::make('excel_source_name')
+                    ->label('Excel source')
+                    ->native(false)
+                    ->searchable()
+                    ->options(fn (): array => self::excelSourceOptions()),
                 TernaryFilter::make('assigned_for_calling')
                     ->label('Assigned for calling')
                     ->native(false)
@@ -413,10 +433,8 @@ class EnquiryResource extends Resource
                         return LeadTag::query()
                             ->where('kind', LeadTagKind::ClassName->value)
                             ->get()
-                            ->sortBy(fn (LeadTag $tag): string => ctype_digit($tag->name)
-                                ? str_pad($tag->name, 2, '0', STR_PAD_LEFT)
-                                : $tag->name)
-                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => $tag->name])
+                            ->sortBy(fn (LeadTag $tag): string => LeadClassName::sortKey($tag->name))
+                            ->mapWithKeys(fn (LeadTag $tag): array => [$tag->id => LeadClassName::display($tag->name)])
                             ->all();
                     })
                     ->searchable(),
@@ -625,6 +643,59 @@ class EnquiryResource extends Resource
                             fn (Builder $student): Builder => $student->where('father_name', 'like', '%'.addcslashes(trim((string) $data['father_name']), '%_\\').'%'),
                         ),
                     )),
+                Filter::make('student_address')
+                    ->label('Address')
+                    ->schema([
+                        TextInput::make('address')
+                            ->label('Address')
+                            ->placeholder('Type address, area, or city…'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['address'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->where('address', 'like', '%'.addcslashes(trim((string) $data['address']), '%_\\').'%'),
+                        ),
+                    )),
+                Filter::make('student_email')
+                    ->label('Email')
+                    ->schema([
+                        TextInput::make('email')
+                            ->label('Email')
+                            ->placeholder('Type email…'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['email'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->where('email', 'like', '%'.addcslashes(trim((string) $data['email']), '%_\\').'%'),
+                        ),
+                    )),
+                SelectFilter::make('student_state')
+                    ->label('State')
+                    ->options(fn (): array => self::distinctStudentOptions('state'))
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->whereRaw('LOWER(state) = ?', [mb_strtolower(trim((string) $data['value']))]),
+                        ),
+                    )),
+                Filter::make('student_pincode')
+                    ->label('Pincode')
+                    ->schema([
+                        TextInput::make('pincode')
+                            ->label('Pincode')
+                            ->placeholder('Type pincode…'),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['pincode'] ?? null),
+                        fn (Builder $inner): Builder => $inner->whereHas(
+                            'student',
+                            fn (Builder $student): Builder => $student->where('pincode', 'like', '%'.addcslashes(trim((string) $data['pincode']), '%_\\').'%'),
+                        ),
+                    )),
                 Filter::make('student_mobile')
                     ->label('Mobile')
                     ->schema([
@@ -676,6 +747,7 @@ class EnquiryResource extends Resource
                         $filters['assigned_for_calling'],
                         $filters['meeting_with_user_id'],
                         $filters['lead_source'],
+                        $filters['excel_source_name'],
                         $filters['on_leadsquared'],
                         $filters['central_team_sub_source'],
                         $filters['latest_visit_status'],
@@ -700,17 +772,19 @@ class EnquiryResource extends Resource
                         $filters['lead_created_at'],
                         $filters['modified_at'],
                     ]),
-                Section::make('Person & Form Details')
-                    ->description('Search by student/father name, mobile, website form, or meeting purpose')
+                Section::make('Lead details')
+                    ->description('Filter by the details saved on the lead, including Excel address and father name.')
                     ->icon(Heroicon::OutlinedUserCircle)
                     ->compact()
-                    ->collapsible()
-                    ->collapsed()
                     ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         $filters['student_name'],
                         $filters['father_name'],
                         $filters['student_mobile'],
+                        $filters['student_address'],
+                        $filters['student_email'],
+                        $filters['student_state'],
+                        $filters['student_pincode'],
                         $filters['website_form_id'],
                         $filters['meeting_for'],
                     ]),
@@ -952,9 +1026,7 @@ class EnquiryResource extends Resource
         $meta = is_array($record->leadsquared_meta) ? $record->leadsquared_meta : [];
         $stream = filled($meta['stream'] ?? null) ? strtoupper(trim((string) $meta['stream'])) : null;
         $classVal = $record->classTag?->name ?? (filled($meta['current_class'] ?? null) ? trim((string) $meta['current_class']) : null);
-        $classLabel = filled($classVal)
-            ? (ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal)
-            : null;
+        $classLabel = filled($classVal) ? LeadClassName::display((string) $classVal) : null;
 
         $bits = array_filter([$stream, $classLabel]);
 
@@ -980,7 +1052,7 @@ class EnquiryResource extends Resource
                 $bits[] = $stream;
             }
             if ($classVal) {
-                $bits[] = ctype_digit((string) $classVal) ? 'Class '.$classVal : (string) $classVal;
+                $bits[] = LeadClassName::display((string) $classVal);
             }
         }
 
@@ -1101,5 +1173,75 @@ class EnquiryResource extends Resource
             ->pluck('city')
             ->mapWithKeys(fn ($city): array => [trim((string) $city) => trim((string) $city)])
             ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function distinctStudentOptions(string $column): array
+    {
+        return Student::query()
+            ->whereHas('enquiries', fn (Builder $q): Builder => $q->activeLeads())
+            ->whereNotNull($column)
+            ->where($column, '!=', '')
+            ->distinct()
+            ->orderBy($column)
+            ->limit(300)
+            ->pluck($column)
+            ->mapWithKeys(fn ($value): array => [trim((string) $value) => trim((string) $value)])
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function excelSourceOptions(): array
+    {
+        $fromLeads = Enquiry::query()
+            ->activeLeads()
+            ->whereNotNull('excel_source_name')
+            ->where('excel_source_name', '!=', '')
+            ->distinct()
+            ->orderBy('excel_source_name')
+            ->pluck('excel_source_name');
+
+        $fromImports = LeadImport::query()
+            ->whereNotNull('source_name')
+            ->where('source_name', '!=', '')
+            ->orderBy('source_name')
+            ->pluck('source_name');
+
+        return $fromLeads
+            ->merge($fromImports)
+            ->map(fn ($name): string => trim((string) $name))
+            ->filter()
+            ->unique(fn (string $name): string => mb_strtolower($name))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->mapWithKeys(fn (string $name): array => [$name => $name])
+            ->all();
+    }
+
+    protected static function leadColumnHasValue(string $column): bool
+    {
+        return match ($column) {
+            'school' => Enquiry::query()->activeLeads()->whereNotNull('lead_school_tag_id')->exists(),
+            'class' => Enquiry::query()->activeLeads()->whereNotNull('lead_class_tag_id')->exists(),
+            'father' => Student::query()
+                ->whereHas('enquiries', fn (Builder $query): Builder => $query->activeLeads())
+                ->whereNotNull('father_name')
+                ->where('father_name', '!=', '')
+                ->exists(),
+            'address' => Student::query()
+                ->whereHas('enquiries', fn (Builder $query): Builder => $query->activeLeads())
+                ->whereNotNull('address')
+                ->where('address', '!=', '')
+                ->exists(),
+            'city' => Student::query()
+                ->whereHas('enquiries', fn (Builder $query): Builder => $query->activeLeads())
+                ->whereNotNull('city')
+                ->where('city', '!=', '')
+                ->exists(),
+            default => false,
+        };
     }
 }

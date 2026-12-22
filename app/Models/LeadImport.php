@@ -10,6 +10,7 @@ class LeadImport extends Model
     protected $fillable = [
         'user_id',
         'original_filename',
+        'source_name',
         'rows_path',
         'status',
         'total_rows',

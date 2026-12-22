@@ -139,7 +139,7 @@ class StudentCounterService
             'latest_meeting_for' => $latestMeetingFor,
             'latest_intent' => $this->latestIntentLabel($latest),
             'current_school' => $latest?->schoolTag?->name,
-            'current_class' => $latest?->classTag?->name,
+            'current_class' => filled($latest?->classTag?->name) ? \App\Support\LeadClassName::normalize($latest->classTag->name) : null,
             'headline' => $this->leadSourceHeadline($websiteCount, $walkInCount, $directAdmissionCount, $latestSource),
             'detail' => $this->leadSourceDetail(
                 $firstSource,
@@ -160,7 +160,7 @@ class StudentCounterService
 
         if ($enquiry->lead_source === LeadSource::SchoolList) {
             $school = $enquiry->schoolTag?->name;
-            $className = $enquiry->classTag?->name;
+            $className = filled($enquiry->classTag?->name) ? \App\Support\LeadClassName::normalize($enquiry->classTag->name) : null;
 
             if (filled($school)) {
                 return filled($className) ? $school.' · Class '.$className : $school;

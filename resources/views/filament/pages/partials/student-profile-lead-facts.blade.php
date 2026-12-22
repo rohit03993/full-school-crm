@@ -15,7 +15,9 @@
             'Date Created' => $createdAtLabel,
             'Last Modified' => $modifiedAtLabel,
             'Stream' => filled($ctMeta['stream'] ?? null) ? strtoupper((string) $ctMeta['stream']) : null,
-            'Class' => $centralEnquiry->classTag?->name ?? ($ctMeta['current_class'] ?? null),
+            'Class' => filled($centralEnquiry->classTag?->name ?? ($ctMeta['current_class'] ?? null))
+                ? \App\Support\LeadClassName::display((string) ($centralEnquiry->classTag?->name ?? $ctMeta['current_class']))
+                : null,
             'Course' => $ctMeta['course'] ?? null,
             'School' => $centralEnquiry->schoolTag?->name ?? ($ctMeta['school_name'] ?? null),
             'City' => $record->city ?: ($ctMeta['city'] ?? null),
@@ -80,7 +82,7 @@
             </div>
             <div class="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-white/5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Class</dt>
-                <dd class="mt-1 text-sm font-semibold text-slate-950 dark:text-white">{{ $latestEnquiry?->classTag?->name ?: '—' }}</dd>
+                <dd class="mt-1 text-sm font-semibold text-slate-950 dark:text-white">{{ filled($latestEnquiry?->classTag?->name) ? \App\Support\LeadClassName::normalize($latestEnquiry->classTag->name) : '—' }}</dd>
             </div>
             <div class="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-white/5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Email</dt>

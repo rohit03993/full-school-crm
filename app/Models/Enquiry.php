@@ -24,6 +24,7 @@ class Enquiry extends Model
         'lead_school_tag_id',
         'lead_class_tag_id',
         'lead_import_id',
+        'excel_source_name',
         'website_form_id',
         'leadsquared_prospect_id',
         'leadsquared_meta',

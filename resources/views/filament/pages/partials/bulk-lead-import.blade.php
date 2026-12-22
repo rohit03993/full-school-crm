@@ -29,9 +29,10 @@
                 @foreach ($recentImports as $file)
                     <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div>
-                            <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $file->original_filename }}</p>
+                            <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $file->source_name ?: $file->original_filename }}</p>
                             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                                {{ $file->created_at?->format('d M Y, h:i A') }}
+                                {{ $file->original_filename }}
+                                · {{ $file->created_at?->format('d M Y, h:i A') }}
                                 · {{ number_format($file->created_count) }} new leads
                             </p>
                         </div>
@@ -68,6 +69,19 @@
                 The people are saved as leads. They do not appear in All Students.
             </p>
 
+            <div class="mt-5">
+                <label class="text-sm font-semibold text-gray-950 dark:text-white" for="lead-excel-source-name">Excel source name</label>
+                <input
+                    id="lead-excel-source-name"
+                    type="text"
+                    wire:model="sourceName"
+                    maxlength="120"
+                    placeholder="Example: Agra School List December"
+                    class="mt-2 block w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-gray-950 dark:text-white"
+                />
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">This name is saved on every lead from this file. Later you can filter All leads by this source.</p>
+            </div>
+
             <div class="mt-5 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 dark:border-white/15 dark:bg-white/5">
                 <input
                     type="file"
@@ -99,6 +113,16 @@
                 <div>
                     <h2 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $originalFilename }}</h2>
                     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ number_format($rowCount) }} rows. Check the columns, then save.</p>
+                    <div class="mt-3">
+                        <label class="text-sm font-semibold text-gray-950 dark:text-white" for="lead-excel-source-name-check">Excel source name</label>
+                        <input
+                            id="lead-excel-source-name-check"
+                            type="text"
+                            wire:model="sourceName"
+                            maxlength="120"
+                            class="mt-2 block w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-gray-950 dark:text-white"
+                        />
+                    </div>
                 </div>
                 <button type="button" wire:click="startOver" class="text-sm font-medium text-gray-600 underline dark:text-gray-300">Choose another file</button>
             </div>

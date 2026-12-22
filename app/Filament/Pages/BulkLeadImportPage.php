@@ -48,6 +48,8 @@ class BulkLeadImportPage extends Page
 
     public string $originalFilename = '';
 
+    public string $sourceName = '';
+
     public int $rowCount = 0;
 
     public bool $hitRowLimit = false;
@@ -120,6 +122,10 @@ class BulkLeadImportPage extends Page
         $this->deletePendingFile();
 
         $this->originalFilename = $this->uploadFile->getClientOriginalName();
+
+        if (trim($this->sourceName) === '') {
+            $this->sourceName = pathinfo($this->originalFilename, PATHINFO_FILENAME);
+        }
         $this->fileHeaders = $parsed['headers'];
         $this->pendingPath = 'lead-bulk-imports/pending-'.bin2hex(random_bytes(8)).'.jsonl';
         $lines = [];
@@ -143,6 +149,18 @@ class BulkLeadImportPage extends Page
 
     public function startImport(LeadBulkColumnMapper $mapper, LeadBulkImportService $imports): void
     {
+        $this->sourceName = trim($this->sourceName);
+
+        if ($this->sourceName === '') {
+            Notification::make()
+                ->title('Name this Excel source')
+                ->body('Give this file a source name, such as Agra School List. Later you can filter All leads by that name.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $missing = $mapper->missingRequired($this->columnMapping);
 
         if ($missing !== []) {
@@ -173,6 +191,7 @@ class BulkLeadImportPage extends Page
             Auth::user(),
             $this->originalFilename !== '' ? $this->originalFilename : 'school-list.xlsx',
             $imports->mapRows($this->readPendingRows(), $this->columnMapping, $this->fileHeaders),
+            $this->sourceName,
         );
 
         $this->deletePendingFile();
@@ -242,6 +261,7 @@ class BulkLeadImportPage extends Page
             'step',
             'uploadFile',
             'originalFilename',
+            'sourceName',
             'rowCount',
             'hitRowLimit',
             'fileHeaders',
@@ -325,6 +345,7 @@ class BulkLeadImportPage extends Page
                 ->viewData(fn (): array => [
                     'step' => $this->step,
                     'originalFilename' => $this->originalFilename,
+                    'sourceName' => $this->sourceName,
                     'rowCount' => $this->rowCount,
                     'hitRowLimit' => $this->hitRowLimit,
                     'fileHeaders' => $this->fileHeaders,
