@@ -43,6 +43,12 @@ class CreateWhatsAppCampaign extends CreateRecord
     {
         unset($data['send_immediately']);
 
+        if (($data['audience_type'] ?? null) === WhatsAppAudienceType::Leads->value) {
+            throw ValidationException::withMessages([
+                'audience_type' => 'Send lead messages from Leads → Lead campaigns.',
+            ]);
+        }
+
         $isBatch = ($data['audience_type'] ?? null) === WhatsAppAudienceType::Batch->value;
         $courseIds = WhatsAppCampaignService::idList($data['course_ids'] ?? []);
         $batchIds = $isBatch ? WhatsAppCampaignService::idList($data['batch_ids'] ?? []) : [];

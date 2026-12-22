@@ -57,6 +57,10 @@ class WhatsAppCampaignResource extends Resource
 
     public static function canView(Model $record): bool
     {
+        if ($record instanceof WhatsAppCampaign && $record->audience_type === WhatsAppAudienceType::Leads) {
+            return false;
+        }
+
         if (static::canAccess()) {
             return true;
         }
@@ -397,6 +401,15 @@ class WhatsAppCampaignResource extends Resource
                 ->collapsed()
                 ->visible(fn (WhatsAppCampaign $record): bool => WhatsAppCampaignViewHelper::hasCampaignVariables($record)),
         ]);
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()
+            ->where(function ($query): void {
+                $query->whereNull('audience_type')
+                    ->orWhere('audience_type', '!=', WhatsAppAudienceType::Leads->value);
+            });
     }
 
     public static function getRelations(): array

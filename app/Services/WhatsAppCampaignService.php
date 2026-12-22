@@ -7,7 +7,9 @@ use App\Enums\StudentStatus;
 use App\Enums\WhatsAppAudienceType;
 use App\Enums\WhatsAppCampaignStatus;
 use App\Enums\WhatsAppRecipientStatus;
+use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Jobs\RunWhatsAppCampaignJob;
+use App\Models\Enquiry;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\WhatsAppCampaign;
@@ -43,6 +45,7 @@ class WhatsAppCampaignService
         $audienceType = WhatsAppAudienceType::tryFrom((string) ($data['audience_type'] ?? ''))
             ?? WhatsAppAudienceType::Batch;
         $students = $this->audienceStudents($data, $audienceType);
+        $data['campaign_variables'] = $this->withLeadAudienceVariables($data, $audienceType);
 
         $campaign = WhatsAppCampaign::query()->create([
             'whatsapp_template_id' => $template->id,
@@ -349,25 +352,119 @@ class WhatsAppCampaignService
      */
     protected function leadAudienceStudents(array $data): Collection
     {
-        $query = Student::query()
+        $query = Enquiry::query()->openPipelineLeads();
+
+        if (! empty($data['assigned_staff_id'])) {
+            $query->where('meeting_with_user_id', (int) $data['assigned_staff_id'])
+                ->whereNotNull('calling_assigned_at');
+        }
+
+        if (! empty($data['lead_school_tag_id'])) {
+            $query->where('lead_school_tag_id', (int) $data['lead_school_tag_id']);
+        }
+
+        if (filled($data['lead_class'] ?? null)) {
+            EnquiryResource::constrainToClass($query, (string) $data['lead_class']);
+        }
+
+        $enquiryIds = self::idList($data['enquiry_ids'] ?? []);
+
+        if ($enquiryIds !== []) {
+            $query->whereIn('id', $enquiryIds);
+        }
+
+        $mobiles = $this->leadMobiles($data['lead_mobiles'] ?? null);
+
+        if ($mobiles !== []) {
+            $query->whereHas('student', function (Builder $student) use ($mobiles): void {
+                $student->where(function (Builder $mobileQuery) use ($mobiles): void {
+                    foreach ($mobiles as $mobile) {
+                        $mobileQuery->orWhere('mobile', 'like', '%'.$mobile);
+                    }
+                });
+            });
+        }
+
+        $studentIds = $query
+            ->pluck('student_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($studentIds === []) {
+            return collect();
+        }
+
+        return $this->exceptDropped(Student::query())
+            ->whereIn('id', $studentIds)
             ->whereNotNull('mobile')
             ->where('mobile', '!=', '')
-            ->whereDoesntHave('enrollments', fn (Builder $enrollmentQuery): Builder => $enrollmentQuery->where('is_active', true))
-            ->whereHas('enquiries', function (Builder $enquiryQuery) use ($data): void {
-                $courseIds = $this->courseIds($data);
+            ->where('is_call_blocked', false)
+            ->get();
+    }
 
-                if ($courseIds !== []) {
-                    $enquiryQuery->whereIn('course_id', $courseIds);
-                }
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|null
+     */
+    protected function withLeadAudienceVariables(array $data, WhatsAppAudienceType $audienceType): ?array
+    {
+        $variables = is_array($data['campaign_variables'] ?? null) ? $data['campaign_variables'] : [];
 
-                if (! empty($data['visit_status_filter'])) {
-                    $enquiryQuery->where('latest_visit_status', $data['visit_status_filter']);
-                }
+        if ($audienceType !== WhatsAppAudienceType::Leads) {
+            return $variables === [] ? null : $variables;
+        }
 
-                $enquiryQuery->whereDoesntHave('admission', fn (Builder $admissionQuery): Builder => $admissionQuery->withTrashed());
-            });
+        $variables['audience_source'] = 'leads';
+        $variables['_lead_school_tag_id'] = filled($data['lead_school_tag_id'] ?? null) ? (int) $data['lead_school_tag_id'] : null;
+        $variables['_lead_class'] = filled($data['lead_class'] ?? null) ? (string) $data['lead_class'] : null;
+        $variables['_enquiry_ids'] = self::idList($data['enquiry_ids'] ?? []);
+        $variables['_lead_mobiles'] = $this->leadMobiles($data['lead_mobiles'] ?? null);
+        $variables['_assigned_staff_id'] = filled($data['assigned_staff_id'] ?? null) ? (int) $data['assigned_staff_id'] : null;
 
-        return $query->distinct()->get();
+        return $variables;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function leadMobiles(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = preg_split('/[\s,;]+/', $value) ?: [];
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $mobiles = [];
+
+        foreach ($value as $item) {
+            $digits = preg_replace('/\D+/', '', (string) $item) ?? '';
+
+            if (strlen($digits) >= 10) {
+                $mobiles[] = substr($digits, -10);
+            }
+        }
+
+        return array_values(array_unique($mobiles));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function leadAudienceDataFromCampaign(WhatsAppCampaign $campaign): array
+    {
+        return [
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_school_tag_id' => $campaign->campaignVariable('_lead_school_tag_id', null),
+            'lead_class' => $campaign->campaignVariable('_lead_class', null),
+            'enquiry_ids' => $campaign->campaignVariable('_enquiry_ids', []),
+            'lead_mobiles' => $campaign->campaignVariable('_lead_mobiles', []),
+            'assigned_staff_id' => $campaign->campaignVariable('_assigned_staff_id', null),
+        ];
     }
 
     public function refreshCampaignRecipients(WhatsAppCampaign $campaign): void
@@ -397,6 +494,13 @@ class WhatsAppCampaignService
                 ->where('mobile', '!=', '')
                 ->get();
 
+            $this->replaceCampaignRecipients($campaign, $students);
+
+            return;
+        }
+
+        if ($campaign->audience_type === WhatsAppAudienceType::Leads || $campaign->campaignVariable('audience_source') === 'leads') {
+            $students = $this->audienceStudents($this->leadAudienceDataFromCampaign($campaign), WhatsAppAudienceType::Leads);
             $this->replaceCampaignRecipients($campaign, $students);
 
             return;
@@ -564,7 +668,7 @@ class WhatsAppCampaignService
         }
 
         $normalized = [];
-        $preserveArrayKeys = ['_student_marks', '_student_ids', '_student_rolls', '_student_attendance_status', '_student_fee_context', '_manual_fee_notice_context', '_manual', '_header', '_audience_course_ids', '_audience_batch_ids'];
+        $preserveArrayKeys = ['_student_marks', '_student_ids', '_student_rolls', '_student_attendance_status', '_student_fee_context', '_manual_fee_notice_context', '_manual', '_header', '_audience_course_ids', '_audience_batch_ids', '_enquiry_ids', '_lead_mobiles'];
 
         foreach ($variables as $key => $value) {
             if (is_array($value)) {

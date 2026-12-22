@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\WhatsAppAudienceType;
+use App\Enums\WhatsAppCampaignStatus;
+use App\Models\WhatsAppCampaign;
+use App\Services\WhatsAppCampaignService;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+
+class LeadWhatsAppCampaignViewPage extends Page
+{
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+
+    protected static ?string $slug = 'lead-campaigns/{campaign}';
+
+    public WhatsAppCampaign $campaign;
+
+    public static function canAccess(): bool
+    {
+        return LeadWhatsAppCampaignsPage::canAccess();
+    }
+
+    public function mount(int|string $campaign): void
+    {
+        $record = WhatsAppCampaign::query()
+            ->with(['template', 'recipients.student'])
+            ->findOrFail($campaign);
+
+        abort_unless($record->audience_type === WhatsAppAudienceType::Leads, 404);
+
+        if (! LeadWhatsAppCampaignsPage::userCanSendAllLeads() && (int) $record->created_by !== (int) Auth::id()) {
+            abort(403);
+        }
+
+        $this->campaign = $record;
+    }
+
+    public function getTitle(): string
+    {
+        return $this->campaign->name;
+    }
+
+    public function getSubheading(): ?string
+    {
+        $done = (int) $this->campaign->sent_count + (int) $this->campaign->failed_count;
+        $status = $this->campaign->status?->label() ?? 'Draft';
+
+        return $status.' · '.$done.' of '.$this->campaign->total_recipients.' processed';
+    }
+
+    public function refreshProgress(): void
+    {
+        $this->campaign->refresh()->load(['template', 'recipients.student']);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('back')
+                ->label('Back to lead campaigns')
+                ->url(LeadWhatsAppCampaignsPage::getUrl())
+                ->color('gray'),
+            Action::make('sendNow')
+                ->label('Send / resume')
+                ->visible(fn (): bool => in_array($this->campaign->status, [
+                    WhatsAppCampaignStatus::Draft,
+                    WhatsAppCampaignStatus::Paused,
+                ], true))
+                ->requiresConfirmation()
+                ->action(function (): void {
+                    try {
+                        app(WhatsAppCampaignService::class)->queueCampaign($this->campaign, Auth::user(), wait: false);
+                        Notification::make()->title('Sending started')->success()->send();
+                    } catch (\RuntimeException $exception) {
+                        Notification::make()->title('Cannot send campaign')->body($exception->getMessage())->danger()->send();
+                    }
+
+                    $this->refreshProgress();
+                }),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('filament.pages.partials.lead-whatsapp-campaign-view')
+                ->viewData(fn (): array => [
+                    'campaign' => $this->campaign,
+                ]),
+        ]);
+    }
+}
