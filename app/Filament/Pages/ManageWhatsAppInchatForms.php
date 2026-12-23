@@ -51,6 +51,12 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $flowWord = '';
 
+    public string $flowKeywords = '';
+
+    public string $flowStream = '';
+
+    public ?int $flowAssignUserId = null;
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -838,6 +844,10 @@ class ManageWhatsAppInchatForms extends Page
                     'previewNest' => $this->previewNest,
                     'flowName' => $this->flowName,
                     'flowWord' => $this->flowWord,
+                    'flowKeywords' => $this->flowKeywords,
+                    'flowStream' => $this->flowStream,
+                    'flowAssignUserId' => $this->flowAssignUserId,
+                    'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
                     'questions' => $this->flowQuestions,
                 ]),
@@ -1051,6 +1061,9 @@ class ManageWhatsAppInchatForms extends Page
     {
         $this->flowName = (string) ($state['name'] ?? '');
         $this->flowWord = (string) ($state['trigger_word'] ?? '');
+        $this->flowKeywords = (string) ($state['trigger_keywords'] ?? '');
+        $this->flowStream = (string) ($state['default_stream'] ?? '');
+        $this->flowAssignUserId = filled($state['assign_to_user_id'] ?? null) ? (int) $state['assign_to_user_id'] : null;
         $this->chatWelcome = (string) ($state['welcome_message'] ?? '');
         $this->chatThanks = (string) ($state['thanks_message'] ?? '');
         $this->chatFallback = (string) ($state['fallback_message'] ?? '');
@@ -1154,6 +1167,9 @@ class ManageWhatsAppInchatForms extends Page
         $result = $forms->saveChat([
             'name' => $this->flowName,
             'trigger_word' => $this->flowWord,
+            'trigger_keywords' => $this->flowKeywords,
+            'default_stream' => $this->flowStream,
+            'assign_to_user_id' => $this->flowAssignUserId,
             'welcome_message' => $this->chatWelcome,
             'thanks_message' => $this->chatThanks,
             'fallback_message' => $this->chatFallback,

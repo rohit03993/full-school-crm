@@ -625,6 +625,7 @@ class WhatsAppInchatFormService
 
         if ($student && ($enquiry || $student->activeEnrollment()->exists())) {
             $this->addLeadAnswers($student, $enquiry, $summary, $marker);
+            $this->applyFlowLeadDefaults($enquiry, $form);
 
             return;
         }
@@ -653,7 +654,7 @@ class WhatsAppInchatFormService
         $gapNote = $gaps === [] ? '' : "\n".implode(' ', $gaps).' Please update the student.';
 
         try {
-            app(EnquiryService::class)->create([
+            $created = app(EnquiryService::class)->create([
                 'name' => $name,
                 'father_name' => $father,
                 'date_of_birth' => $bornOn,
@@ -664,12 +665,26 @@ class WhatsAppInchatFormService
                 'remarks' => $marker,
                 'visit_status' => VisitStatus::FollowUpRequired->value,
             ], null, LeadSource::WhatsApp);
+
+            $createdEnquiry = $created instanceof Enquiry
+                ? $created
+                : ($created instanceof Visit ? $created->enquiry : null);
+
+            if (! $createdEnquiry && $tenDigit !== '') {
+                $createdStudent = $this->studentForPhone($phone);
+                $createdEnquiry = $createdStudent
+                    ? Enquiry::query()->where('student_id', $createdStudent->id)->latest('id')->first()
+                    : null;
+            }
+
+            $this->applyFlowLeadDefaults($createdEnquiry, $form);
         } catch (ValidationException $exception) {
             $student = $this->studentForPhone($phone);
 
             if ($student) {
                 $enquiry = Enquiry::query()->where('student_id', $student->id)->latest('id')->first();
                 $this->addLeadAnswers($student, $enquiry, $summary, $marker);
+                $this->applyFlowLeadDefaults($enquiry, $form);
 
                 return;
             }
@@ -678,6 +693,32 @@ class WhatsAppInchatFormService
                 'phone' => $phone,
                 'error' => $exception->getMessage(),
             ]);
+        }
+    }
+
+    protected function applyFlowLeadDefaults(?Enquiry $enquiry, WhatsAppInchatForm $form): void
+    {
+        if (! $enquiry) {
+            return;
+        }
+
+        $updates = [];
+
+        if (filled($form->default_stream)) {
+            $meta = is_array($enquiry->leadsquared_meta) ? $enquiry->leadsquared_meta : [];
+            if (blank($meta['stream'] ?? null)) {
+                $meta['stream'] = trim((string) $form->default_stream);
+                $updates['leadsquared_meta'] = $meta;
+            }
+        }
+
+        if (filled($form->assign_to_user_id) && blank($enquiry->meeting_with_user_id)) {
+            $updates['meeting_with_user_id'] = (int) $form->assign_to_user_id;
+            $updates['calling_assigned_at'] = now();
+        }
+
+        if ($updates !== []) {
+            $enquiry->forceFill($updates)->save();
         }
     }
 
@@ -847,10 +888,13 @@ class WhatsAppInchatFormService
                 'kind' => 'chat',
                 'audience' => WhatsAppInchatAudience::EducationLead,
                 'trigger_word' => $word,
+                'trigger_keywords' => filled($state['trigger_keywords'] ?? null) ? trim((string) $state['trigger_keywords']) : null,
                 'button_label' => 'Open',
                 'welcome_message' => mb_substr($welcome, 0, 500),
                 'thanks_message' => mb_substr($thanks, 0, 300),
                 'fallback_message' => mb_substr($fallback, 0, 300),
+                'default_stream' => filled($state['default_stream'] ?? null) ? trim((string) $state['default_stream']) : null,
+                'assign_to_user_id' => filled($state['assign_to_user_id'] ?? null) ? (int) $state['assign_to_user_id'] : null,
                 'enabled' => array_key_exists('enabled', $state) ? ! empty($state['enabled']) : ($form->exists ? $form->enabled : true),
                 'status' => $publish || $wasPublished ? 'published' : 'draft',
                 'needs_republish' => false,
@@ -906,9 +950,12 @@ class WhatsAppInchatFormService
         return [
             'name' => $form->name,
             'trigger_word' => $form->trigger_word,
+            'trigger_keywords' => (string) ($form->trigger_keywords ?? ''),
             'welcome_message' => (string) $form->welcome_message,
             'thanks_message' => (string) $form->thanks_message,
             'fallback_message' => (string) $form->fallback_message,
+            'default_stream' => (string) ($form->default_stream ?? ''),
+            'assign_to_user_id' => $form->assign_to_user_id ? (int) $form->assign_to_user_id : null,
             'buttons' => $map(0),
         ];
     }

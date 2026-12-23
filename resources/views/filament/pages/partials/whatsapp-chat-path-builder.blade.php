@@ -136,6 +136,10 @@
                     </label>
                 </div>
                 <p class="crm-flow__locked">One word. Use the same word on a template button. Visit is already used. Parents do not see the team name.</p>
+                <label style="display:block; margin-top:0.65rem;">
+                    <span class="crm-flow__label">Also trigger if message contains (comma-separated, optional)</span>
+                    <input type="text" wire:model.live.debounce.300ms="flowKeywords" maxlength="500" placeholder="neet, jee, admission, fees, scholarship" class="crm-flow__field" />
+                </label>
             </div>
         </section>
         <div class="crm-map__line"><span>WhatsApp then sends</span></div>
@@ -185,6 +189,21 @@
                     <label>
                         <span class="crm-flow__label">If they type instead of tapping</span>
                         <textarea wire:model.live.debounce.300ms="chatFallback" rows="2" maxlength="300" class="crm-flow__field"></textarea>
+                    </label>
+                </div>
+                <div class="crm-map__pair" style="margin-top:0.65rem;">
+                    <label>
+                        <span class="crm-flow__label">Auto-tag Stream (optional)</span>
+                        <input type="text" wire:model.live.debounce.300ms="flowStream" maxlength="60" placeholder="JEE / NEET / Foundation" class="crm-flow__field" />
+                    </label>
+                    <label>
+                        <span class="crm-flow__label">Auto-assign Lead to Counselor (optional)</span>
+                        <select wire:model.live="flowAssignUserId" class="crm-flow__field">
+                            <option value="">Keep unassigned</option>
+                            @foreach (($counselorOptions ?? []) as $uid => $uname)
+                                <option value="{{ $uid }}">{{ $uname }}</option>
+                            @endforeach
+                        </select>
                     </label>
                 </div>
             </div>

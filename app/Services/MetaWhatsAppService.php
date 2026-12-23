@@ -1440,6 +1440,100 @@ class MetaWhatsAppService
     }
 
     /**
+     * Up to 10 selectable rows in a scrollable WhatsApp interactive list.
+     *
+     * @param  list<array{id: string, title: string, description?: string}>  $rows
+     * @return array{status: string, response?: mixed, error?: string, message_id?: string}
+     */
+    public function sendInteractiveList(string $phone, string $body, string $buttonLabel, array $rows): array
+    {
+        if (! $this->isConfigured()) {
+            return ['status' => 'failed', 'error' => 'WhatsApp is not configured. Open '.CrmNavigation::whatsAppMenu('Connection & Setup').' and save credentials.'];
+        }
+
+        $destination = $this->destinationE164($phone);
+
+        if (! $destination) {
+            return ['status' => 'failed', 'error' => 'Invalid Indian mobile number.'];
+        }
+
+        $body = trim($body);
+        $listRows = [];
+
+        foreach (array_slice($rows, 0, 10) as $row) {
+            $title = trim((string) ($row['title'] ?? ''));
+            $id = trim((string) ($row['id'] ?? ''));
+
+            if ($title === '' || $id === '') {
+                continue;
+            }
+
+            $item = [
+                'id' => mb_substr($id, 0, 200),
+                'title' => mb_substr($title, 0, 24),
+            ];
+
+            if (filled($row['description'] ?? null)) {
+                $item['description'] = mb_substr(trim((string) $row['description']), 0, 72);
+            }
+
+            $listRows[] = $item;
+        }
+
+        if ($body === '' || $listRows === []) {
+            return ['status' => 'failed', 'error' => 'A list message needs text and at least one option.'];
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'to' => $destination,
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'list',
+                'body' => ['text' => mb_substr($body, 0, 1024)],
+                'action' => [
+                    'button' => mb_substr(trim($buttonLabel) !== '' ? trim($buttonLabel) : 'Choose option', 0, 20),
+                    'sections' => [[
+                        'title' => 'Options',
+                        'rows' => $listRows,
+                    ]],
+                ],
+            ],
+        ];
+
+        $url = $this->graphUrl($this->phoneNumberId().'/messages');
+
+        try {
+            $response = Http::timeout(30)
+                ->withToken((string) $this->accessToken())
+                ->acceptJson()
+                ->post($url, $payload);
+
+            $data = $response->json();
+
+            if ($response->successful() && is_array($data)) {
+                $messageId = data_get($data, 'messages.0.id');
+
+                return [
+                    'status' => 'success',
+                    'response' => $data,
+                    'message_id' => is_string($messageId) ? $messageId : null,
+                ];
+            }
+
+            return [
+                'status' => 'failed',
+                'error' => $this->parseApiError($data, $response->body()),
+                'response' => $data,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Meta WhatsApp interactive list exception', ['error' => $e->getMessage()]);
+
+            return ['status' => 'failed', 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
      * @return array{status: string, response?: mixed, error?: string, message_id?: string}
      */
     public function sendMedia(

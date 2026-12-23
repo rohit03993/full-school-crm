@@ -45,7 +45,10 @@ class WhatsAppChatPathService
                 return false;
             }
 
-            $buttonId = trim((string) data_get($message, 'interactive.button_reply.id', ''));
+            $buttonId = trim((string) (
+                data_get($message, 'interactive.button_reply.id')
+                ?: data_get($message, 'interactive.list_reply.id', '')
+            ));
 
             if ($buttonId !== '') {
                 return $this->onButton($storedPhone, $buttonId, $wamid);
@@ -80,6 +83,10 @@ class WhatsAppChatPathService
             }
 
             $chat = $word !== '' ? $this->chatForWord($word) : null;
+
+            if (! $chat && $text !== '') {
+                $chat = $this->chatForMessage($text);
+            }
 
             if ($chat) {
                 $this->begin($storedPhone, $chat);
@@ -421,16 +428,24 @@ class WhatsAppChatPathService
         $body = trim(($error ? $error."\n" : '').$question->label);
 
         if ($question->field_type === 'choices') {
-            $buttons = [];
+            $choices = array_values(array_filter(
+                array_map(fn (mixed $c): string => trim((string) $c), $question->choices ?? []),
+                fn (string $c): bool => $c !== '',
+            ));
 
-            foreach ($question->choices ?? [] as $index => $choice) {
-                $buttons[] = [
+            $items = [];
+            foreach ($choices as $index => $choice) {
+                $items[] = [
                     'id' => 'chatopt:'.$question->id.':'.$index,
-                    'title' => (string) $choice,
+                    'title' => $choice,
                 ];
             }
 
-            $this->sendButtons($session->phone, $body, $buttons, $session->form);
+            if (count($items) > 3) {
+                $this->sendList($session->phone, $body, 'Choose option', $items, $session->form);
+            } else {
+                $this->sendButtons($session->phone, $body, $items, $session->form);
+            }
 
             return;
         }
@@ -641,6 +656,45 @@ class WhatsAppChatPathService
         return $form && $this->chatIsLive($form) ? $form : null;
     }
 
+    protected function chatForMessage(string $text): ?WhatsAppInchatForm
+    {
+        $needleText = ' '.mb_strtolower(preg_replace('/\s+/', ' ', trim($text)) ?? '').' ';
+
+        if (trim($needleText) === '') {
+            return null;
+        }
+
+        $candidates = WhatsAppInchatForm::query()
+            ->where('kind', 'chat')
+            ->where('enabled', true)
+            ->where('status', 'published')
+            ->whereNotNull('trigger_keywords')
+            ->where('trigger_keywords', '!=', '')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($candidates as $form) {
+            $keywords = array_filter(array_map(
+                fn (string $kw): string => mb_strtolower(trim($kw)),
+                explode(',', (string) $form->trigger_keywords),
+            ));
+
+            foreach ($keywords as $keyword) {
+                if ($keyword === '') {
+                    continue;
+                }
+
+                $pattern = '/(?<![a-z0-9])'.preg_quote($keyword, '/').'(?![a-z0-9])/iu';
+
+                if (preg_match($pattern, $needleText) === 1) {
+                    return $form;
+                }
+            }
+        }
+
+        return null;
+    }
+
     protected function chatIsLive(WhatsAppInchatForm $form): bool
     {
         return $form->isChat() && $form->enabled && $form->status === 'published';
@@ -669,6 +723,31 @@ class WhatsAppChatPathService
 
         if (($result['status'] ?? '') !== 'success') {
             Log::warning('WhatsApp chat buttons were not sent', [
+                'phone' => $phone,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            return false;
+        }
+
+        $this->logOutbound($phone, $result['message_id'] ?? null, $body, $form);
+
+        return true;
+    }
+
+    /**
+     * @param  list<array{id: string, title: string}>  $rows
+     */
+    protected function sendList(string $phone, string $body, string $buttonLabel, array $rows, ?WhatsAppInchatForm $form): bool
+    {
+        if (! $this->canSend($phone)) {
+            return false;
+        }
+
+        $result = $this->meta->sendInteractiveList($phone, $body, $buttonLabel, $rows);
+
+        if (($result['status'] ?? '') !== 'success') {
+            Log::warning('WhatsApp chat list was not sent', [
                 'phone' => $phone,
                 'error' => $result['error'] ?? null,
             ]);
