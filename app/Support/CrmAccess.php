@@ -10,6 +10,7 @@ use App\Enums\StudentCaseStatus;
 use App\Enums\StudentStatus;
 use App\Enums\VisitMeetingAssignmentStatus;
 use App\Enums\VisitStatus;
+use App\Enums\WhatsAppTemplateAudience;
 use App\Models\Student;
 use App\Models\User;
 
@@ -266,5 +267,67 @@ class CrmAccess
             ->filter(fn (string $name): bool => StaffJobRole::tryFrom($name) !== null)
             ->values()
             ->all();
+    }
+
+    /**
+     * Which CRM template scope a user manages/views based on their job roles.
+     * - SuperAdmin or staff with both Marketing + Academic roles: Both
+     * - Marketing-only staff (Counsellor / AdmissionOfficer): Marketing
+     * - Academic/Student-only staff (AcademicCoordinator, Teacher, Accountant, Messaging, etc.): Academics
+     */
+    public static function whatsAppTemplateAudienceFor(?User $user): WhatsAppTemplateAudience
+    {
+        if (! $user?->is_active || $user->hasRole(RoleName::SuperAdmin->value)) {
+            return WhatsAppTemplateAudience::Both;
+        }
+
+        $roles = self::jobRoleNamesFor($user);
+
+        $marketingRoles = [
+            StaffJobRole::Counsellor->value,
+            StaffJobRole::AdmissionOfficer->value,
+        ];
+        $academicRoles = [
+            StaffJobRole::AcademicCoordinator->value,
+            StaffJobRole::Teacher->value,
+            StaffJobRole::Accountant->value,
+            StaffJobRole::FeeAdjuster->value,
+            StaffJobRole::WhatsappBulkCampaigns->value,
+            StaffJobRole::WhatsappFeeNotices->value,
+            StaffJobRole::MessagingCoordinator->value,
+        ];
+
+        $hasMarketing = count(array_intersect($roles, $marketingRoles)) > 0;
+        $hasAcademics = count(array_intersect($roles, $academicRoles)) > 0;
+
+        if ($hasMarketing && ! $hasAcademics) {
+            return WhatsAppTemplateAudience::Marketing;
+        }
+
+        if ($hasAcademics && ! $hasMarketing) {
+            return WhatsAppTemplateAudience::Academics;
+        }
+
+        return WhatsAppTemplateAudience::Both;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function whatsAppTemplateAudienceOptionsFor(?User $user): array
+    {
+        $scope = self::whatsAppTemplateAudienceFor($user);
+
+        return match ($scope) {
+            WhatsAppTemplateAudience::Marketing => [
+                WhatsAppTemplateAudience::Marketing->value => WhatsAppTemplateAudience::Marketing->label(),
+                WhatsAppTemplateAudience::Both->value => WhatsAppTemplateAudience::Both->label(),
+            ],
+            WhatsAppTemplateAudience::Academics => [
+                WhatsAppTemplateAudience::Academics->value => WhatsAppTemplateAudience::Academics->label(),
+                WhatsAppTemplateAudience::Both->value => WhatsAppTemplateAudience::Both->label(),
+            ],
+            WhatsAppTemplateAudience::Both => WhatsAppTemplateAudience::options(),
+        };
     }
 }

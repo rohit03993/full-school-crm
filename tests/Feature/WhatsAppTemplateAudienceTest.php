@@ -2,14 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Enums\RoleName;
+use App\Enums\StaffJobRole;
 use App\Enums\StudentStatus;
 use App\Enums\WhatsAppTemplateAudience;
 use App\Filament\Resources\MetaWhatsAppTemplates\MetaWhatsAppTemplateResource;
 use App\Models\MetaWhatsAppTemplate;
 use App\Models\Student;
+use App\Models\User;
 use App\Models\WhatsAppTemplate;
 use App\Services\WhatsAppTemplateCatalog;
+use App\Support\CrmAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class WhatsAppTemplateAudienceTest extends TestCase
@@ -96,5 +101,51 @@ class WhatsAppTemplateAudienceTest extends TestCase
         $mirrored = WhatsAppTemplate::query()->where('name', 'custom_admission_invite')->first();
         $this->assertNotNull($mirrored);
         $this->assertSame(WhatsAppTemplateAudience::Marketing, $mirrored->crm_audience);
+    }
+
+    public function test_meta_template_resource_scopes_by_staff_job_roles(): void
+    {
+        $marketing = $this->createApprovedTemplate('mkt_only_tpl', WhatsAppTemplateAudience::Marketing);
+        $academics = $this->createApprovedTemplate('acad_only_tpl', WhatsAppTemplateAudience::Academics);
+        $both = $this->createApprovedTemplate('both_tpl', WhatsAppTemplateAudience::Both);
+
+        foreach ([RoleName::SuperAdmin->value, StaffJobRole::AdmissionOfficer->value, StaffJobRole::AcademicCoordinator->value] as $roleName) {
+            Role::findOrCreate($roleName, 'web');
+        }
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $marketingStaff = User::factory()->create(['is_active' => true]);
+        $marketingStaff->assignRole(StaffJobRole::AdmissionOfficer->value);
+
+        $academicStaff = User::factory()->create(['is_active' => true]);
+        $academicStaff->assignRole(StaffJobRole::AcademicCoordinator->value);
+
+        $bothStaff = User::factory()->create(['is_active' => true]);
+        $bothStaff->assignRole([StaffJobRole::AdmissionOfficer->value, StaffJobRole::AcademicCoordinator->value]);
+
+        $this->assertSame(WhatsAppTemplateAudience::Both, CrmAccess::whatsAppTemplateAudienceFor($admin));
+        $this->assertSame(WhatsAppTemplateAudience::Marketing, CrmAccess::whatsAppTemplateAudienceFor($marketingStaff));
+        $this->assertSame(WhatsAppTemplateAudience::Academics, CrmAccess::whatsAppTemplateAudienceFor($academicStaff));
+        $this->assertSame(WhatsAppTemplateAudience::Both, CrmAccess::whatsAppTemplateAudienceFor($bothStaff));
+
+        $this->actingAs($marketingStaff);
+        $mktNames = MetaWhatsAppTemplateResource::getEloquentQuery()->pluck('name')->all();
+        $this->assertContains($marketing->name, $mktNames);
+        $this->assertContains($both->name, $mktNames);
+        $this->assertNotContains($academics->name, $mktNames);
+
+        $this->actingAs($academicStaff);
+        $acadNames = MetaWhatsAppTemplateResource::getEloquentQuery()->pluck('name')->all();
+        $this->assertContains($academics->name, $acadNames);
+        $this->assertContains($both->name, $acadNames);
+        $this->assertNotContains($marketing->name, $acadNames);
+
+        $this->actingAs($bothStaff);
+        $bothNames = MetaWhatsAppTemplateResource::getEloquentQuery()->pluck('name')->all();
+        $this->assertContains($marketing->name, $bothNames);
+        $this->assertContains($academics->name, $bothNames);
+        $this->assertContains($both->name, $bothNames);
     }
 }

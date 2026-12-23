@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MetaWhatsAppTemplates;
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Enums\WhatsAppTemplateAudience;
+use App\Support\CrmAccess;
 use App\Filament\Concerns\RequiresCrmPermission;
 use App\Filament\Resources\MetaWhatsAppTemplates\Pages\CreateMetaWhatsAppTemplate;
 use App\Filament\Resources\MetaWhatsAppTemplates\Pages\EditMetaWhatsAppTemplate;
@@ -49,6 +50,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Notifications\Notification;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use UnitEnum;
@@ -297,8 +299,8 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->helperText('Authentication is required for login OTP. CRM submits Meta’s Copy code OTP template — not a custom Utility body.'),
             Select::make('crm_audience')
                 ->label('Who can use this template in CRM?')
-                ->options(WhatsAppTemplateAudience::options())
-                ->default(WhatsAppTemplateAudience::Both->value)
+                ->options(fn (): array => CrmAccess::whatsAppTemplateAudienceOptionsFor(Auth::user()))
+                ->default(fn (): string => CrmAccess::whatsAppTemplateAudienceFor(Auth::user())->value)
                 ->required()
                 ->native(false)
                 ->helperText('CRM-only filter: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Meta does not see this setting.'),
@@ -610,8 +612,8 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->visible(fn (MetaWhatsAppTemplate $record): bool => strtoupper($record->status) === 'APPROVED'),
             Select::make('crm_audience')
                 ->label('Who can use this template in CRM?')
-                ->options(WhatsAppTemplateAudience::options())
-                ->default(WhatsAppTemplateAudience::Both->value)
+                ->options(fn (): array => CrmAccess::whatsAppTemplateAudienceOptionsFor(Auth::user()))
+                ->default(fn (): string => CrmAccess::whatsAppTemplateAudienceFor(Auth::user())->value)
                 ->required()
                 ->native(false)
                 ->helperText('Filter template visibility in CRM: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Does not ask Meta for approval.'),
@@ -700,7 +702,7 @@ class MetaWhatsAppTemplateResource extends Resource
                     ->form([
                         Select::make('crm_audience')
                             ->label('Who can use selected templates?')
-                            ->options(WhatsAppTemplateAudience::options())
+                            ->options(fn (): array => CrmAccess::whatsAppTemplateAudienceOptionsFor(Auth::user()))
                             ->required()
                             ->native(false),
                     ])
@@ -890,7 +892,14 @@ class MetaWhatsAppTemplateResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('createdBy');
+        $query = parent::getEloquentQuery()->with('createdBy');
+        $scope = CrmAccess::whatsAppTemplateAudienceFor(Auth::user());
+
+        if ($scope !== WhatsAppTemplateAudience::Both) {
+            $query->whereIn('crm_audience', $scope->allowedValues());
+        }
+
+        return $query;
     }
 
     public static function getPages(): array
