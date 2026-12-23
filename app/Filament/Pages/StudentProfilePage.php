@@ -1846,6 +1846,12 @@ class StudentProfilePage extends Page
         $this->sendWhatsAppSelectedTemplateName = $compose['template_name'];
     }
 
+    public function selectQuickPickTemplate(int $templateId): void
+    {
+        $this->sendWhatsAppTemplateId = $templateId;
+        $this->updatedSendWhatsAppTemplateId();
+    }
+
     protected function refreshWhatsAppTemplatePreview(): void
     {
         if (! $this->sendWhatsAppTemplateId) {

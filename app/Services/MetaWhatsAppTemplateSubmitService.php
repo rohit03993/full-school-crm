@@ -98,6 +98,8 @@ class MetaWhatsAppTemplateSubmitService
         $crmAudience = in_array((string) ($data['crm_audience'] ?? ''), ['marketing', 'academics', 'both'], true)
             ? (string) $data['crm_audience']
             : 'both';
+        $crmLabel = filled($data['crm_label'] ?? null) ? trim((string) $data['crm_label']) : null;
+        $isQuickPick = (bool) ($data['is_quick_pick'] ?? false);
 
         $template = MetaWhatsAppTemplate::query()->updateOrCreate(
             ['name' => $name, 'language' => $language],
@@ -116,6 +118,8 @@ class MetaWhatsAppTemplateSubmitService
                 ],
                 'is_active' => $status === 'APPROVED',
                 'crm_audience' => $crmAudience,
+                'crm_label' => $crmLabel,
+                'is_quick_pick' => $isQuickPick,
                 'synced_at' => now(),
             ],
         );
@@ -216,6 +220,8 @@ class MetaWhatsAppTemplateSubmitService
                 ),
                 'is_active' => true,
                 'crm_audience' => $template->crm_audience?->value ?? 'both',
+                'crm_label' => $template->crm_label,
+                'is_quick_pick' => (bool) $template->is_quick_pick,
                 'synced_at' => now(),
             ],
         );

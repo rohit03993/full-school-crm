@@ -104,11 +104,19 @@ class EditMetaWhatsAppTemplate extends EditRecord
             $crmAudience = array_key_exists('crm_audience', $data) && filled($data['crm_audience'])
                 ? (string) $data['crm_audience']
                 : ($record->crm_audience?->value ?? 'both');
+            $crmLabel = array_key_exists('crm_label', $data)
+                ? (filled($data['crm_label']) ? trim((string) $data['crm_label']) : null)
+                : $record->crm_label;
+            $isQuickPick = array_key_exists('is_quick_pick', $data)
+                ? (bool) $data['is_quick_pick']
+                : (bool) $record->is_quick_pick;
 
             $record->update([
                 'param_mappings' => $mappings,
                 'is_active' => $isActive,
                 'crm_audience' => $crmAudience,
+                'crm_label' => $crmLabel,
+                'is_quick_pick' => $isQuickPick,
             ]);
         } catch (InvalidArgumentException $exception) {
             Notification::make()

@@ -65,6 +65,8 @@ class MetaWhatsAppTemplateSyncService
             $inferredMappings = WhatsAppTemplateParamMappingInferrer::infer($bodyVariables, $paramCount, $name);
             $paramMappings = $this->resolveParamMappings($existing, $inferredMappings, $paramCount);
             $crmAudience = $existing?->crm_audience?->value ?? 'both';
+            $crmLabel = $existing?->crm_label;
+            $isQuickPick = (bool) ($existing?->is_quick_pick ?? false);
 
             MetaWhatsAppTemplate::query()->updateOrCreate(
                 ['name' => $name, 'language' => $language],
@@ -84,6 +86,8 @@ class MetaWhatsAppTemplateSyncService
                     'param_mappings' => $paramMappings,
                     'is_active' => $status === 'APPROVED',
                     'crm_audience' => $crmAudience,
+                    'crm_label' => $crmLabel,
+                    'is_quick_pick' => $isQuickPick,
                     'synced_at' => now(),
                 ],
             );
@@ -108,6 +112,8 @@ class MetaWhatsAppTemplateSyncService
                         ],
                         'is_active' => true,
                         'crm_audience' => $crmAudience,
+                        'crm_label' => $crmLabel,
+                        'is_quick_pick' => $isQuickPick,
                         'synced_at' => now(),
                     ],
                 );

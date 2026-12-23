@@ -153,6 +153,27 @@
                                 <p class="crm-wa-inbox__hint crm-wa-inbox__hint--banner">{{ $waTemplateSyncHint }}</p>
                             @endif
 
+                            @php
+                                $quickPickTemplates = $waTemplates->where('is_quick_pick', true)->take(6);
+                            @endphp
+                            @if ($quickPickTemplates->isNotEmpty())
+                                <div class="mb-2.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Quick pick:</span>
+                                    @foreach ($quickPickTemplates as $quickTpl)
+                                        @php
+                                            $isPicked = (int) $sendWhatsAppTemplateId === (int) $quickTpl->id;
+                                        @endphp
+                                        <button
+                                            type="button"
+                                            wire:click="selectQuickPickTemplate({{ $quickTpl->id }})"
+                                            class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition {{ $isPicked ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200' : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200' }}"
+                                        >
+                                            <span>{{ $quickTpl->displayLabel() }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+
                             <div class="crm-wa-inbox__template-row">
                                 <div class="crm-wa-inbox__field crm-wa-inbox__field--template">
                                     <label class="crm-wa-inbox__label sr-only" for="{{ $templateFieldId }}">Template</label>
@@ -163,7 +184,7 @@
                                         <option value="">Choose template…</option>
                                         @foreach ($waTemplates as $template)
                                             <option value="{{ $template->id }}">
-                                                {{ $template->name }}
+                                                {{ $template->displayLabel() }}
                                                 @if ((int) $template->param_count > 0)
                                                     — {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'variable' : 'variables' }}
                                                 @endif

@@ -25,6 +25,8 @@ class MetaWhatsAppTemplate extends Model
         'provider_meta',
         'is_active',
         'crm_audience',
+        'crm_label',
+        'is_quick_pick',
         'synced_at',
         'created_by_user_id',
     ];
@@ -38,8 +40,14 @@ class MetaWhatsAppTemplate extends Model
             'provider_meta' => 'array',
             'is_active' => 'boolean',
             'crm_audience' => WhatsAppTemplateAudience::class,
+            'is_quick_pick' => 'boolean',
             'synced_at' => 'datetime',
         ];
+    }
+
+    public function displayLabel(): string
+    {
+        return filled($this->crm_label) ? (string) $this->crm_label : (string) $this->name;
     }
 
     /**

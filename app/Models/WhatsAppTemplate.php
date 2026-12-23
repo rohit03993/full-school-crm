@@ -19,6 +19,8 @@ class WhatsAppTemplate extends Model
         'body',
         'is_active',
         'crm_audience',
+        'crm_label',
+        'is_quick_pick',
         'synced_at',
         'provider_meta',
     ];
@@ -30,9 +32,15 @@ class WhatsAppTemplate extends Model
             'param_mappings' => 'array',
             'is_active' => 'boolean',
             'crm_audience' => WhatsAppTemplateAudience::class,
+            'is_quick_pick' => 'boolean',
             'synced_at' => 'datetime',
             'provider_meta' => 'array',
         ];
+    }
+
+    public function displayLabel(): string
+    {
+        return filled($this->crm_label) ? (string) $this->crm_label : (string) $this->name;
     }
 
     public function campaigns(): HasMany

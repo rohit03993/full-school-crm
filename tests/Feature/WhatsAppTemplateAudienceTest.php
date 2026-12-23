@@ -148,4 +148,30 @@ class WhatsAppTemplateAudienceTest extends TestCase
         $this->assertContains($academics->name, $bothNames);
         $this->assertContains($both->name, $bothNames);
     }
+
+    public function test_friendly_crm_label_and_quick_pick_mirror_and_display_in_catalog(): void
+    {
+        $meta = MetaWhatsAppTemplate::query()->create([
+            'name' => 'jee_mains_last_date_2026',
+            'language' => 'en',
+            'status' => 'APPROVED',
+            'param_count' => 1,
+            'body' => 'Hello {{1}}',
+            'is_active' => true,
+            'crm_audience' => WhatsAppTemplateAudience::Marketing->value,
+            'crm_label' => 'JEE Main 2027 Last Date',
+            'is_quick_pick' => true,
+        ]);
+
+        MetaWhatsAppTemplateResource::mirrorMappingsToWhatsAppTemplate($meta);
+
+        $mirrored = WhatsAppTemplate::query()->where('name', 'jee_mains_last_date_2026')->first();
+        $this->assertNotNull($mirrored);
+        $this->assertSame('JEE Main 2027 Last Date', $mirrored->crm_label);
+        $this->assertTrue($mirrored->is_quick_pick);
+        $this->assertSame('JEE Main 2027 Last Date', $mirrored->displayLabel());
+
+        $options = app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions(WhatsAppTemplateAudience::Marketing);
+        $this->assertSame('JEE Main 2027 Last Date (1 param)', $options[$mirrored->id] ?? null);
+    }
 }

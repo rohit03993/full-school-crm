@@ -60,7 +60,7 @@ class WhatsAppTemplateCatalog
     {
         return $this->selectableTemplates($audience)
             ->mapWithKeys(fn (WhatsAppTemplate $template): array => [
-                $template->id => $template->name.' ('.(int) $template->param_count.' param'
+                $template->id => $template->displayLabel().' ('.(int) $template->param_count.' param'
                     .((int) $template->param_count === 1 ? '' : 's').')',
             ])
             ->all();

@@ -304,6 +304,15 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->required()
                 ->native(false)
                 ->helperText('CRM-only filter: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Meta does not see this setting.'),
+            TextInput::make('crm_label')
+                ->label('Friendly CRM display name (optional)')
+                ->maxLength(120)
+                ->placeholder('e.g. Scholarship Thank You or JEE Main Last Date')
+                ->helperText('Shown to staff in dropdowns and quick-pick buttons instead of the snake_case Meta name.'),
+            Toggle::make('is_quick_pick')
+                ->label('Pin as 1-click Quick-Pick chip')
+                ->default(false)
+                ->helperText('Shows as a 1-click shortcut button above the template dropdown on Lead/Student profiles and WhatsApp Inbox.'),
             Select::make('header_format')
                 ->label('Header')
                 ->options([
@@ -617,6 +626,14 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->required()
                 ->native(false)
                 ->helperText('Filter template visibility in CRM: Marketing shows only to counselors/leads; Academics shows only to student/parent teams. Does not ask Meta for approval.'),
+            TextInput::make('crm_label')
+                ->label('Friendly CRM display name (optional)')
+                ->maxLength(120)
+                ->placeholder('e.g. Scholarship Thank You or JEE Main Last Date')
+                ->helperText('Shown to staff in dropdowns and quick-pick buttons instead of the snake_case Meta name. Does not ask Meta for approval.'),
+            Toggle::make('is_quick_pick')
+                ->label('Pin as 1-click Quick-Pick chip')
+                ->helperText('Shows as a 1-click shortcut button above the template dropdown on Lead/Student profiles and WhatsApp Inbox.'),
         ];
     }
 
@@ -626,6 +643,7 @@ class MetaWhatsAppTemplateResource extends Resource
             ->columns([
                 TextColumn::make('name')
                     ->searchable()
+                    ->description(fn (MetaWhatsAppTemplate $record): ?string => filled($record->crm_label) ? (string) $record->crm_label : null)
                     ->sortable(),
                 TextColumn::make('language')
                     ->label('Lang')
@@ -678,6 +696,9 @@ class MetaWhatsAppTemplateResource extends Resource
                         ? $state->color()
                         : WhatsAppTemplateAudience::tryFrom((string) $state)?->color() ?? 'gray')
                     ->sortable(),
+                IconColumn::make('is_quick_pick')
+                    ->boolean()
+                    ->label('Pinned'),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -716,6 +737,27 @@ class MetaWhatsAppTemplateResource extends Resource
                         Notification::make()
                             ->success()
                             ->title('Team updated for '.$records->count().' template(s)')
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
+                BulkAction::make('setQuickPick')
+                    ->label('Pin / Unpin quick-pick')
+                    ->icon(Heroicon::OutlinedBolt)
+                    ->form([
+                        Toggle::make('is_quick_pick')
+                            ->label('Pin as 1-click Quick-Pick chip')
+                            ->default(true),
+                    ])
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records, array $data): void {
+                        $pinned = (bool) ($data['is_quick_pick'] ?? false);
+                        foreach ($records as $record) {
+                            /** @var MetaWhatsAppTemplate $record */
+                            $record->update(['is_quick_pick' => $pinned]);
+                            static::mirrorMappingsToWhatsAppTemplate($record->refresh());
+                        }
+                        Notification::make()
+                            ->success()
+                            ->title(($pinned ? 'Pinned ' : 'Unpinned ').$records->count().' template(s)')
                             ->send();
                     })
                     ->deselectRecordsAfterCompletion(),
@@ -837,6 +879,8 @@ class MetaWhatsAppTemplateResource extends Resource
                 ),
                 'is_active' => (bool) $record->is_active,
                 'crm_audience' => $record->crm_audience?->value ?? 'both',
+                'crm_label' => filled($record->crm_label) ? trim((string) $record->crm_label) : null,
+                'is_quick_pick' => (bool) $record->is_quick_pick,
                 'synced_at' => now(),
             ],
         );
