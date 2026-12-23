@@ -792,6 +792,24 @@
         max-width: 100%;
     }
 
+    /* Prevent horizontal clipping on desktop when tables or forms are wide */
+    .fi-main,
+    .fi-main-ctn,
+    .fi-page,
+    .fi-page-header-main-ctn,
+    .fi-page-main,
+    .fi-page-content,
+    .fi-ta-ctn {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .fi-ta-content-ctn {
+        max-width: 100%;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     @media (max-width: 1023px) {
         .fi-body {
             overflow-x: clip;

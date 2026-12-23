@@ -648,6 +648,7 @@ class MetaWhatsAppTemplateResource extends Resource
                     ->sortable(),
                 TextColumn::make('language')
                     ->label('Lang')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->sortable(),
                 TextColumn::make('status')
                     ->badge()
@@ -672,9 +673,10 @@ class MetaWhatsAppTemplateResource extends Resource
                     ->tooltip(fn (MetaWhatsAppTemplate $record): string => $record->approvedCategoryHint()),
                 TextColumn::make('param_count')
                     ->label('Params')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->sortable(),
                 TextColumn::make('body')
-                    ->limit(50)
+                    ->limit(32)
                     ->toggleable(),
                 TextColumn::make('created_at')
                     ->label('Made')
@@ -683,6 +685,7 @@ class MetaWhatsAppTemplateResource extends Resource
                     ->sortable(),
                 TextColumn::make('createdBy.name')
                     ->label('Made by')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->placeholder('Not recorded'),
                 IconColumn::make('is_active')
                     ->boolean()
@@ -768,7 +771,8 @@ class MetaWhatsAppTemplateResource extends Resource
     public static function deleteTemplateAction(): Action
     {
         return Action::make('deleteTemplate')
-            ->label('Delete template')
+            ->label('Delete')
+            ->tooltip('Delete template')
             ->icon(Heroicon::OutlinedTrash)
             ->color('danger')
             ->requiresConfirmation()
