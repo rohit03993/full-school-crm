@@ -174,4 +174,56 @@ class WhatsAppTemplateAudienceTest extends TestCase
         $options = app(WhatsAppTemplateCatalog::class)->selectableTemplateOptions(WhatsAppTemplateAudience::Marketing);
         $this->assertSame('JEE Main 2027 Last Date (1 param)', $options[$mirrored->id] ?? null);
     }
+
+    public function test_create_meta_whatsapp_template_page_submits_without_null_record_type_error(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value, 'web');
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $mockSubmit = \Mockery::mock(\App\Services\MetaWhatsAppTemplateSubmitService::class);
+        $mockSubmit->shouldReceive('submit')
+            ->once()
+            ->andReturnUsing(function (array $data): MetaWhatsAppTemplate {
+                return MetaWhatsAppTemplate::query()->create([
+                    'name' => (string) ($data['name'] ?? 'vigyan_veer_test'),
+                    'language' => (string) ($data['language'] ?? 'en'),
+                    'status' => 'PENDING',
+                    'param_count' => 1,
+                    'body' => (string) ($data['body_text'] ?? 'Hello {{1}}'),
+                    'is_active' => false,
+                    'crm_audience' => (string) ($data['crm_audience'] ?? 'both'),
+                    'crm_label' => $data['crm_label'] ?? null,
+                    'is_quick_pick' => (bool) ($data['is_quick_pick'] ?? false),
+                ]);
+            });
+        $this->app->instance(\App\Services\MetaWhatsAppTemplateSubmitService::class, $mockSubmit);
+
+        $this->actingAs($admin);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+
+        \Livewire\Livewire::test(\App\Filament\Resources\MetaWhatsAppTemplates\Pages\CreateMetaWhatsAppTemplate::class)
+            ->fillForm([
+                'name' => 'vigyan_veer_test',
+                'language' => 'en',
+                'category' => 'UTILITY',
+                'crm_audience' => WhatsAppTemplateAudience::Marketing->value,
+                'crm_label' => 'Vigyan Veer Invite',
+                'is_quick_pick' => true,
+                'header_format' => 'NONE',
+                'body_text' => 'Hello {{1}}, welcome!',
+                'body_variable_samples' => [
+                    ['index' => 1, 'label' => 'Student', 'source' => 'student.name', 'example' => 'Amit'],
+                ],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('meta_whatsapp_templates', [
+            'name' => 'vigyan_veer_test',
+            'crm_audience' => 'marketing',
+            'crm_label' => 'Vigyan Veer Invite',
+            'is_quick_pick' => 1,
+        ]);
+    }
 }

@@ -491,7 +491,7 @@ class MetaWhatsAppTemplateResource extends Resource
         return [
             Placeholder::make('status_display')
                 ->label('Status')
-                ->content(fn (MetaWhatsAppTemplate $record): HtmlString => new HtmlString(
+                ->content(fn (?MetaWhatsAppTemplate $record): HtmlString => $record === null ? new HtmlString('') : new HtmlString(
                     '<span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset '
                     .match (strtoupper($record->status)) {
                         'APPROVED' => 'bg-success-50 text-success-700 ring-success-600/20',
@@ -503,15 +503,15 @@ class MetaWhatsAppTemplateResource extends Resource
                 )),
             Placeholder::make('category_display')
                 ->label('Category')
-                ->content(fn (MetaWhatsAppTemplate $record): string => $record->approvedCategoryLabel() !== ''
+                ->content(fn (?MetaWhatsAppTemplate $record): string => $record !== null && $record->approvedCategoryLabel() !== ''
                     ? $record->approvedCategoryLabel()
                     : 'Click Sync from Meta on the list to load this.'),
             Placeholder::make('buttons_display')
                 ->label('Buttons')
-                ->content(fn (MetaWhatsAppTemplate $record): string => MetaWhatsAppTemplateBuilder::buttonSummary(
+                ->content(fn (?MetaWhatsAppTemplate $record): string => $record === null ? '' : MetaWhatsAppTemplateBuilder::buttonSummary(
                     is_array($record->components) ? $record->components : [],
                 ))
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => MetaWhatsAppTemplateBuilder::buttonSummary(
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && MetaWhatsAppTemplateBuilder::buttonSummary(
                     is_array($record->components) ? $record->components : [],
                 ) !== '')
                 ->columnSpanFull(),
@@ -521,15 +521,15 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->disabled(),
             Placeholder::make('wording_lock_reason')
                 ->hiddenLabel()
-                ->content(fn (MetaWhatsAppTemplate $record): string => (string) $record->wordingLockReason())
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => $record->wordingLockReason() !== null)
+                ->content(fn (?MetaWhatsAppTemplate $record): string => (string) ($record?->wordingLockReason() ?? ''))
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() !== null)
                 ->columnSpanFull(),
             Textarea::make('body')
                 ->label('Message body')
                 ->disabled()
                 ->dehydrated(false)
                 ->rows(4)
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => $record->wordingLockReason() !== null)
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() !== null)
                 ->columnSpanFull(),
             Textarea::make('body_text')
                 ->label('Message body')
@@ -547,7 +547,7 @@ class MetaWhatsAppTemplateResource extends Resource
                         ),
                     );
                 })
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => $record->wordingLockReason() === null)
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() === null)
                 ->columnSpanFull(),
             Section::make('Template variables')
                 ->description('For each {{n}}, choose the CRM field. The sample word is only for WhatsApp approval.')
@@ -593,14 +593,15 @@ class MetaWhatsAppTemplateResource extends Resource
                         })
                         ->columnSpanFull(),
                 ])
-                ->visible(fn (MetaWhatsAppTemplate $record, Get $get): bool => $record->wordingLockReason() === null
+                ->visible(fn (?MetaWhatsAppTemplate $record, Get $get): bool => $record !== null
+                    && $record->wordingLockReason() === null
                     && MetaWhatsAppTemplateVariableHelper::variableCount((string) $get('body_text')) > 0)
                 ->columnSpanFull(),
             Toggle::make('send_wording_for_approval')
                 ->label('Send the new words to WhatsApp for approval')
                 ->helperText('Leave this off when you only change the CRM field or the Active switch. Turn it on only when the message text changed.')
                 ->default(false)
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => $record->wordingLockReason() === null),
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() === null),
             Repeater::make('param_mapping_rows')
                 ->label('Parameter mapping')
                 ->helperText('Maps {{1}}, {{2}}, … to student data when sending campaigns and profile messages.')
@@ -613,12 +614,12 @@ class MetaWhatsAppTemplateResource extends Resource
                 ])
                 ->defaultItems(0)
                 ->maxItems(10)
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => $record->wordingLockReason() !== null && (int) $record->param_count > 0)
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() !== null && (int) $record->param_count > 0)
                 ->columnSpanFull(),
             Toggle::make('is_active')
                 ->label('Active for sending')
                 ->helperText('Only approved templates can be sent. Turn off to hide from campaign pickers.')
-                ->visible(fn (MetaWhatsAppTemplate $record): bool => strtoupper($record->status) === 'APPROVED'),
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && strtoupper($record->status) === 'APPROVED'),
             Select::make('crm_audience')
                 ->label('Who can use this template in CRM?')
                 ->options(fn (): array => CrmAccess::whatsAppTemplateAudienceOptionsFor(Auth::user()))
