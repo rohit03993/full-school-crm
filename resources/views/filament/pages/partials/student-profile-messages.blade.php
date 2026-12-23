@@ -168,7 +168,7 @@
                                             wire:click="selectQuickPickTemplate({{ $quickTpl->id }})"
                                             class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition {{ $isPicked ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200' : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200' }}"
                                         >
-                                            <span>{{ $quickTpl->displayLabel() }}</span>
+                                            <span>{{ method_exists($quickTpl, 'displayLabel') ? $quickTpl->displayLabel() : ($quickTpl->crm_label ?? $quickTpl->name) }}</span>
                                         </button>
                                     @endforeach
                                 </div>
@@ -184,7 +184,7 @@
                                         <option value="">Choose template…</option>
                                         @foreach ($waTemplates as $template)
                                             <option value="{{ $template->id }}">
-                                                {{ $template->displayLabel() }}
+                                                {{ method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name) }}
                                                 @if ((int) $template->param_count > 0)
                                                     — {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'variable' : 'variables' }}
                                                 @endif
