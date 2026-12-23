@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 
 class MetaWhatsAppMediaService
 {
@@ -299,7 +300,7 @@ class MetaWhatsAppMediaService
     /**
      * @return array{status: string, media_id?: string, error?: string}
      */
-    public function uploadOutboundFile(UploadedFile $file): array
+    public function uploadOutboundFile(UploadedFile $file, bool $alreadyNormalized = false): array
     {
         if (! $this->meta->isConfigured()) {
             return ['status' => 'failed', 'error' => 'WhatsApp is not configured.'];
@@ -312,12 +313,26 @@ class MetaWhatsAppMediaService
             return ['status' => 'failed', 'error' => 'Unsupported file type. Send an image, video, PDF, or document.'];
         }
 
-        if (! $this->isWithinSizeLimit($file, $messageType)) {
+        $cleanupPath = null;
+        $targetFile = $file;
+
+        if ($messageType === 'video' && ! $alreadyNormalized) {
+            $normalized = $this->normalizeVideoForWhatsApp($file);
+            $targetFile = $normalized['file'];
+            $cleanupPath = $normalized['cleanup'];
+            $mimeType = $this->mimeTypeForUpload($targetFile);
+        }
+
+        if (! $this->isWithinSizeLimit($targetFile, $messageType)) {
+            if ($cleanupPath !== null) {
+                @unlink($cleanupPath);
+            }
+
             return ['status' => 'failed', 'error' => 'File is too large for WhatsApp.'];
         }
 
         try {
-            $bytes = $this->readUploadedFileBytes($file);
+            $bytes = $this->readUploadedFileBytes($targetFile);
 
             if ($bytes === null) {
                 return ['status' => 'failed', 'error' => 'Could not read the uploaded file. Try choosing it again.'];
@@ -325,7 +340,7 @@ class MetaWhatsAppMediaService
 
             $response = Http::timeout(60)
                 ->withToken((string) $this->meta->accessToken())
-                ->attach('file', $bytes, $file->getClientOriginalName())
+                ->attach('file', $bytes, $targetFile->getClientOriginalName(), ['Content-Type' => $mimeType])
                 ->post($this->meta->graphUrl($this->meta->phoneNumberId().'/media'), [
                     'messaging_product' => 'whatsapp',
                     'type' => $mimeType,
@@ -346,6 +361,10 @@ class MetaWhatsAppMediaService
             Log::error('Meta WhatsApp media upload exception', ['error' => $exception->getMessage()]);
 
             return ['status' => 'failed', 'error' => $exception->getMessage()];
+        } finally {
+            if ($cleanupPath !== null) {
+                @unlink($cleanupPath);
+            }
         }
     }
 
@@ -399,39 +418,127 @@ class MetaWhatsAppMediaService
             return ['status' => 'failed', 'error' => $this->missingHeaderFileMessage($format)];
         }
 
-        $stored = $this->storeHeaderCopy($file, $expectedType);
+        $cleanupPath = null;
+        $targetFile = $file;
 
-        if ($stored === null) {
-            return ['status' => 'failed', 'error' => 'The file could not be saved for the chat history. Choose it again.'];
+        if ($expectedType === 'video') {
+            $normalized = $this->normalizeVideoForWhatsApp($file);
+            $targetFile = $normalized['file'];
+            $cleanupPath = $normalized['cleanup'];
         }
 
-        $upload = $this->uploadOutboundFile($file);
+        try {
+            $stored = $this->storeHeaderCopy($targetFile, $expectedType);
 
-        if (($upload['status'] ?? '') !== 'success' || blank($upload['media_id'] ?? null)) {
-            Storage::disk(self::DISK)->delete($stored['path']);
+            if ($stored === null) {
+                return ['status' => 'failed', 'error' => 'The file could not be saved for the chat history. Choose it again.'];
+            }
+
+            $upload = $this->uploadOutboundFile($targetFile, true);
+
+            if (($upload['status'] ?? '') !== 'success' || blank($upload['media_id'] ?? null)) {
+                Storage::disk(self::DISK)->delete($stored['path']);
+
+                return [
+                    'status' => 'failed',
+                    'error' => (string) ($upload['error'] ?? 'WhatsApp could not accept the file.'),
+                ];
+            }
+
+            $uploadedType = (string) ($upload['message_type'] ?? '');
+
+            if ($uploadedType !== $expectedType) {
+                Storage::disk(self::DISK)->delete($stored['path']);
+
+                return ['status' => 'failed', 'error' => 'This template needs '.$this->headerKind($format).'. The chosen file is a different type.'];
+            }
 
             return [
-                'status' => 'failed',
-                'error' => (string) ($upload['error'] ?? 'WhatsApp could not accept the file.'),
+                'status' => 'success',
+                'header' => [
+                    'type' => $expectedType,
+                    'id' => (string) $upload['media_id'],
+                    ...$stored,
+                ],
             ];
+        } finally {
+            if ($cleanupPath !== null) {
+                @unlink($cleanupPath);
+            }
+        }
+    }
+
+    /**
+     * Normalize MP4 videos to H.264 (yuv420p) + AAC + faststart when ffmpeg is installed,
+     * so HEVC/10-bit phone/Canva exports play reliably on WhatsApp Web, Android, and iOS.
+     *
+     * @return array{file: UploadedFile, cleanup: ?string}
+     */
+    protected function normalizeVideoForWhatsApp(UploadedFile $file): array
+    {
+        $sourcePath = $file->getRealPath();
+
+        if (! is_string($sourcePath) || $sourcePath === '' || ! is_readable($sourcePath)) {
+            return ['file' => $file, 'cleanup' => null];
         }
 
-        $uploadedType = (string) ($upload['message_type'] ?? '');
+        try {
+            $check = new Process(['ffmpeg', '-version']);
+            $check->setTimeout(5);
+            $check->run();
 
-        if ($uploadedType !== $expectedType) {
-            Storage::disk(self::DISK)->delete($stored['path']);
+            if (! $check->isSuccessful()) {
+                return ['file' => $file, 'cleanup' => null];
+            }
 
-            return ['status' => 'failed', 'error' => 'This template needs '.$this->headerKind($format).'. The chosen file is a different type.'];
+            $isH264Yuv420 = false;
+            $probe = new Process([
+                'ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                '-show_entries', 'stream=codec_name,pix_fmt',
+                '-of', 'default=noprint_wrappers=1:nokey=1', $sourcePath,
+            ]);
+            $probe->setTimeout(10);
+            $probe->run();
+
+            if ($probe->isSuccessful()) {
+                $lines = array_values(array_filter(array_map('trim', explode("\n", $probe->getOutput()))));
+                $isH264Yuv420 = ($lines[0] ?? '') === 'h264' && ($lines[1] ?? '') === 'yuv420p';
+            }
+
+            $tempOut = tempnam(sys_get_temp_dir(), 'wa_vid_').'.mp4';
+
+            $args = $isH264Yuv420
+                ? ['ffmpeg', '-y', '-i', $sourcePath, '-c', 'copy', '-movflags', '+faststart', $tempOut]
+                : ['ffmpeg', '-y', '-i', $sourcePath, '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', $tempOut];
+
+            $convert = new Process($args);
+            $convert->setTimeout(90);
+            $convert->run();
+
+            if (! $convert->isSuccessful() || ! is_file($tempOut) || filesize($tempOut) === 0 || filesize($tempOut) > 16 * 1024 * 1024) {
+                @unlink($tempOut);
+
+                Log::warning('Meta WhatsApp video normalization skipped; using original file', [
+                    'filename' => $file->getClientOriginalName(),
+                    'exit_code' => $convert->getExitCode(),
+                ]);
+
+                return ['file' => $file, 'cleanup' => null];
+            }
+
+            $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME) ?: 'video';
+
+            return [
+                'file' => new UploadedFile($tempOut, $baseName.'.mp4', 'video/mp4', null, true),
+                'cleanup' => $tempOut,
+            ];
+        } catch (\Throwable $exception) {
+            Log::warning('Meta WhatsApp video normalization failed; using original file', [
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['file' => $file, 'cleanup' => null];
         }
-
-        return [
-            'status' => 'success',
-            'header' => [
-                'type' => $expectedType,
-                'id' => (string) $upload['media_id'],
-                ...$stored,
-            ],
-        ];
     }
 
     /**
