@@ -1,5 +1,7 @@
 @php
     use App\Filament\Pages\LeadWhatsAppCampaignViewPage;
+    use App\Support\CrmAccess;
+    $showCost = CrmAccess::canSeeMessageCost(auth()->user());
 @endphp
 
 <div class="mt-6 space-y-3">
@@ -29,6 +31,9 @@
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Status</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Leads</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Sent</th>
+              @if ($showCost)
+                <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Cost</th>
+              @endif
               <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"></th>
             </tr>
           </thead>
@@ -60,6 +65,11 @@
                 <td class="px-4 py-3 text-sm tabular-nums text-emerald-700 dark:text-emerald-400" data-label="Sent">
                   {{ $campaign->sent_count }}
                 </td>
+                @if ($showCost)
+                  <td class="px-4 py-3 text-sm tabular-nums text-slate-700 dark:text-slate-300" data-label="Cost">
+                    &#8377;{{ number_format((float) $campaign->estimated_total_cost_inr, 2) }}
+                  </td>
+                @endif
                 <td class="crm-responsive-table__actions px-4 py-3 text-right" data-label="">
                   <a
                     href="{{ LeadWhatsAppCampaignViewPage::getUrl(['campaign' => $campaign->id]) }}"

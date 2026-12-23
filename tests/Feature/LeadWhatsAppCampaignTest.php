@@ -359,6 +359,21 @@ class LeadWhatsAppCampaignTest extends TestCase
         ]);
     }
 
+    public function test_lead_campaigns_page_shows_estimated_cost_when_template_selected(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $template = $this->createTemplate();
+        $this->createLead('Cost Lead', '9876508001');
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(LeadWhatsAppCampaignsPage::class)
+            ->set('data.whatsapp_template_id', $template->id)
+            ->assertSee('Est. cost:')
+            ->assertSee('/msg');
+    }
+
     protected function createLead(
         string $name,
         string $mobile,

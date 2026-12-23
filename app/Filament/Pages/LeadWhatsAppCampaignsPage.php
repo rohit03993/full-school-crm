@@ -15,6 +15,8 @@ use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Models\Enquiry;
 use App\Models\LeadTag;
 use App\Models\WhatsAppCampaign;
+use App\Models\WhatsAppTemplate;
+use App\Services\MetaWhatsAppCostEstimator;
 use App\Services\MetaWhatsAppMediaService;
 use App\Services\WhatsAppCampaignService;
 use App\Services\WhatsAppTemplateCatalog;
@@ -590,11 +592,32 @@ class LeadWhatsAppCampaignsPage extends Page
             ? '<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Only open leads with a valid mobile number are included.</p>'
             : '<p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Adjust your filters or selection above to match leads.</p>';
 
+        $costHtml = '';
+        $templateId = $get('whatsapp_template_id');
+        if ($count > 0 && filled($templateId) && CrmAccess::canSeeMessageCost(Auth::user())) {
+            $template = WhatsAppTemplate::query()->find((int) $templateId);
+            if ($template) {
+                $estimate = app(MetaWhatsAppCostEstimator::class)->estimateForTemplate(
+                    (string) $template->name,
+                    data_get($template->provider_meta, 'meta_language'),
+                );
+                $unitCost = (float) ($estimate['cost_inr'] ?? 0);
+                $totalCost = round($unitCost * $count, 2);
+                $categoryLabel = (string) ($estimate['category_label'] ?? 'Template');
+                $costHtml = '<div class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-amber-200/80 dark:bg-slate-900/60 dark:text-slate-200 dark:ring-amber-500/30">'
+                    .'<span>Est. cost: <strong class="tabular-nums text-slate-950 dark:text-white">&#8377;'.number_format($totalCost, 2).'</strong></span>'
+                    .'<span class="text-slate-400">·</span>'
+                    .'<span class="tabular-nums text-slate-500 dark:text-slate-400">&#8377;'.number_format($unitCost, 2).'/msg ('.e($categoryLabel).')</span>'
+                    .'</div>';
+            }
+        }
+
         return new HtmlString(
             '<div class="rounded-xl border px-4 py-3 '.$tone.'">'
             .'<p class="text-sm"><strong class="text-2xl tabular-nums '.$numTone.'">'.$count.'</strong>'
             .' lead'.($count === 1 ? '' : 's').' will receive this message</p>'
             .$sub
+            .$costHtml
             .'</div>'
         );
     }

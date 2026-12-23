@@ -5,14 +5,18 @@
     $failed = max(0, (int) $campaign->failed_count);
     $pending = max(0, $total - $sent - $failed);
     $pct = $total > 0 ? (int) min(100, round((($sent + $failed) / $total) * 100)) : 0;
+    $stats = [
+      ['label' => 'Leads', 'value' => $total, 'tone' => 'primary'],
+      ['label' => 'Sent', 'value' => $sent, 'tone' => 'success'],
+      ['label' => 'Failed', 'value' => $failed, 'tone' => 'warning'],
+      ['label' => 'Pending', 'value' => $pending, 'tone' => 'warning'],
+    ];
+    if (\App\Support\CrmAccess::canSeeMessageCost(auth()->user())) {
+      $stats[] = ['label' => 'Est. Cost', 'value' => '₹'.number_format((float) $campaign->estimated_total_cost_inr, 2), 'tone' => 'primary'];
+    }
   @endphp
 
-  <x-crm.stat-tiles :stats="[
-    ['label' => 'Leads', 'value' => $total, 'tone' => 'primary'],
-    ['label' => 'Sent', 'value' => $sent, 'tone' => 'success'],
-    ['label' => 'Failed', 'value' => $failed, 'tone' => 'warning'],
-    ['label' => 'Pending', 'value' => $pending, 'tone' => 'warning'],
-  ]" />
+  <x-crm.stat-tiles :stats="$stats" />
 
   @if ($total > 0)
     <div class="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs dark:border-white/10 dark:bg-slate-900">
