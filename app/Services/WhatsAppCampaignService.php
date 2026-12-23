@@ -63,13 +63,18 @@ class WhatsAppCampaignService
             'created_by' => $creator->id,
         ]);
 
-        foreach ($students as $student) {
-            WhatsAppCampaignRecipient::query()->create([
+        foreach ($students->chunk(500) as $chunk) {
+            $now = now();
+            $rows = $chunk->map(fn (Student $student): array => [
                 'whatsapp_campaign_id' => $campaign->id,
                 'student_id' => $student->id,
                 'phone' => (string) $student->mobile,
-                'status' => WhatsAppRecipientStatus::Pending,
-            ]);
+                'status' => WhatsAppRecipientStatus::Pending->value,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+
+            WhatsAppCampaignRecipient::query()->insert($rows);
         }
 
         return $campaign->loadCount(['recipients']);
@@ -125,9 +130,15 @@ class WhatsAppCampaignService
 
             $this->assertHeaderFilePresent($campaign);
 
-            $this->refreshCampaignRecipients($campaign);
+            $justCreatedDraft = $campaign->status === WhatsAppCampaignStatus::Draft
+                && $campaign->created_at !== null
+                && $campaign->created_at->gt(now()->subSeconds(10))
+                && $campaign->recipients()->exists();
 
-            $campaign->refresh();
+            if (! $justCreatedDraft) {
+                $this->refreshCampaignRecipients($campaign);
+                $campaign->refresh();
+            }
 
             if ((int) $campaign->total_recipients < 1) {
                 throw new \RuntimeException('No recipients with mobile numbers for this campaign.');
@@ -704,13 +715,19 @@ class WhatsAppCampaignService
     {
         $campaign->recipients()->delete();
 
-        foreach ($students as $student) {
-            WhatsAppCampaignRecipient::query()->create([
+        $now = now();
+
+        foreach ($students->chunk(500) as $chunk) {
+            $rows = $chunk->map(fn (Student $student): array => [
                 'whatsapp_campaign_id' => $campaign->id,
                 'student_id' => $student->id,
                 'phone' => (string) $student->mobile,
-                'status' => WhatsAppRecipientStatus::Pending,
-            ]);
+                'status' => WhatsAppRecipientStatus::Pending->value,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+
+            WhatsAppCampaignRecipient::query()->insert($rows);
         }
 
         $campaign->update(['total_recipients' => $students->count()]);

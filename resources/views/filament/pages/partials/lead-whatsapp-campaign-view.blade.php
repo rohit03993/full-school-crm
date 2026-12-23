@@ -38,9 +38,31 @@
     @endif
   </div>
 
-  @if ($campaign->recipients->isEmpty())
+  @php
+    $recipientRows = $recipients ?? $campaign->recipients;
+    $activeFilter = $recipientFilter ?? 'all';
+  @endphp
+
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1.5">
+      @foreach (['all' => 'All', 'failed' => 'Failed', 'pending' => 'Pending', 'sent' => 'Sent'] as $filterKey => $filterLabel)
+        <button
+          type="button"
+          wire:click="setRecipientFilter('{{ $filterKey }}')"
+          class="rounded-full border px-3 py-1 text-xs font-semibold transition {{ $activeFilter === $filterKey ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300' }}"
+        >
+          {{ $filterLabel }}
+        </button>
+      @endforeach
+    </div>
+    @if ($total > 100)
+      <p class="text-xs text-slate-500 dark:text-slate-400">Showing up to 100 leads — use the status filters to inspect Failed or Pending.</p>
+    @endif
+  </div>
+
+  @if ($recipientRows->isEmpty())
     <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-white/20 dark:bg-slate-900">
-      <p class="text-base font-semibold text-slate-950 dark:text-white">No leads in this campaign</p>
+      <p class="text-base font-semibold text-slate-950 dark:text-white">No leads match this filter</p>
     </div>
   @else
     <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-white/10 dark:bg-slate-900">
@@ -54,7 +76,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 bg-white dark:divide-white/10 dark:bg-slate-900">
-            @foreach ($campaign->recipients as $recipient)
+            @foreach ($recipientRows as $recipient)
               @php
                 $status = $recipient->status?->value ?? 'pending';
                 $tone = match ($status) {

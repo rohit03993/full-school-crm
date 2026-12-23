@@ -300,6 +300,14 @@ class LeadWhatsAppCampaignsPage extends Page
         abort_unless(self::canAccess(), 403);
 
         $data = $this->form->getState();
+        $templateId = (int) ($data['whatsapp_template_id'] ?? 0);
+
+        if ($templateId < 1 || ! app(WhatsAppTemplateCatalog::class)->findSelectableTemplate($templateId, WhatsAppTemplateAudience::Marketing)) {
+            throw ValidationException::withMessages([
+                'data.whatsapp_template_id' => 'Choose an active Marketing template.',
+            ]);
+        }
+
         $payload = $this->campaignPayload($data);
 
         if ($campaigns->estimateAudienceCount($payload) < 1) {

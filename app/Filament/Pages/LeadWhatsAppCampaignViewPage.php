@@ -24,6 +24,8 @@ class LeadWhatsAppCampaignViewPage extends Page
 
     public WhatsAppCampaign $campaign;
 
+    public string $recipientFilter = 'all';
+
     public static function canAccess(): bool
     {
         return LeadWhatsAppCampaignsPage::canAccess();
@@ -32,9 +34,9 @@ class LeadWhatsAppCampaignViewPage extends Page
     public function mount(WhatsAppCampaign|int|string $campaign): void
     {
         $record = $campaign instanceof WhatsAppCampaign
-            ? $campaign->load(['template', 'recipients.student'])
+            ? $campaign->load(['template'])
             : WhatsAppCampaign::query()
-                ->with(['template', 'recipients.student'])
+                ->with(['template'])
                 ->findOrFail($campaign);
 
         abort_unless($record->audience_type === WhatsAppAudienceType::Leads, 404);
@@ -61,7 +63,32 @@ class LeadWhatsAppCampaignViewPage extends Page
 
     public function refreshProgress(): void
     {
-        $this->campaign->refresh()->load(['template', 'recipients.student']);
+        $this->campaign->refresh()->load(['template']);
+    }
+
+    public function setRecipientFilter(string $filter): void
+    {
+        $this->recipientFilter = in_array($filter, ['all', 'failed', 'pending', 'sent'], true) ? $filter : 'all';
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, \App\Models\WhatsAppCampaignRecipient>
+     */
+    public function visibleRecipients(): \Illuminate\Database\Eloquent\Collection
+    {
+        $query = \App\Models\WhatsAppCampaignRecipient::query()
+            ->with(['student:id,name'])
+            ->where('whatsapp_campaign_id', $this->campaign->id);
+
+        if ($this->recipientFilter !== 'all') {
+            $query->where('status', $this->recipientFilter);
+        }
+
+        return $query
+            ->orderByRaw("CASE WHEN status = 'failed' THEN 0 WHEN status = 'processing' THEN 1 WHEN status = 'pending' THEN 2 ELSE 3 END")
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     protected function getHeaderActions(): array
@@ -112,6 +139,8 @@ class LeadWhatsAppCampaignViewPage extends Page
             View::make('filament.pages.partials.lead-whatsapp-campaign-view')
                 ->viewData(fn (): array => [
                     'campaign' => $this->campaign,
+                    'recipients' => $this->visibleRecipients(),
+                    'recipientFilter' => $this->recipientFilter,
                 ]),
         ]);
     }
