@@ -65,6 +65,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public bool $flowWelcomeFallback = false;
 
+    public string $builderView = 'steps';
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -152,6 +154,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->openFlowKey = '';
         $this->editingVisit = false;
         $this->editingChat = true;
+        $this->builderView = 'steps';
         $this->editingId = null;
         $this->editingName = '';
         $this->showEditor = true;
@@ -859,6 +862,7 @@ class ManageWhatsAppInchatForms extends Page
                     'flowNudgeMinutes' => $this->flowNudgeMinutes,
                     'flowNudgeMessage' => $this->flowNudgeMessage,
                     'flowWelcomeFallback' => $this->flowWelcomeFallback,
+                    'builderView' => $this->builderView,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
@@ -1070,6 +1074,18 @@ class ManageWhatsAppInchatForms extends Page
     /**
      * @param  array<string, mixed>  $state
      */
+    public function setBuilderView(string $view): void
+    {
+        $this->builderView = $view === 'canvas' ? 'canvas' : 'steps';
+    }
+
+    public function openButtonFromCanvas(int $index): void
+    {
+        $this->previewButton = max(0, $index);
+        $this->previewNest = '';
+        $this->builderView = 'steps';
+    }
+
     protected function fillChat(array $state): void
     {
         $this->flowName = (string) ($state['name'] ?? '');
