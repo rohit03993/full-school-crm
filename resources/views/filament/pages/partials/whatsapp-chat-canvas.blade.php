@@ -3,7 +3,7 @@
     $canvasEdges = [];
     $selectedNode = $canvasSelectedNode ?? 'trigger';
 
-    $currentY = 32;
+    $currentY = 28;
     $buttonLayouts = [];
     $hasSubMenus = false;
 
@@ -13,43 +13,17 @@
         if ($children !== []) {
             $hasSubMenus = true;
         }
-        $slotHeight = max(1, count($children)) * 114;
+        $slotHeight = max(1, count($children)) * 164;
         $buttonLayouts[$bIdx] = [
             'topY' => $currentY,
-            'midY' => $currentY + (int) (($slotHeight - 114) / 2),
+            'midY' => $currentY + (int) (($slotHeight - 164) / 2),
             'children' => $children,
         ];
         $currentY += $slotHeight + 28;
     }
 
-    $totalTreeHeight = max(240, $currentY - 28);
-    $centerY = max(100, (int) ($totalTreeHeight / 2) - 40);
-
-    $canvasNodes[] = [
-        'id' => 'trigger',
-        'kind' => 'trigger',
-        'title' => 'Trigger',
-        'subtitle' => trim((string) ($flowWord ?? '')) !== '' ? 'Word: '.$flowWord : 'Set trigger word',
-        'meta' => array_values(array_filter([
-            filled($flowKeywords ?? '') ? 'Contains: '.\Illuminate\Support\Str::limit((string) $flowKeywords, 28) : null,
-            ! empty($flowWelcomeFallback) ? 'First-time greeting ON' : null,
-        ])),
-        'x' => 32,
-        'y' => $centerY,
-        'buttonIndex' => null,
-    ];
-
-    $canvasNodes[] = [
-        'id' => 'welcome',
-        'kind' => 'welcome',
-        'title' => 'Welcome Message',
-        'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatWelcome ?? '')) ?: 'Type first message…', 56),
-        'meta' => [count($buttons).' '.(count($buttons) === 1 ? 'button' : 'buttons')],
-        'x' => 300,
-        'y' => $centerY,
-        'buttonIndex' => null,
-    ];
-    $canvasEdges[] = ['from' => 'trigger', 'to' => 'welcome', 'color' => '#f59e0b'];
+    $totalTreeHeight = max(280, $currentY - 28);
+    $centerY = max(90, (int) ($totalTreeHeight / 2) - 65);
 
     $mediaTagsFor = static function (array $node): array {
         $tags = [];
@@ -68,31 +42,118 @@
         return $tags;
     };
 
+    $canvasNodes[] = [
+        'id' => 'trigger',
+        'kind' => 'trigger',
+        'header' => '1. When Parent Sends',
+        'title' => trim((string) ($flowWord ?? '')) !== '' ? 'Word: '.$flowWord : 'Set trigger word',
+        'subtitle' => filled($flowKeywords ?? '') ? 'Or contains: '.\Illuminate\Support\Str::limit((string) $flowKeywords, 34) : 'Tap to set trigger word & keywords',
+        'items' => ! empty($flowWelcomeFallback) ? [['label' => 'Auto-welcome new contacts (24h)', 'nodeId' => 'trigger']] : [],
+        'addAction' => null,
+        'addLabel' => null,
+        'btnPath' => null,
+        'meta' => [],
+        'x' => 28,
+        'y' => $centerY,
+        'buttonIndex' => null,
+        'height' => 125,
+    ];
+
+    $welcomeItems = [];
+    foreach ($buttons as $bIdx => $btn) {
+        $welcomeItems[] = [
+            'label' => trim((string) ($btn['title'] ?? '')) ?: 'Button '.($bIdx + 1),
+            'nodeId' => 'btn_'.$bIdx,
+            'buttonIndex' => (int) $bIdx,
+        ];
+    }
+
+    $canvasNodes[] = [
+        'id' => 'welcome',
+        'kind' => 'welcome',
+        'header' => '2. Bot Sends Message',
+        'title' => 'Welcome + Buttons',
+        'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatWelcome ?? '')) ?: 'Type your welcome message…', 70),
+        'items' => $welcomeItems,
+        'addAction' => count($buttons) < 3 ? 'addChatButton' : null,
+        'addLabel' => '+ Add Button ('.count($buttons).'/3)',
+        'btnPath' => null,
+        'meta' => [],
+        'x' => 305,
+        'y' => max(28, $centerY - 25),
+        'buttonIndex' => null,
+        'height' => 135 + (count($welcomeItems) * 32) + (count($buttons) < 3 ? 34 : 0),
+    ];
+    $canvasEdges[] = ['from' => 'trigger', 'to' => 'welcome', 'color' => '#f59e0b'];
+
+    $buildBranchItems = static function (array $node, string $nodeId): array {
+        $action = (string) ($node['action'] ?? 'questions');
+        $items = [];
+        if ($action === 'menu') {
+            foreach ($node['buttons'] ?? [] as $cIdx => $sub) {
+                $items[] = [
+                    'label' => trim((string) ($sub['title'] ?? '')) ?: 'Sub '.($cIdx + 1),
+                    'nodeId' => $nodeId.'_'.$cIdx,
+                ];
+            }
+        } elseif ($action === 'questions') {
+            foreach (array_slice($node['questions'] ?? [], 0, 3) as $qIdx => $q) {
+                $qLabel = trim((string) ($q['label'] ?? '')) ?: 'Question '.($qIdx + 1);
+                $items[] = [
+                    'label' => ($qIdx + 1).'. '.\Illuminate\Support\Str::limit($qLabel, 26),
+                    'nodeId' => $nodeId,
+                ];
+            }
+            if (count($node['questions'] ?? []) > 3) {
+                $items[] = ['label' => '+ '.(count($node['questions'] ?? []) - 3).' more questions', 'nodeId' => $nodeId];
+            }
+        }
+        return $items;
+    };
+
     foreach ($buttons as $bIdx => $btn) {
         $btnId = 'btn_'.$bIdx;
         $layout = $buttonLayouts[$bIdx];
         $bAction = (string) ($btn['action'] ?? 'questions');
         $bTitle = trim((string) ($btn['title'] ?? '')) ?: 'Button '.($bIdx + 1);
+        $bItems = $buildBranchItems($btn, $btnId);
 
-        if ($bAction === 'handoff') {
-            $bSub = 'Office Handoff';
-        } elseif ($bAction === 'menu') {
-            $bSub = 'Sub-menu ('.count($layout['children']).' buttons)';
-        } else {
-            $qCount = count($btn['questions'] ?? []);
-            $bSub = $qCount.' '.($qCount === 1 ? 'question' : 'questions');
+        $header = match ($bAction) {
+            'menu' => '3. Sub-Menu',
+            'handoff' => '3. Office Reply',
+            default => '3. Ask Questions',
+        };
+        $sub = match ($bAction) {
+            'menu' => \Illuminate\Support\Str::limit(trim((string) ($btn['menu_message'] ?? '')) ?: 'Choose an option:', 42),
+            'handoff' => \Illuminate\Support\Str::limit(trim((string) ($btn['handoff_message'] ?? '')) ?: 'Reply sent directly to parent', 46),
+            default => count($btn['questions'] ?? []) === 0 ? 'No questions yet — add below' : count($btn['questions'] ?? []).' '.(count($btn['questions'] ?? []) === 1 ? 'question' : 'questions').' → saves lead',
+        };
+
+        $addAct = null;
+        $addLbl = null;
+        if ($bAction === 'menu' && count($btn['buttons'] ?? []) < 3) {
+            $addAct = 'addNextButton';
+            $addLbl = '+ Add Sub-button';
+        } elseif ($bAction === 'questions') {
+            $addAct = 'addChatQuestion';
+            $addLbl = '+ Add Question';
         }
 
         $canvasNodes[] = [
             'id' => $btnId,
-            'kind' => 'button',
-            'action' => $bAction,
+            'kind' => 'button_'.$bAction,
+            'header' => $header,
             'title' => $bTitle,
-            'subtitle' => $bSub,
+            'subtitle' => $sub,
+            'items' => $bItems,
+            'addAction' => $addAct,
+            'addLabel' => $addLbl,
+            'btnPath' => (string) $bIdx,
             'meta' => $mediaTagsFor($btn),
-            'x' => 575,
+            'x' => 590,
             'y' => $layout['midY'],
             'buttonIndex' => (int) $bIdx,
+            'height' => 118 + (count($bItems) * 30) + ($addAct ? 32 : 0),
         ];
         $canvasEdges[] = ['from' => 'welcome', 'to' => $btnId, 'color' => '#3b82f6'];
 
@@ -103,18 +164,37 @@
                 $childId = 'btn_'.$bIdx.'_'.$cIdx;
                 $cAction = (string) ($child['action'] ?? 'questions');
                 $cTitle = trim((string) ($child['title'] ?? '')) ?: 'Sub '.($cIdx + 1);
+                $cItems = $buildBranchItems($child, $childId);
+                $cPath = $bIdx.'.buttons.'.$cIdx;
+
+                $cHeader = match ($cAction) {
+                    'menu' => '4. Sub-Menu',
+                    'handoff' => '4. Office Reply',
+                    default => '4. Ask Questions',
+                };
+                $cSub = match ($cAction) {
+                    'handoff' => \Illuminate\Support\Str::limit(trim((string) ($child['handoff_message'] ?? '')) ?: 'Office reply', 40),
+                    default => count($child['questions'] ?? []) === 0 ? 'Add questions below' : count($child['questions'] ?? []).' '.(count($child['questions'] ?? []) === 1 ? 'question' : 'questions'),
+                };
+
+                $cAddAct = $cAction === 'questions' ? 'addChatQuestion' : null;
+                $cAddLbl = $cAction === 'questions' ? '+ Add Question' : null;
+
                 $canvasNodes[] = [
                     'id' => $childId,
-                    'kind' => 'button',
-                    'action' => $cAction,
+                    'kind' => 'button_'.$cAction,
+                    'header' => $cHeader,
                     'title' => $cTitle,
-                    'subtitle' => $cAction === 'handoff'
-                        ? 'Office Handoff'
-                        : ($cAction === 'menu' ? 'Sub-menu ('.count($child['buttons'] ?? []).')' : count($child['questions'] ?? []).' questions'),
+                    'subtitle' => $cSub,
+                    'items' => $cItems,
+                    'addAction' => $cAddAct,
+                    'addLabel' => $cAddLbl,
+                    'btnPath' => $cPath,
                     'meta' => $mediaTagsFor($child),
-                    'x' => 850,
-                    'y' => $layout['topY'] + ($cIdx * 114),
+                    'x' => 875,
+                    'y' => $layout['topY'] + ($cIdx * 164),
                     'buttonIndex' => (int) $bIdx,
+                    'height' => 112 + (count($cItems) * 28) + ($cAddAct ? 30 : 0),
                 ];
                 $canvasEdges[] = ['from' => $btnId, 'to' => $childId, 'color' => '#6366f1'];
                 if ($cAction !== 'handoff') {
@@ -124,26 +204,32 @@
         }
     }
 
-    $endingX = $hasSubMenus ? 1125 : 855;
-    $endingMeta = array_values(array_filter([
-        filled($flowStream ?? '') ? 'Stream: '.$flowStream : null,
-        filled($flowAssignUserId ?? null) ? 'Assign: '.($counselorOptions[$flowAssignUserId] ?? 'Counselor') : null,
-        ! empty($flowNudgeEnabled) ? 'Nudge: '.($flowNudgeMinutes ?? 30).'m' : null,
+    $endingX = $hasSubMenus ? 1165 : 885;
+    $endingItems = array_values(array_filter([
+        filled($flowStream ?? '') ? ['label' => 'Stream: '.$flowStream, 'nodeId' => 'ending'] : null,
+        filled($flowAssignUserId ?? null) ? ['label' => 'Assign: '.($counselorOptions[$flowAssignUserId] ?? 'Counselor'), 'nodeId' => 'ending'] : null,
+        ! empty($flowNudgeEnabled) ? ['label' => 'Nudge after '.($flowNudgeMinutes ?? 30).'m', 'nodeId' => 'ending'] : null,
     ]));
 
     $canvasNodes[] = [
         'id' => 'ending',
         'kind' => 'ending',
-        'title' => 'CRM Lead & Ending',
-        'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatThanks ?? '')) ?: 'Thank-you message…', 52),
-        'meta' => $endingMeta,
+        'header' => $hasSubMenus ? '5. Save Lead in CRM' : '4. Save Lead in CRM',
+        'title' => 'Lead Created + Thank You',
+        'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatThanks ?? '')) ?: 'Thank-you message sent to parent…', 56),
+        'items' => $endingItems,
+        'addAction' => null,
+        'addLabel' => null,
+        'btnPath' => null,
+        'meta' => [],
         'x' => $endingX,
         'y' => $centerY,
         'buttonIndex' => null,
+        'height' => 135 + (count($endingItems) * 28),
     ];
 
     $stageWidth = $endingX + 275;
-    $stageHeight = max(520, $totalTreeHeight + 80);
+    $stageHeight = max(560, $totalTreeHeight + 90);
 
     // Resolve any selected button or nested sub-button directly (e.g. btn_0 or btn_0_1)
     $btnPath = null;
@@ -181,14 +267,28 @@
         x-data="{
             nodes: @js($canvasNodes),
             edges: @js($canvasEdges),
-            zoom: 0.9,
+            stageWidth: {{ $stageWidth }},
+            zoom: 0.78,
             draggingId: null,
+            panning: false,
+            panStartX: 0,
+            panStartY: 0,
+            panScrollLeft: 0,
+            panScrollTop: 0,
             wasDragged: false,
             dragStartX: 0,
             dragStartY: 0,
             dragOffsetX: 0,
             dragOffsetY: 0,
             selectedId: @js($selectedNode),
+            fitToScreen() {
+                const vp = this.$refs.viewport;
+                if (!vp || vp.clientWidth <= 0) return;
+                const fitted = Math.min(0.95, Math.max(0.5, +((vp.clientWidth - 24) / this.stageWidth).toFixed(2)));
+                this.zoom = fitted;
+                vp.scrollLeft = 0;
+                vp.scrollTop = 0;
+            },
             startDrag(id, event) {
                 const node = this.nodes.find(n => n.id === id);
                 if (!node) return;
@@ -201,7 +301,20 @@
                 this.dragOffsetX = (event.clientX - rect.left) / this.zoom - node.x;
                 this.dragOffsetY = (event.clientY - rect.top) / this.zoom - node.y;
             },
+            startPan(event) {
+                if (this.draggingId) return;
+                this.panning = true;
+                this.panStartX = event.clientX;
+                this.panStartY = event.clientY;
+                this.panScrollLeft = this.$refs.viewport.scrollLeft;
+                this.panScrollTop = this.$refs.viewport.scrollTop;
+            },
             onMove(event) {
+                if (this.panning) {
+                    this.$refs.viewport.scrollLeft = this.panScrollLeft - (event.clientX - this.panStartX);
+                    this.$refs.viewport.scrollTop = this.panScrollTop - (event.clientY - this.panStartY);
+                    return;
+                }
                 if (!this.draggingId) return;
                 if (Math.abs(event.clientX - this.dragStartX) > 4 || Math.abs(event.clientY - this.dragStartY) > 4) {
                     this.wasDragged = true;
@@ -212,52 +325,75 @@
                 node.x = Math.max(12, Math.round((event.clientX - rect.left) / this.zoom - this.dragOffsetX));
                 node.y = Math.max(12, Math.round((event.clientY - rect.top) / this.zoom - this.dragOffsetY));
             },
-            stopDrag() {
+            stopAll() {
                 this.draggingId = null;
+                this.panning = false;
+            },
+            triggerInlineAdd(node) {
+                if (node.addAction === 'addChatButton') {
+                    $wire.addChatButton();
+                } else if (node.addAction === 'addNextButton') {
+                    $wire.addNextButton(node.btnPath);
+                } else if (node.addAction === 'addChatQuestion') {
+                    $wire.addChatQuestion(node.btnPath);
+                }
+            },
+            headerClass(kind) {
+                if (kind === 'trigger') return 'bg-slate-900 text-amber-400';
+                if (kind === 'welcome') return 'bg-blue-600 text-white';
+                if (kind === 'button_menu') return 'bg-indigo-600 text-white';
+                if (kind === 'button_handoff') return 'bg-amber-600 text-white';
+                if (kind === 'button_questions') return 'bg-teal-600 text-white';
+                if (kind === 'ending') return 'bg-emerald-600 text-white';
+                return 'bg-slate-700 text-white';
             },
             renderEdgesSvg() {
                 return this.edges.map(edge => {
                     const a = this.nodes.find(n => n.id === edge.from);
                     const b = this.nodes.find(n => n.id === edge.to);
                     if (!a || !b) return '';
-                    const x1 = a.x + 225;
-                    const y1 = a.y + 46;
+                    const x1 = a.x + 236;
+                    const y1 = a.y + Math.min(72, Math.round((a.height || 130) * 0.45));
                     const x2 = b.x;
-                    const y2 = b.y + 46;
-                    const dx = Math.max(45, Math.abs(x2 - x1) * 0.5);
+                    const y2 = b.y + 42;
+                    const dx = Math.max(42, Math.abs(x2 - x1) * 0.5);
                     const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
                     return `<path d='${d}' fill='none' stroke='${edge.color}' stroke-width='2.5' stroke-linecap='round' opacity='0.85' />`
-                        + `<circle cx='${x1}' cy='${y1}' r='4' fill='${edge.color}' />`
-                        + `<circle cx='${x2}' cy='${y2}' r='4' fill='${edge.color}' />`;
+                        + `<circle cx='${x1}' cy='${y1}' r='4.5' fill='${edge.color}' />`
+                        + `<circle cx='${x2}' cy='${y2}' r='4.5' fill='${edge.color}' />`;
                 }).join('');
             },
             resetPositions() {
                 this.nodes = @js($canvasNodes);
-                this.zoom = 0.9;
+                this.fitToScreen();
             }
         }"
+        x-init="$nextTick(() => fitToScreen())"
         @pointermove.window="onMove($event)"
-        @pointerup.window="stopDrag()"
+        @pointerup.window="stopAll()"
         class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-xs lg:col-span-8"
     >
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
             <div class="flex items-center gap-2">
-                <span class="inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Visual Flow Canvas</span>
-                <span class="text-xs text-slate-400">Drag cards · Click any card to edit on the right</span>
+                <span class="inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Visual Flow Builder</span>
+                <span class="hidden text-xs text-slate-400 sm:inline">Click any card or item to edit · Use + Add inside any card</span>
             </div>
             <div class="flex items-center gap-1.5">
-                <button type="button" @click="zoom = Math.max(0.65, +(zoom - 0.1).toFixed(2))" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">−</button>
-                <span class="min-w-12 text-center text-xs font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
-                <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">+</button>
-                <button type="button" @click="resetPositions()" class="ml-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reset</button>
-                @if (count($buttons) < 3)
-                    <button type="button" wire:click="addChatButton" class="ml-1 rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-600">+ Add button</button>
-                @endif
+                <button type="button" @click="fitToScreen()" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Fit to Screen</button>
+                <button type="button" @click="zoom = Math.max(0.45, +(zoom - 0.1).toFixed(2))" class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">−</button>
+                <span class="min-w-11 text-center text-xs font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
+                <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">+</button>
+                <button type="button" @click="resetPositions()" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reset</button>
             </div>
         </div>
 
-        <div class="relative overflow-auto" style="height: 620px; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 20px 20px;">
+        <div
+            x-ref="viewport"
+            @pointerdown="startPan($event)"
+            class="relative cursor-grab active:cursor-grabbing overflow-auto"
+            style="height: 620px; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 20px 20px;"
+        >
             <div
                 x-ref="stage"
                 class="relative"
@@ -267,35 +403,49 @@
 
                 <template x-for="node in nodes" :key="node.id">
                     <div
-                        @pointerdown="startDrag(node.id, $event)"
-                        @click="if (wasDragged) { wasDragged = false; return; } selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex);"
-                        :style="`left: ${node.x}px; top: ${node.y}px; width: 225px;`"
-                        :class="{
-                            'ring-2 ring-amber-500 shadow-lg': selectedId === node.id,
-                            'border-slate-900 bg-slate-900 text-white': node.kind === 'trigger',
-                            'border-emerald-300 bg-emerald-50 text-slate-900': node.kind === 'ending',
-                            'border-slate-200 bg-white text-slate-900': node.kind === 'welcome' || node.kind === 'button',
-                        }"
-                        class="absolute cursor-grab active:cursor-grabbing select-none rounded-xl border p-3 shadow-sm transition-shadow hover:shadow-md"
+                        @pointerdown.stop="startDrag(node.id, $event)"
+                        @click.stop="if (wasDragged) { wasDragged = false; return; } selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex);"
+                        :style="`left: ${node.x}px; top: ${node.y}px; width: 236px;`"
+                        :class="selectedId === node.id ? 'ring-2 ring-amber-500 shadow-lg border-amber-400' : 'border-slate-200 shadow-sm hover:shadow-md'"
+                        class="absolute cursor-grab active:cursor-grabbing select-none overflow-hidden rounded-xl border bg-white text-slate-900 transition-shadow"
                     >
-                        <div class="flex items-center justify-between gap-2">
-                            <span
-                                class="text-[10px] font-extrabold uppercase tracking-wider"
-                                :class="node.kind === 'trigger' ? 'text-amber-400' : (node.kind === 'ending' ? 'text-emerald-700' : 'text-amber-600')"
-                                x-text="node.kind === 'trigger' ? 'TRIGGER' : (node.kind === 'welcome' ? 'MESSAGE' : (node.kind === 'ending' ? 'CRM ACTION' : 'BUTTON'))"
-                            ></span>
-                            <span class="text-[10px] opacity-60">Click to edit</span>
+                        <div class="flex items-center justify-between px-3 py-1.5" :class="headerClass(node.kind)">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider" x-text="node.header"></span>
+                            <span class="text-[10px] opacity-80">Edit</span>
                         </div>
-                        <p class="mt-1 truncate text-sm font-bold" x-text="node.title"></p>
-                        <p class="mt-0.5 line-clamp-2 text-xs opacity-75" x-text="node.subtitle"></p>
-                        <div x-show="node.meta && node.meta.length > 0" class="mt-2 flex flex-wrap gap-1">
-                            <template x-for="tag in node.meta" :key="tag">
-                                <span
-                                    class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                                    :class="node.kind === 'trigger' ? 'bg-white/15 text-amber-200' : 'bg-slate-100 text-slate-700'"
-                                    x-text="tag"
-                                ></span>
-                            </template>
+
+                        <div class="p-3">
+                            <p class="truncate text-sm font-bold text-slate-900" x-text="node.title"></p>
+                            <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500" x-text="node.subtitle"></p>
+
+                            <div x-show="node.items && node.items.length > 0" class="mt-2 space-y-1">
+                                <template x-for="(item, idx) in node.items" :key="idx">
+                                    <button
+                                        type="button"
+                                        @pointerdown.stop
+                                        @click.stop="selectedId = item.nodeId; $wire.selectCanvasNode(item.nodeId, item.buttonIndex ?? node.buttonIndex);"
+                                        class="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[11px] font-semibold text-slate-700 hover:border-amber-400 hover:bg-amber-50"
+                                    >
+                                        <span class="truncate" x-text="item.label"></span>
+                                        <span class="ml-1 text-[10px] text-slate-400">›</span>
+                                    </button>
+                                </template>
+                            </div>
+
+                            <div x-show="node.meta && node.meta.length > 0" class="mt-2 flex flex-wrap gap-1">
+                                <template x-for="tag in node.meta" :key="tag">
+                                    <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200" x-text="tag"></span>
+                                </template>
+                            </div>
+
+                            <button
+                                x-show="node.addAction"
+                                type="button"
+                                @pointerdown.stop
+                                @click.stop="triggerInlineAdd(node)"
+                                class="mt-2.5 flex w-full items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50/70 px-2 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                                x-text="node.addLabel"
+                            ></button>
                         </div>
                     </div>
                 </template>
@@ -303,12 +453,12 @@
         </div>
     </div>
 
-    {{-- Right-Side Live Node Inspector (100% self-sufficient, no Step-by-Step dependency) --}}
+    {{-- Right-Side Live Node Inspector (100% self-sufficient) --}}
     <div class="max-h-[675px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:col-span-4">
         @if ($selectedNode === 'trigger')
             <div class="border-b border-slate-100 pb-3">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Edit Node</span>
-                <h3 class="text-sm font-bold text-slate-900">Trigger &amp; Keywords</h3>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Step 1 · Trigger</span>
+                <h3 class="text-sm font-bold text-slate-900">When Parent Sends</h3>
             </div>
             <div class="mt-3 space-y-3">
                 <div>
@@ -330,8 +480,8 @@
             </div>
         @elseif ($selectedNode === 'welcome')
             <div class="border-b border-slate-100 pb-3">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Edit Node</span>
-                <h3 class="text-sm font-bold text-slate-900">Welcome Message</h3>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">Step 2 · Message</span>
+                <h3 class="text-sm font-bold text-slate-900">Welcome Message &amp; Buttons</h3>
             </div>
             <div class="mt-3 space-y-3">
                 <div>
@@ -350,8 +500,8 @@
             </div>
         @elseif ($selectedNode === 'ending')
             <div class="border-b border-slate-100 pb-3">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Edit Node</span>
-                <h3 class="text-sm font-bold text-slate-900">CRM Lead &amp; Ending</h3>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Final Step · CRM</span>
+                <h3 class="text-sm font-bold text-slate-900">Save Lead in CRM &amp; Ending</h3>
             </div>
             <div class="mt-3 space-y-3">
                 <div>

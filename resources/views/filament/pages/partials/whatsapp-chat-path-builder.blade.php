@@ -97,7 +97,7 @@
     </div>
 </div>
 
-@if ($previewChain !== [])
+@if (($builderView ?? 'steps') !== 'canvas' && $previewChain !== [])
     <div class="crm-flow__crumbs" aria-label="Current editing path">
         <span class="crm-flow__crumb-label">Editing path</span>
         <span class="crm-flow__chip">{{ $previewWord !== '' ? $previewWord : 'word' }}</span>
@@ -123,27 +123,17 @@
     <div style="display:inline-flex; padding:0.22rem; border-radius:0.75rem; border:1px solid #cbd5e1; background:#f8fafc;">
         <button
             type="button"
-            wire:click="setBuilderView('steps')"
-            style="border:0; border-radius:0.55rem; padding:0.38rem 0.85rem; font-size:0.8rem; font-weight:700; cursor:pointer; {{ ($builderView ?? 'steps') === 'steps' ? 'background:#0f172a; color:#fff;' : 'background:transparent; color:#475569;' }}"
-        >
-            Step-by-Step Editor
-        </button>
-        <button
-            type="button"
             wire:click="setBuilderView('canvas')"
             style="border:0; border-radius:0.55rem; padding:0.38rem 0.85rem; font-size:0.8rem; font-weight:700; cursor:pointer; {{ ($builderView ?? 'steps') === 'canvas' ? 'background:#0f172a; color:#fff;' : 'background:transparent; color:#475569;' }}"
         >
-            Visual Canvas (Drag &amp; Drop)
+            Visual Flow Builder
         </button>
-    </div>
-    <div class="crm-flow__actions">
-        <button type="button" wire:click="publish" wire:loading.attr="disabled" wire:target="publish" class="crm-flow__btn" style="padding:0.45rem 0.95rem; font-size:0.82rem;">
-            <span wire:loading.remove wire:target="publish">Put this on WhatsApp</span>
-            <span wire:loading wire:target="publish">Turning on…</span>
-        </button>
-        <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="crm-flow__ghost" style="padding:0.45rem 0.9rem; font-size:0.82rem;">
-            <span wire:loading.remove wire:target="save">Save here only</span>
-            <span wire:loading wire:target="save">Saving…</span>
+        <button
+            type="button"
+            wire:click="setBuilderView('steps')"
+            style="border:0; border-radius:0.55rem; padding:0.38rem 0.85rem; font-size:0.8rem; font-weight:700; cursor:pointer; {{ ($builderView ?? 'steps') === 'steps' ? 'background:#0f172a; color:#fff;' : 'background:transparent; color:#475569;' }}"
+        >
+            Step-by-Step List
         </button>
     </div>
 </div>

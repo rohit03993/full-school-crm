@@ -120,12 +120,12 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
         ], ['type' => 'text', 'text' => ['body' => 'another message later']], 'wamid.in.p3.3');
         $this->assertFalse($handledAgain);
 
-        // 4. Visual Canvas (Option B) renders cleanly when toggled
+        // 4. Visual Flow Builder renders cleanly when toggled
         Livewire::test(ManageWhatsAppInchatForms::class)
             ->call('editFlow', $form->id)
             ->call('setBuilderView', 'canvas')
-            ->assertSee('Visual Flow Canvas')
-            ->assertSee('Welcome Message')
+            ->assertSee('Visual Flow Builder')
+            ->assertSee('Fit to Screen')
             ->call('openButtonFromCanvas', 0)
             ->assertSet('builderView', 'steps');
     }
@@ -152,12 +152,12 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
             ->set('chatButtons.0.action', 'questions')
             ->call('addLeadQuestion', 0, 'child_name')
             ->call('setBuilderView', 'canvas')
-            ->assertSee('Visual Flow Canvas')
+            ->assertSee('Visual Flow Builder')
             ->assertSee('Batch Info')
             ->call('selectCanvasNode', 'welcome')
             ->assertSet('builderView', 'canvas')
             ->assertSet('canvasSelectedNode', 'welcome')
-            ->assertSee('Edit Node')
+            ->assertSee('Welcome Message &amp; Buttons', false)
             ->call('addChatButton')
             ->set('chatButtons.1.title', 'Talk to Office')
             ->set('chatButtons.1.action', 'handoff')
