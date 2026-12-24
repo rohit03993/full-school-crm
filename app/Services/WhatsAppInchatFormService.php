@@ -898,6 +898,7 @@ class WhatsAppInchatFormService
                 'nudge_enabled' => ! empty($state['nudge_enabled']),
                 'nudge_delay_minutes' => max(5, min(1440, (int) ($state['nudge_delay_minutes'] ?? 30))),
                 'nudge_message' => filled($state['nudge_message'] ?? null) ? mb_substr(trim((string) $state['nudge_message']), 0, 300) : null,
+                'canvas_layout' => is_array($state['canvas_layout'] ?? null) ? $state['canvas_layout'] : $form->canvas_layout,
                 'is_welcome_fallback' => ! empty($state['is_welcome_fallback']),
                 'enabled' => array_key_exists('enabled', $state) ? ! empty($state['enabled']) : ($form->exists ? $form->enabled : true),
                 'status' => $publish || $wasPublished ? 'published' : 'draft',
@@ -976,6 +977,7 @@ class WhatsAppInchatFormService
             'nudge_enabled' => (bool) $form->nudge_enabled,
             'nudge_delay_minutes' => (int) ($form->nudge_delay_minutes ?: 30),
             'nudge_message' => (string) ($form->nudge_message ?? ''),
+            'canvas_layout' => is_array($form->canvas_layout) ? $form->canvas_layout : [],
             'is_welcome_fallback' => (bool) $form->is_welcome_fallback,
             'buttons' => $map(0),
         ];

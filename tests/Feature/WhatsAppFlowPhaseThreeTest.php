@@ -120,14 +120,20 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
         ], ['type' => 'text', 'text' => ['body' => 'another message later']], 'wamid.in.p3.3');
         $this->assertFalse($handledAgain);
 
-        // 4. Visual Flow Builder renders cleanly when toggled
+        // 4. Visual Flow Builder renders cleanly and saves custom positions, blocks, and wires
         Livewire::test(ManageWhatsAppInchatForms::class)
             ->call('editFlow', $form->id)
-            ->call('setBuilderView', 'canvas')
-            ->assertSee('Visual Flow Builder')
+            ->assertSee('+ Add Block:')
             ->assertSee('Fit to Screen')
-            ->call('openButtonFromCanvas', 0)
-            ->assertSet('builderView', 'steps');
+            ->assertSee('+ Ask Questions')
+            ->call('updateCanvasPositions', ['trigger' => ['x' => 80, 'y' => 140]])
+            ->call('addCanvasBlock', 'questions')
+            ->call('connectCanvasWire', 'btn_0', 'ending')
+            ->call('disconnectCanvasWire', 'btn_0', 'ending')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(['x' => 80, 'y' => 140], $form->refresh()->canvas_layout['trigger'] ?? null);
     }
 
     public function test_flow_builder_full_ui_lifecycle_canvas_buttons_draft_publish_and_toggle(): void
@@ -152,7 +158,7 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
             ->set('chatButtons.0.action', 'questions')
             ->call('addLeadQuestion', 0, 'child_name')
             ->call('setBuilderView', 'canvas')
-            ->assertSee('Visual Flow Builder')
+            ->assertSee('+ Add Block:')
             ->assertSee('Batch Info')
             ->call('selectCanvasNode', 'welcome')
             ->assertSet('builderView', 'canvas')
@@ -162,8 +168,7 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
             ->set('chatButtons.1.title', 'Talk to Office')
             ->set('chatButtons.1.action', 'handoff')
             ->set('chatButtons.1.handoff_message', 'Call us at 9999999999.')
-            ->call('openButtonFromCanvas', 1)
-            ->assertSet('builderView', 'steps')
+            ->call('selectCanvasNode', 'btn_1', 1)
             ->assertSet('previewButton', 1)
             ->call('save')
             ->assertHasNoErrors();

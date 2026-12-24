@@ -69,6 +69,9 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $canvasSelectedNode = 'trigger';
 
+    /** @var array<string, array{x: int, y: int}> */
+    public array $canvasLayout = [];
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -867,6 +870,7 @@ class ManageWhatsAppInchatForms extends Page
                     'flowWelcomeFallback' => $this->flowWelcomeFallback,
                     'builderView' => $this->builderView,
                     'canvasSelectedNode' => $this->canvasSelectedNode,
+                    'canvasLayout' => $this->canvasLayout,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
@@ -1093,6 +1097,164 @@ class ManageWhatsAppInchatForms extends Page
         }
     }
 
+    /**
+     * @param  array<string, array{x: int, y: int}>  $positions
+     */
+    public function updateCanvasPositions(array $positions): void
+    {
+        $clean = [];
+
+        foreach ($positions as $id => $pos) {
+            if (! is_string($id) || ! is_array($pos)) {
+                continue;
+            }
+
+            $clean[$id] = [
+                'x' => max(12, (int) ($pos['x'] ?? 12)),
+                'y' => max(12, (int) ($pos['y'] ?? 12)),
+            ];
+        }
+
+        $this->canvasLayout = $clean;
+    }
+
+    public function resetCanvasLayout(): void
+    {
+        $this->canvasLayout = [];
+    }
+
+    public function addCanvasBlock(string $action): void
+    {
+        $action = in_array($action, ['questions', 'menu', 'handoff'], true) ? $action : 'questions';
+
+        // If a sub-menu button is currently selected and has room, add a child block under it.
+        if (preg_match('/^btn_(\d+)$/', $this->canvasSelectedNode, $m)) {
+            $bIdx = (int) $m[1];
+            if (($this->chatButtons[$bIdx]['action'] ?? '') === 'menu') {
+                $children = is_array($this->chatButtons[$bIdx]['buttons'] ?? null) ? $this->chatButtons[$bIdx]['buttons'] : [];
+                if (count($children) < 3) {
+                    $newBtn = $this->blankChatButton();
+                    $newBtn['action'] = $action;
+                    $newBtn['title'] = match ($action) {
+                        'menu' => 'More options',
+                        'handoff' => 'Talk to office',
+                        default => 'Option '.(count($children) + 1),
+                    };
+                    if ($action === 'menu') {
+                        $newBtn['menu_message'] = 'Choose an option:';
+                        $newBtn['buttons'] = [$this->blankChatButton()];
+                    }
+                    $children[] = $newBtn;
+                    $this->chatButtons[$bIdx]['buttons'] = array_values($children);
+                    $this->canvasSelectedNode = 'btn_'.$bIdx.'_'.(count($children) - 1);
+
+                    return;
+                }
+            }
+        }
+
+        if (count($this->chatButtons) >= 3) {
+            Notification::make()
+                ->title('Welcome message can have up to 3 top-level buttons')
+                ->body('Select a Sub-Menu card first to add nested blocks inside it.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $newBtn = $this->blankChatButton();
+        $newBtn['action'] = $action;
+        $newBtn['title'] = match ($action) {
+            'menu' => 'Courses',
+            'handoff' => 'Talk to office',
+            default => 'Option '.(count($this->chatButtons) + 1),
+        };
+        if ($action === 'menu') {
+            $newBtn['menu_message'] = 'Choose an option:';
+            $newBtn['buttons'] = [$this->blankChatButton()];
+        }
+        $this->chatButtons[] = $newBtn;
+        $newIdx = count($this->chatButtons) - 1;
+        $this->previewButton = $newIdx;
+        $this->canvasSelectedNode = 'btn_'.$newIdx;
+    }
+
+    public function connectCanvasWire(string $fromId, string $toId): void
+    {
+        if ($fromId === $toId) {
+            return;
+        }
+
+        $fromPath = $this->canvasNodeToButtonPath($fromId);
+        if ($fromPath === null) {
+            return;
+        }
+
+        if ($toId === 'ending') {
+            data_set($this->chatButtons, $fromPath.'.action', 'questions');
+            if ((array) data_get($this->chatButtons, $fromPath.'.questions', []) === []) {
+                data_set($this->chatButtons, $fromPath.'.questions', [$this->blankChatQuestion()]);
+            }
+            $this->canvasSelectedNode = $fromId;
+
+            return;
+        }
+
+        $toPath = $this->canvasNodeToButtonPath($toId);
+        if ($toPath === null) {
+            return;
+        }
+
+        $targetAction = (string) data_get($this->chatButtons, $toPath.'.action', 'questions');
+        data_set($this->chatButtons, $fromPath.'.action', $targetAction);
+
+        if ($targetAction === 'questions') {
+            $qs = data_get($this->chatButtons, $toPath.'.questions', []);
+            data_set($this->chatButtons, $fromPath.'.questions', $qs !== [] ? $qs : [$this->blankChatQuestion()]);
+        } elseif ($targetAction === 'handoff') {
+            data_set($this->chatButtons, $fromPath.'.handoff_message', (string) data_get($this->chatButtons, $toPath.'.handoff_message', 'Please wait. The office will reply in this chat.'));
+        } elseif ($targetAction === 'menu') {
+            data_set($this->chatButtons, $fromPath.'.menu_message', (string) data_get($this->chatButtons, $toPath.'.menu_message', 'Choose an option:'));
+        }
+
+        $this->canvasSelectedNode = $fromId;
+    }
+
+    public function disconnectCanvasWire(string $fromId, string $toId): void
+    {
+        $fromPath = $this->canvasNodeToButtonPath($fromId);
+        if ($fromPath === null) {
+            return;
+        }
+
+        if ($toId === 'ending') {
+            data_set($this->chatButtons, $fromPath.'.action', 'handoff');
+            if (trim((string) data_get($this->chatButtons, $fromPath.'.handoff_message', '')) === '') {
+                data_set($this->chatButtons, $fromPath.'.handoff_message', 'Thank you! Our team will contact you shortly.');
+            }
+            $this->canvasSelectedNode = $fromId;
+        }
+    }
+
+    protected function canvasNodeToButtonPath(string $nodeId): ?string
+    {
+        if (preg_match('/^btn_(\d+)_(\d+)$/', $nodeId, $m)) {
+            $bIdx = (int) $m[1];
+            $cIdx = (int) $m[2];
+
+            return isset($this->chatButtons[$bIdx]['buttons'][$cIdx]) ? $bIdx.'.buttons.'.$cIdx : null;
+        }
+
+        if (preg_match('/^btn_(\d+)$/', $nodeId, $m)) {
+            $bIdx = (int) $m[1];
+
+            return isset($this->chatButtons[$bIdx]) ? (string) $bIdx : null;
+        }
+
+        return null;
+    }
+
     public function openButtonFromCanvas(int $index): void
     {
         $this->previewButton = max(0, $index);
@@ -1110,6 +1272,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->flowNudgeEnabled = (bool) ($state['nudge_enabled'] ?? false);
         $this->flowNudgeMinutes = (int) ($state['nudge_delay_minutes'] ?? 30);
         $this->flowNudgeMessage = (string) ($state['nudge_message'] ?? '');
+        $this->canvasLayout = is_array($state['canvas_layout'] ?? null) ? $state['canvas_layout'] : [];
         $this->flowWelcomeFallback = (bool) ($state['is_welcome_fallback'] ?? false);
         $this->chatWelcome = (string) ($state['welcome_message'] ?? '');
         $this->chatThanks = (string) ($state['thanks_message'] ?? '');
@@ -1226,6 +1389,7 @@ class ManageWhatsAppInchatForms extends Page
             'nudge_enabled' => $this->flowNudgeEnabled,
             'nudge_delay_minutes' => $this->flowNudgeMinutes,
             'nudge_message' => $this->flowNudgeMessage,
+            'canvas_layout' => $this->canvasLayout,
             'is_welcome_fallback' => $this->flowWelcomeFallback,
             'welcome_message' => $this->chatWelcome,
             'thanks_message' => $this->chatThanks,

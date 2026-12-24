@@ -286,26 +286,12 @@ class WhatsAppChatPathTest extends TestCase
             ->assertSee('Offline')
             ->assertDontSee('Campus visit')
             ->call('startNewFlow')
-            ->call('setBuilderView', 'steps')
-            ->assertSee('If they tap IIT-JEE')
-            ->assertSee('Then Class 11, Class 12, Dropper')
-            ->assertSee('Open the next buttons')
-            ->call('previewNext', '0')
-            ->assertSee("Child's name on the lead")
-            ->assertSee("Add father's name", false)
-            ->assertSee('Add date of birth')
-            ->assertSee('Add course')
+            ->assertSee('+ Add Block:')
+            ->assertSee('+ Ask Questions')
+            ->call('selectCanvasNode', 'btn_0_0')
+            ->assertSee('Class 11')
             ->call('addLeadQuestion', '0.buttons.0', 'father_name')
-            ->assertSee("Father's name on the lead")
-            ->call('addLeadQuestion', '0.buttons.0', 'date_of_birth')
-            ->assertSee('Date of birth on the lead')
-            ->call('addLeadQuestion', '0.buttons.0', 'course')
-            ->assertSee('Course on the lead')
-            ->assertSee('What the office gets')
-            ->assertSee('WhatsApp then sends')
-            ->assertSee('Then this opens')
-            ->assertSee('Tap a button to see only that path.')
-            ->assertDontSee('Then the office gets a bell.');
+            ->assertSee('Question 2');
     }
 
     public function test_a_template_quick_reply_starts_the_same_chat_as_the_trigger_word(): void
