@@ -63,6 +63,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $flowNudgeMessage = '';
 
+    public bool $flowWelcomeFallback = false;
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -856,6 +858,7 @@ class ManageWhatsAppInchatForms extends Page
                     'flowNudgeEnabled' => $this->flowNudgeEnabled,
                     'flowNudgeMinutes' => $this->flowNudgeMinutes,
                     'flowNudgeMessage' => $this->flowNudgeMessage,
+                    'flowWelcomeFallback' => $this->flowWelcomeFallback,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
@@ -1077,6 +1080,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->flowNudgeEnabled = (bool) ($state['nudge_enabled'] ?? false);
         $this->flowNudgeMinutes = (int) ($state['nudge_delay_minutes'] ?? 30);
         $this->flowNudgeMessage = (string) ($state['nudge_message'] ?? '');
+        $this->flowWelcomeFallback = (bool) ($state['is_welcome_fallback'] ?? false);
         $this->chatWelcome = (string) ($state['welcome_message'] ?? '');
         $this->chatThanks = (string) ($state['thanks_message'] ?? '');
         $this->chatFallback = (string) ($state['fallback_message'] ?? '');
@@ -1130,6 +1134,12 @@ class ManageWhatsAppInchatForms extends Page
         $button['menu_message'] = (string) ($button['menu_message'] ?? '');
         $button['handoff_message'] = (string) ($button['handoff_message'] ?? '');
         $button['image_path'] = (string) ($button['image_path'] ?? '');
+        $button['video_path'] = (string) ($button['video_path'] ?? '');
+        $button['video_name'] = (string) ($button['video_name'] ?? '');
+        $button['location_name'] = (string) ($button['location_name'] ?? '');
+        $button['location_address'] = (string) ($button['location_address'] ?? '');
+        $button['location_lat'] = (string) ($button['location_lat'] ?? '');
+        $button['location_lng'] = (string) ($button['location_lng'] ?? '');
         $button['image_name'] = (string) ($button['image_name'] ?? '');
         $button['document_path'] = (string) ($button['document_path'] ?? '');
         $button['document_name'] = (string) ($button['document_name'] ?? '');
@@ -1186,6 +1196,7 @@ class ManageWhatsAppInchatForms extends Page
             'nudge_enabled' => $this->flowNudgeEnabled,
             'nudge_delay_minutes' => $this->flowNudgeMinutes,
             'nudge_message' => $this->flowNudgeMessage,
+            'is_welcome_fallback' => $this->flowWelcomeFallback,
             'welcome_message' => $this->chatWelcome,
             'thanks_message' => $this->chatThanks,
             'fallback_message' => $this->chatFallback,
@@ -1238,6 +1249,7 @@ class ManageWhatsAppInchatForms extends Page
             }
 
             $button = $this->storeOneButtonFile($button, 'image', ['jpg', 'jpeg', 'png'], 5 * 1024 * 1024);
+            $button = $this->storeOneButtonFile($button, 'video', ['mp4'], 16 * 1024 * 1024);
             $button = $this->storeOneButtonFile($button, 'document', ['pdf'], 12 * 1024 * 1024);
             $button['buttons'] = $this->storedButtonFiles(is_array($button['buttons'] ?? null) ? $button['buttons'] : []);
             $ready[] = $button;

@@ -898,12 +898,20 @@ class WhatsAppInchatFormService
                 'nudge_enabled' => ! empty($state['nudge_enabled']),
                 'nudge_delay_minutes' => max(5, min(1440, (int) ($state['nudge_delay_minutes'] ?? 30))),
                 'nudge_message' => filled($state['nudge_message'] ?? null) ? mb_substr(trim((string) $state['nudge_message']), 0, 300) : null,
+                'is_welcome_fallback' => ! empty($state['is_welcome_fallback']),
                 'enabled' => array_key_exists('enabled', $state) ? ! empty($state['enabled']) : ($form->exists ? $form->enabled : true),
                 'status' => $publish || $wasPublished ? 'published' : 'draft',
                 'needs_republish' => false,
                 'published_at' => $publish || $wasPublished ? ($form->published_at ?? now()) : null,
             ]);
             $form->save();
+
+            if ($form->is_welcome_fallback) {
+                WhatsAppInchatForm::query()
+                    ->where('id', '!=', $form->id)
+                    ->where('is_welcome_fallback', true)
+                    ->update(['is_welcome_fallback' => false]);
+            }
             WhatsAppChatButton::query()
                 ->where('whatsapp_inchat_form_id', $form->id)
                 ->update(['parent_id' => null]);
@@ -937,6 +945,12 @@ class WhatsAppInchatFormService
                     'image_name' => (string) $button->image_name,
                     'document_path' => (string) $button->document_path,
                     'document_name' => (string) $button->document_name,
+                    'video_path' => (string) $button->video_path,
+                    'video_name' => (string) $button->video_name,
+                    'location_name' => (string) ($button->location_name ?? ''),
+                    'location_address' => (string) ($button->location_address ?? ''),
+                    'location_lat' => $button->location_lat !== null ? (string) $button->location_lat : '',
+                    'location_lng' => $button->location_lng !== null ? (string) $button->location_lng : '',
                     'questions' => $button->questions->map(fn (WhatsAppChatQuestion $question): array => [
                         'id' => $question->id,
                         'label' => $question->label,
@@ -962,6 +976,7 @@ class WhatsAppInchatFormService
             'nudge_enabled' => (bool) $form->nudge_enabled,
             'nudge_delay_minutes' => (int) ($form->nudge_delay_minutes ?: 30),
             'nudge_message' => (string) ($form->nudge_message ?? ''),
+            'is_welcome_fallback' => (bool) $form->is_welcome_fallback,
             'buttons' => $map(0),
         ];
     }
@@ -983,6 +998,12 @@ class WhatsAppInchatFormService
                 'image_name' => $button['image_name'],
                 'document_path' => $button['document_path'],
                 'document_name' => $button['document_name'],
+                'video_path' => $button['video_path'],
+                'video_name' => $button['video_name'],
+                'location_name' => $button['location_name'],
+                'location_address' => $button['location_address'],
+                'location_lat' => $button['location_lat'],
+                'location_lng' => $button['location_lng'],
             ]);
 
             foreach ($button['questions'] as $questionIndex => $question) {
@@ -1155,6 +1176,12 @@ class WhatsAppInchatFormService
                 'image_name' => $imagePath ? $this->keptChatFileName($button['image_name'] ?? null) : null,
                 'document_path' => $documentPath = $this->keptChatFile($button['document_path'] ?? null),
                 'document_name' => $documentPath ? $this->keptChatFileName($button['document_name'] ?? null) : null,
+                'video_path' => $videoPath = $this->keptChatFile($button['video_path'] ?? null),
+                'video_name' => $videoPath ? $this->keptChatFileName($button['video_name'] ?? null) : null,
+                'location_name' => filled($button['location_name'] ?? null) ? mb_substr(trim((string) $button['location_name']), 0, 120) : null,
+                'location_address' => filled($button['location_address'] ?? null) ? mb_substr(trim((string) $button['location_address']), 0, 255) : null,
+                'location_lat' => is_numeric($button['location_lat'] ?? null) ? (float) $button['location_lat'] : null,
+                'location_lng' => is_numeric($button['location_lng'] ?? null) ? (float) $button['location_lng'] : null,
                 'questions' => $questions,
                 'buttons' => $children,
             ];

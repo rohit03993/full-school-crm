@@ -22,6 +22,12 @@ class WhatsAppChatButton extends Model
         'image_name',
         'document_path',
         'document_name',
+        'video_path',
+        'video_name',
+        'location_name',
+        'location_address',
+        'location_lat',
+        'location_lng',
     ];
 
     public function form(): BelongsTo

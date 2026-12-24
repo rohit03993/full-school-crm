@@ -1534,6 +1534,75 @@ class MetaWhatsAppService
     }
 
     /**
+     * Send a Google Maps location pin inside an open 24-hour WhatsApp chat.
+     *
+     * @return array{status: string, response?: mixed, error?: string, message_id?: string}
+     */
+    public function sendLocation(string $phone, float $latitude, float $longitude, ?string $name = null, ?string $address = null): array
+    {
+        if (! $this->isConfigured()) {
+            return ['status' => 'failed', 'error' => 'WhatsApp is not configured. Open '.CrmNavigation::whatsAppMenu('Connection & Setup').' and save credentials.'];
+        }
+
+        $destination = $this->destinationE164($phone);
+
+        if (! $destination) {
+            return ['status' => 'failed', 'error' => 'Invalid Indian mobile number.'];
+        }
+
+        $location = [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+        ];
+
+        if (filled($name)) {
+            $location['name'] = mb_substr(trim((string) $name), 0, 120);
+        }
+
+        if (filled($address)) {
+            $location['address'] = mb_substr(trim((string) $address), 0, 255);
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'to' => $destination,
+            'type' => 'location',
+            'location' => $location,
+        ];
+
+        $url = $this->graphUrl($this->phoneNumberId().'/messages');
+
+        try {
+            $response = Http::timeout(30)
+                ->withToken((string) $this->accessToken())
+                ->acceptJson()
+                ->post($url, $payload);
+
+            $data = $response->json();
+
+            if ($response->successful() && is_array($data)) {
+                $messageId = data_get($data, 'messages.0.id');
+
+                return [
+                    'status' => 'success',
+                    'response' => $data,
+                    'message_id' => is_string($messageId) ? $messageId : null,
+                ];
+            }
+
+            return [
+                'status' => 'failed',
+                'error' => $this->parseApiError($data, $response->body()),
+                'response' => $data,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Meta WhatsApp location exception', ['error' => $e->getMessage()]);
+
+            return ['status' => 'failed', 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
      * @return array{status: string, response?: mixed, error?: string, message_id?: string}
      */
     public function sendMedia(

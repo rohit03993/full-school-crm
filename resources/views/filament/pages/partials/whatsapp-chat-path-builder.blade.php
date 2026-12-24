@@ -148,6 +148,10 @@
                     <span class="crm-flow__label">Also trigger if message contains (comma-separated, optional)</span>
                     <input type="text" wire:model.live.debounce.300ms="flowKeywords" maxlength="500" placeholder="neet, jee, admission, fees, scholarship" class="crm-flow__field" />
                 </label>
+                <label style="display:flex; align-items:center; gap:0.5rem; margin-top:0.6rem; cursor:pointer;">
+                    <input type="checkbox" wire:model.live="flowWelcomeFallback" />
+                    <span class="crm-flow__label" style="margin:0;">Auto-send to brand-new contacts on their first message (24h cooldown)</span>
+                </label>
             </div>
         </section>
         <div class="crm-map__line"><span>WhatsApp then sends</span></div>

@@ -100,6 +100,15 @@ class WhatsAppChatPathService
                 return true;
             }
 
+            if (! $session) {
+                $welcome = $this->welcomeFallbackForPhone($storedPhone);
+                if ($welcome) {
+                    $this->begin($storedPhone, $welcome);
+
+                    return true;
+                }
+            }
+
             return false;
         } catch (\Throwable $exception) {
             Log::error('WhatsApp chat path failed', [
@@ -695,6 +704,27 @@ class WhatsAppChatPathService
         return null;
     }
 
+    protected function welcomeFallbackForPhone(string $phone): ?WhatsAppInchatForm
+    {
+        $form = WhatsAppInchatForm::query()
+            ->where('kind', 'chat')
+            ->where('enabled', true)
+            ->where('status', 'published')
+            ->where('is_welcome_fallback', true)
+            ->first();
+
+        if (! $form) {
+            return null;
+        }
+
+        $recentSession = WhatsAppChatSession::query()
+            ->where('phone', $phone)
+            ->where('updated_at', '>=', now()->subHours(24))
+            ->exists();
+
+        return $recentSession ? null : $form;
+    }
+
     protected function chatIsLive(WhatsAppInchatForm $form): bool
     {
         return $form->isChat() && $form->enabled && $form->status === 'published';
@@ -787,7 +817,35 @@ class WhatsAppChatPathService
     protected function sendButtonFiles(string $phone, WhatsAppChatButton $button): void
     {
         $this->sendStoredChatFile($phone, $button->image_path, $button->image_name, 'image', $button->form);
+        $this->sendStoredChatFile($phone, $button->video_path, $button->video_name, 'video', $button->form);
         $this->sendStoredChatFile($phone, $button->document_path, $button->document_name, 'document', $button->form);
+        $this->sendButtonLocation($phone, $button);
+    }
+
+    protected function sendButtonLocation(string $phone, WhatsAppChatButton $button): void
+    {
+        if ($button->location_lat === null || $button->location_lng === null || ! $this->canSend($phone)) {
+            return;
+        }
+
+        $result = $this->meta->sendLocation(
+            $phone,
+            (float) $button->location_lat,
+            (float) $button->location_lng,
+            $button->location_name,
+            $button->location_address,
+        );
+
+        if (($result['status'] ?? '') !== 'success') {
+            Log::warning('WhatsApp chat location was not sent', [
+                'phone' => $phone,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            return;
+        }
+
+        $this->logOutbound($phone, $result['message_id'] ?? null, 'Location: '.($button->location_name ?: $button->location_lat.','.$button->location_lng), $button->form);
     }
 
     protected function sendStoredChatFile(string $phone, ?string $path, ?string $name, string $kind, ?WhatsAppInchatForm $form): void

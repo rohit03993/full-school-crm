@@ -31,6 +31,12 @@
     if (trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear'])) {
         $fileNotes[] = 'PDF';
     }
+    if (trim((string) ($button['video_name'] ?? '')) !== '' && empty($button['video_clear'])) {
+        $fileNotes[] = 'Video';
+    }
+    if (is_numeric($button['location_lat'] ?? null) && is_numeric($button['location_lng'] ?? null)) {
+        $fileNotes[] = 'Location';
+    }
     if ($fileNotes !== []) {
         $pathSummary .= ' · '.implode(' · ', $fileNotes);
     }
@@ -48,6 +54,7 @@
     };
     $hasImage = trim((string) ($button['image_name'] ?? '')) !== '' && empty($button['image_clear']);
     $hasDoc = trim((string) ($button['document_name'] ?? '')) !== '' && empty($button['document_clear']);
+    $hasVideo = trim((string) ($button['video_name'] ?? '')) !== '' && empty($button['video_clear']);
 @endphp
 <section class="crm-map__path {{ $open ? 'is-on' : '' }}" wire:key="b-{{ $button['key'] ?? $wire }}">
     <button type="button" class="crm-map__acc" @if ($depth === 1) wire:click="previewChatButton({{ (int) $index }})" @else wire:click="previewNext('{{ $nestPath }}')" @endif>
@@ -105,6 +112,30 @@
                     @endif
                     <input type="file" wire:model="chatButtons.{{ $wire }}.document_file" accept="application/pdf,.pdf" class="crm-map__fileinput" />
                     <span class="crm-flow__locked" style="margin-top:0;" wire:loading wire:target="chatButtons.{{ $wire }}.document_file">Adding PDF…</span>
+                </div>
+                <div class="crm-map__filebox {{ $hasVideo ? 'has-file' : '' }}">
+                    <div class="crm-map__filehead">
+                        <span class="crm-flow__label" style="margin-bottom:0;">Video, MP4, up to 16 MB</span>
+                        @if ($hasVideo)
+                            <button type="button" class="crm-flow__mini" wire:click="clearButtonFile('{{ $wire }}', 'video')">Remove video</button>
+                        @endif
+                    </div>
+                    @if ($hasVideo)
+                        <span class="crm-map__filebadge">{{ $button['video_name'] }}</span>
+                    @endif
+                    <input type="file" wire:model="chatButtons.{{ $wire }}.video_file" accept="video/mp4,.mp4" class="crm-map__fileinput" />
+                    <span class="crm-flow__locked" style="margin-top:0;" wire:loading wire:target="chatButtons.{{ $wire }}.video_file">Adding video…</span>
+                </div>
+            </div>
+            <div style="margin-top:0.55rem; padding:0.6rem 0.75rem; border-radius:0.75rem; border:1px dashed #cbd5e1; background:#f8fafc;">
+                <span class="crm-flow__label" style="margin-bottom:0.35rem; display:block;">Campus Google Maps Location Pin (optional)</span>
+                <div class="crm-map__pair">
+                    <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $wire }}.location_name" maxlength="120" placeholder="Campus name (e.g. Main Campus)" class="crm-flow__field" />
+                    <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $wire }}.location_address" maxlength="255" placeholder="Address" class="crm-flow__field" />
+                </div>
+                <div class="crm-map__pair" style="margin-top:0.4rem;">
+                    <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $wire }}.location_lat" placeholder="Latitude (e.g. 27.1767)" class="crm-flow__field" />
+                    <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $wire }}.location_lng" placeholder="Longitude (e.g. 78.0081)" class="crm-flow__field" />
                 </div>
             </div>
             @if ($action === 'handoff')
