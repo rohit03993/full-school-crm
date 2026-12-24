@@ -129,4 +129,59 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
             ->call('openButtonFromCanvas', 0)
             ->assertSet('builderView', 'steps');
     }
+
+    public function test_flow_builder_full_ui_lifecycle_canvas_buttons_draft_publish_and_toggle(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value, 'web');
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $component = Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->set('flowWord', 'jee2027')
+            ->set('flowName', 'JEE 2027 Coaching')
+            ->set('flowKeywords', 'jee, iit, scholarship')
+            ->set('flowStream', 'JEE')
+            ->set('chatWelcome', 'Welcome to JEE Admissions!')
+            ->set('chatThanks', 'Thank you! Counselor will call.')
+            ->set('chatFallback', 'Please tap one option.')
+            ->set('chatButtons.0.title', 'Batch Info')
+            ->set('chatButtons.0.action', 'questions')
+            ->call('addLeadQuestion', 0, 'child_name')
+            ->call('setBuilderView', 'canvas')
+            ->assertSee('Visual Flow Canvas')
+            ->assertSee('Batch Info')
+            ->call('addChatButton')
+            ->set('chatButtons.1.title', 'Talk to Office')
+            ->set('chatButtons.1.action', 'handoff')
+            ->set('chatButtons.1.handoff_message', 'Call us at 9999999999.')
+            ->call('openButtonFromCanvas', 1)
+            ->assertSet('builderView', 'steps')
+            ->assertSet('previewButton', 1)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $form = WhatsAppInchatForm::query()->where('trigger_word', 'jee2027')->first();
+        $this->assertNotNull($form);
+        $this->assertSame('draft', $form->status);
+
+        $component->call('publish')->assertHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('published', $form->status);
+        $this->assertTrue((bool) $form->enabled);
+        $this->assertSame('JEE', $form->default_stream);
+        $titles = $form->chatButtons()->pluck('title')->all();
+        $this->assertContains('Batch Info', $titles);
+        $this->assertContains('Talk to Office', $titles);
+
+        $component->call('setFlowEnabled', $form->id, false);
+        $this->assertFalse((bool) $form->refresh()->enabled);
+
+        $component->call('setFlowEnabled', $form->id, true);
+        $this->assertTrue((bool) $form->refresh()->enabled);
+    }
 }

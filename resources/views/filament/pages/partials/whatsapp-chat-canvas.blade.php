@@ -120,14 +120,20 @@
         'y' => 180,
         'editTarget' => 'step3',
     ];
+
+    $stageHeight = max(640, ((int) collect($canvasNodes)->max('y')) + 180);
 @endphp
 
 <div
+    wire:key="canvas-{{ md5(json_encode($canvasNodes)) }}"
     x-data="{
         nodes: @js($canvasNodes),
         edges: @js($canvasEdges),
         zoom: 1,
         draggingId: null,
+        wasDragged: false,
+        dragStartX: 0,
+        dragStartY: 0,
         dragOffsetX: 0,
         dragOffsetY: 0,
         selectedId: 'trigger',
@@ -136,12 +142,18 @@
             if (!node) return;
             this.selectedId = id;
             this.draggingId = id;
+            this.wasDragged = false;
+            this.dragStartX = event.clientX;
+            this.dragStartY = event.clientY;
             const rect = this.$refs.stage.getBoundingClientRect();
             this.dragOffsetX = (event.clientX - rect.left) / this.zoom - node.x;
             this.dragOffsetY = (event.clientY - rect.top) / this.zoom - node.y;
         },
         onMove(event) {
             if (!this.draggingId) return;
+            if (Math.abs(event.clientX - this.dragStartX) > 4 || Math.abs(event.clientY - this.dragStartY) > 4) {
+                this.wasDragged = true;
+            }
             const node = this.nodes.find(n => n.id === this.draggingId);
             if (!node) return;
             const rect = this.$refs.stage.getBoundingClientRect();
@@ -192,7 +204,7 @@
         <div
             x-ref="stage"
             class="relative"
-            :style="`width: 1420px; height: 640px; transform: scale(${zoom}); transform-origin: top left;`"
+            :style="`width: 1420px; height: {{ $stageHeight }}px; transform: scale(${zoom}); transform-origin: top left;`"
         >
             <svg class="pointer-events-none absolute inset-0 h-full w-full">
                 <template x-for="edge in edges" :key="edge.from + '-' + edge.to">
@@ -210,7 +222,7 @@
             <template x-for="node in nodes" :key="node.id">
                 <div
                     @pointerdown="startDrag(node.id, $event)"
-                    @click="if (node.editTarget === 'button') { $wire.openButtonFromCanvas(node.buttonIndex); } else { $wire.setBuilderView('steps'); }"
+                    @click="if (wasDragged) { wasDragged = false; return; } if (node.editTarget === 'button') { $wire.openButtonFromCanvas(node.buttonIndex); } else { $wire.setBuilderView('steps'); }"
                     :style="`left: ${node.x}px; top: ${node.y}px; width: 230px;`"
                     :class="{
                         'ring-2 ring-amber-500 shadow-lg': selectedId === node.id,
