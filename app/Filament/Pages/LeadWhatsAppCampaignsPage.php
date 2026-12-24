@@ -226,14 +226,16 @@ class LeadWhatsAppCampaignsPage extends Page
                     Select::make('lead_school_tag_id')
                         ->label('School')
                         ->options(fn (Get $get): array => $this->schoolOptionsWithCounts($get))
+                        ->multiple()
                         ->searchable()
                         ->preload()
                         ->placeholder('All schools')
                         ->live()
-                        ->afterStateUpdated(fn (callable $set): mixed => $set('lead_class', null)),
+                        ->afterStateUpdated(fn (callable $set): mixed => $set('lead_class', [])),
                     Select::make('lead_class')
                         ->label('Class')
                         ->options(fn (Get $get): array => $this->classOptionsWithCounts($get))
+                        ->multiple()
                         ->searchable()
                         ->preload()
                         ->placeholder('All classes')
@@ -410,8 +412,19 @@ class LeadWhatsAppCampaignsPage extends Page
     {
         $query = $this->visibleLeadQuery();
 
-        if (filled($get('lead_class'))) {
-            EnquiryResource::constrainToClass($query, (string) $get('lead_class'));
+        $classes = array_values(array_filter(array_map(
+            fn (mixed $v): string => trim((string) $v),
+            is_array($get('lead_class')) ? $get('lead_class') : (filled($get('lead_class')) ? [$get('lead_class')] : []),
+        )));
+
+        if ($classes !== []) {
+            $query->where(function ($inner) use ($classes): void {
+                foreach ($classes as $classValue) {
+                    $inner->orWhere(function ($sub) use ($classValue): void {
+                        EnquiryResource::constrainToClass($sub, $classValue);
+                    });
+                }
+            });
         }
 
         $counts = (clone $query)
@@ -444,8 +457,10 @@ class LeadWhatsAppCampaignsPage extends Page
     {
         $query = $this->visibleLeadQuery();
 
-        if (filled($get('lead_school_tag_id'))) {
-            $query->where('lead_school_tag_id', (int) $get('lead_school_tag_id'));
+        $schoolIds = WhatsAppCampaignService::idList($get('lead_school_tag_id'));
+
+        if ($schoolIds !== []) {
+            $query->whereIn('lead_school_tag_id', $schoolIds);
         }
 
         $tagNames = LeadTag::query()
@@ -561,12 +576,25 @@ class LeadWhatsAppCampaignsPage extends Page
                 }
             }
 
-            if (filled($get('lead_school_tag_id'))) {
-                $query->where('lead_school_tag_id', (int) $get('lead_school_tag_id'));
+            $schoolIds = WhatsAppCampaignService::idList($get('lead_school_tag_id'));
+
+            if ($schoolIds !== []) {
+                $query->whereIn('lead_school_tag_id', $schoolIds);
             }
 
-            if (filled($get('lead_class'))) {
-                EnquiryResource::constrainToClass($query, (string) $get('lead_class'));
+            $classes = array_values(array_filter(array_map(
+                fn (mixed $v): string => trim((string) $v),
+                is_array($get('lead_class')) ? $get('lead_class') : (filled($get('lead_class')) ? [$get('lead_class')] : []),
+            )));
+
+            if ($classes !== []) {
+                $query->where(function ($inner) use ($classes): void {
+                    foreach ($classes as $classValue) {
+                        $inner->orWhere(function ($sub) use ($classValue): void {
+                            EnquiryResource::constrainToClass($sub, $classValue);
+                        });
+                    }
+                });
             }
         }
 

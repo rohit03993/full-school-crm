@@ -374,6 +374,38 @@ class LeadWhatsAppCampaignTest extends TestCase
             ->assertSee('/msg');
     }
 
+    public function test_lead_campaign_supports_selecting_multiple_schools_and_multiple_classes(): void
+    {
+        $army = $this->createTag(LeadTagKind::School, 'Army School');
+        $city = $this->createTag(LeadTagKind::School, 'City School');
+        $dps = $this->createTag(LeadTagKind::School, 'DPS');
+        $c4 = $this->createTag(LeadTagKind::ClassName, '4');
+        $c5 = $this->createTag(LeadTagKind::ClassName, '5');
+        $c6 = $this->createTag(LeadTagKind::ClassName, '6');
+
+        $this->createLead('Lead A4', '9876509001', $army->id, $c4->id);
+        $this->createLead('Lead C5', '9876509002', $city->id, $c5->id);
+        $this->createLead('Lead D6', '9876509003', $dps->id, $c6->id);
+
+        $service = app(WhatsAppCampaignService::class);
+
+        $this->assertSame(2, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_school_tag_id' => [$army->id, $city->id],
+        ]));
+
+        $this->assertSame(2, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_class' => ['4', '6'],
+        ]));
+
+        $this->assertSame(1, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_school_tag_id' => [$army->id, $city->id],
+            'lead_class' => ['4'],
+        ]));
+    }
+
     protected function createLead(
         string $name,
         string $mobile,

@@ -410,12 +410,26 @@ class WhatsAppCampaignService
                 ->whereNotNull('calling_assigned_at');
         }
 
-        if (! empty($data['lead_school_tag_id'])) {
-            $query->where('lead_school_tag_id', (int) $data['lead_school_tag_id']);
+        $schoolIds = self::idList($data['lead_school_tag_id'] ?? null);
+
+        if ($schoolIds !== []) {
+            $query->whereIn('lead_school_tag_id', $schoolIds);
         }
 
-        if (filled($data['lead_class'] ?? null)) {
-            EnquiryResource::constrainToClass($query, (string) $data['lead_class']);
+        $rawClass = $data['lead_class'] ?? null;
+        $classes = array_values(array_filter(array_map(
+            fn (mixed $v): string => trim((string) $v),
+            is_array($rawClass) ? $rawClass : (filled($rawClass) ? [$rawClass] : []),
+        )));
+
+        if ($classes !== []) {
+            $query->where(function (Builder $inner) use ($classes): void {
+                foreach ($classes as $classValue) {
+                    $inner->orWhere(function (Builder $sub) use ($classValue): void {
+                        EnquiryResource::constrainToClass($sub, $classValue);
+                    });
+                }
+            });
         }
 
         if (filled($data['lead_source'] ?? null)) {
@@ -773,7 +787,7 @@ class WhatsAppCampaignService
         }
 
         $normalized = [];
-        $preserveArrayKeys = ['_student_marks', '_student_ids', '_student_rolls', '_student_attendance_status', '_student_fee_context', '_manual_fee_notice_context', '_manual', '_header', '_audience_course_ids', '_audience_batch_ids', '_enquiry_ids', '_lead_mobiles'];
+        $preserveArrayKeys = ['_student_marks', '_student_ids', '_student_rolls', '_student_attendance_status', '_student_fee_context', '_manual_fee_notice_context', '_manual', '_header', '_audience_course_ids', '_audience_batch_ids', '_enquiry_ids', '_lead_mobiles', '_lead_school_tag_id', '_lead_class'];
 
         foreach ($variables as $key => $value) {
             if (is_array($value)) {
