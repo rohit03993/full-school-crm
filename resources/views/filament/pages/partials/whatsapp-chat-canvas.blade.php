@@ -256,9 +256,9 @@
     ];
 
     $maxX = collect($canvasNodes)->max('x') ?? $endingX;
-    $maxY = collect($canvasNodes)->max('y') ?? $totalTreeHeight;
+    $maxBottom = collect($canvasNodes)->map(static fn (array $n): int => (int) $n['y'] + (int) ($n['height'] ?? 160))->max() ?? $totalTreeHeight;
     $stageWidth = max($endingX + 275, $maxX + 290);
-    $stageHeight = max(560, $totalTreeHeight + 90, $maxY + 240);
+    $stageHeight = max(540, $maxBottom + 60);
 
     $btnPath = null;
     $parentBtnPath = '';
@@ -296,7 +296,8 @@
             nodes: @js($canvasNodes),
             edges: @js($canvasEdges),
             stageWidth: {{ $stageWidth }},
-            zoom: 0.78,
+            stageHeight: {{ $stageHeight }},
+            zoom: 0.68,
             draggingId: null,
             wireFromId: null,
             wireCursorX: 0,
@@ -316,7 +317,9 @@
             fitToScreen() {
                 const vp = this.$refs.viewport;
                 if (!vp || vp.clientWidth <= 0) return;
-                const fitted = Math.min(0.95, Math.max(0.5, +((vp.clientWidth - 24) / this.stageWidth).toFixed(2)));
+                const zoomW = (vp.clientWidth - 28) / this.stageWidth;
+                const zoomH = (vp.clientHeight - 28) / this.stageHeight;
+                const fitted = Math.min(0.95, Math.max(0.42, +(Math.min(zoomW, zoomH)).toFixed(2)));
                 this.zoom = fitted;
                 vp.scrollLeft = 0;
                 vp.scrollTop = 0;

@@ -1133,20 +1133,7 @@ class ManageWhatsAppInchatForms extends Page
             if (($this->chatButtons[$bIdx]['action'] ?? '') === 'menu') {
                 $children = is_array($this->chatButtons[$bIdx]['buttons'] ?? null) ? $this->chatButtons[$bIdx]['buttons'] : [];
                 if (count($children) < 3) {
-                    $newBtn = $this->blankChatButton();
-                    $newBtn['action'] = $action;
-                    $newBtn['title'] = match ($action) {
-                        'menu' => 'More options',
-                        'handoff' => 'Talk to office',
-                        default => 'Option '.(count($children) + 1),
-                    };
-                    if ($action === 'menu') {
-                        $newBtn['menu_message'] = 'Choose an option:';
-                        $newBtn['buttons'] = [$this->blankChatButton()];
-                    }
-                    $children[] = $newBtn;
-                    $this->chatButtons[$bIdx]['buttons'] = array_values($children);
-                    $this->canvasSelectedNode = 'btn_'.$bIdx.'_'.(count($children) - 1);
+                    $this->appendSubButtonBlock($bIdx, $action);
 
                     return;
                 }
@@ -1154,9 +1141,18 @@ class ManageWhatsAppInchatForms extends Page
         }
 
         if (count($this->chatButtons) >= 3) {
+            // Auto-place into the first Sub-Menu with available space so + Add Block works smoothly.
+            foreach ($this->chatButtons as $bIdx => $btn) {
+                if (($btn['action'] ?? '') === 'menu' && count($btn['buttons'] ?? []) < 3) {
+                    $this->appendSubButtonBlock($bIdx, $action);
+
+                    return;
+                }
+            }
+
             Notification::make()
-                ->title('Welcome message can have up to 3 top-level buttons')
-                ->body('Select a Sub-Menu card first to add nested blocks inside it.')
+                ->title('All 3 top-level buttons and sub-menus are full')
+                ->body('Change a button to "Open the next buttons" (Sub-Menu) or delete an unused button.')
                 ->warning()
                 ->send();
 
@@ -1178,6 +1174,28 @@ class ManageWhatsAppInchatForms extends Page
         $newIdx = count($this->chatButtons) - 1;
         $this->previewButton = $newIdx;
         $this->canvasSelectedNode = 'btn_'.$newIdx;
+    }
+
+    protected function appendSubButtonBlock(int $parentIndex, string $action): void
+    {
+        $children = is_array($this->chatButtons[$parentIndex]['buttons'] ?? null)
+            ? $this->chatButtons[$parentIndex]['buttons']
+            : [];
+        $newBtn = $this->blankChatButton();
+        $newBtn['action'] = $action;
+        $newBtn['title'] = match ($action) {
+            'menu' => 'More options',
+            'handoff' => 'Talk to office',
+            default => 'Option '.(count($children) + 1),
+        };
+        if ($action === 'menu') {
+            $newBtn['menu_message'] = 'Choose an option:';
+            $newBtn['buttons'] = [$this->blankChatButton()];
+        }
+        $children[] = $newBtn;
+        $this->chatButtons[$parentIndex]['buttons'] = array_values($children);
+        $this->previewButton = $parentIndex;
+        $this->canvasSelectedNode = 'btn_'.$parentIndex.'_'.(count($children) - 1);
     }
 
     public function connectCanvasWire(string $fromId, string $toId): void
