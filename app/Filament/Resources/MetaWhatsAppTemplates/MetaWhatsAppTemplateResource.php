@@ -38,6 +38,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\View as SchemaView;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -662,6 +663,9 @@ class MetaWhatsAppTemplateResource extends Resource
             Toggle::make('is_quick_pick')
                 ->label('Pin as 1-click Quick-Pick chip')
                 ->helperText('Shows as a 1-click shortcut button above the template dropdown on Lead/Student profiles and WhatsApp Inbox.'),
+            SchemaView::make('filament.pages.partials.meta-template-button-clicks')
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null)
+                ->columnSpanFull(),
         ];
     }
 

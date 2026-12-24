@@ -109,4 +109,6 @@
       </x-crm.responsive-table>
     </div>
   @endif
+
+  @livewire(\App\Livewire\WhatsAppButtonClicksPanel::class, ['campaignId' => $campaign->id], key('lead-campaign-clicks-'.$campaign->id))
 </div>

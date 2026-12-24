@@ -166,6 +166,16 @@ class MetaWhatsAppWebhookService
                     $parsed['caption'],
                 );
 
+                try {
+                    app(WhatsAppTemplateButtonClickService::class)->recordFromInbound($from, $message, $record);
+                } catch (\Throwable $buttonException) {
+                    Log::warning('Meta WhatsApp button click tracking failed', [
+                        'wamid' => $wamid,
+                        'from' => $from,
+                        'error' => $buttonException->getMessage(),
+                    ]);
+                }
+
                 MetaWhatsAppWebhookTrace::write('inbound_saved', [
                     'message_id' => $record->id,
                     'wamid' => $wamid,
