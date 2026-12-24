@@ -232,8 +232,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public function addChatButton(): void
     {
-        if (count($this->chatButtons) >= 3) {
-            Notification::make()->title('A chat can have up to 3 buttons')->warning()->send();
+        if (count($this->chatButtons) >= 10) {
+            Notification::make()->title('WhatsApp allows up to 10 options per message')->warning()->send();
 
             return;
         }
@@ -301,8 +301,8 @@ class ManageWhatsAppInchatForms extends Page
             $buttons = [];
         }
 
-        if (count($buttons) >= 3) {
-            Notification::make()->title('WhatsApp allows 3 buttons here')->warning()->send();
+        if (count($buttons) >= 10) {
+            Notification::make()->title('WhatsApp allows up to 10 options here')->warning()->send();
 
             return;
         }
@@ -1160,7 +1160,7 @@ class ManageWhatsAppInchatForms extends Page
             $bIdx = (int) $m[1];
             if (($this->chatButtons[$bIdx]['action'] ?? '') === 'menu') {
                 $children = is_array($this->chatButtons[$bIdx]['buttons'] ?? null) ? $this->chatButtons[$bIdx]['buttons'] : [];
-                if (count($children) < 3) {
+                if (count($children) < 10) {
                     $this->appendSubButtonBlock($bIdx, $action);
 
                     return;
@@ -1168,10 +1168,10 @@ class ManageWhatsAppInchatForms extends Page
             }
         }
 
-        if (count($this->chatButtons) >= 3) {
+        if (count($this->chatButtons) >= 10) {
             // Auto-place into the first Sub-Menu with available space so + Add Block works smoothly.
             foreach ($this->chatButtons as $bIdx => $btn) {
-                if (($btn['action'] ?? '') === 'menu' && count($btn['buttons'] ?? []) < 3) {
+                if (($btn['action'] ?? '') === 'menu' && count($btn['buttons'] ?? []) < 10) {
                     $this->appendSubButtonBlock($bIdx, $action);
 
                     return;
@@ -1179,8 +1179,8 @@ class ManageWhatsAppInchatForms extends Page
             }
 
             Notification::make()
-                ->title('All 3 top-level buttons and sub-menus are full')
-                ->body('Change a button to "Open the next buttons" (Sub-Menu) or delete an unused button.')
+                ->title('All 10 top-level options and sub-menus are full')
+                ->body('Change a button to "Open the next buttons" (Sub-Menu) or delete an unused option.')
                 ->warning()
                 ->send();
 

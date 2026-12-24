@@ -1052,7 +1052,7 @@ class WhatsAppInchatFormService
         }
 
         foreach ($buttons as $button) {
-            if (! is_array($button) || count($prepared) >= 3) {
+            if (! is_array($button) || count($prepared) >= 10) {
                 continue;
             }
 

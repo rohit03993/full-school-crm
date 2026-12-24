@@ -92,16 +92,16 @@
         'title' => 'Welcome + Buttons',
         'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatWelcome ?? '')) ?: 'Type your welcome message…', 70),
         'items' => $welcomeItems,
-        'addAction' => count($buttons) < 3 ? 'addChatButton' : null,
-        'addLabel' => '+ Add Button ('.count($buttons).'/3)',
+        'addAction' => count($buttons) < 10 ? 'addChatButton' : null,
+        'addLabel' => '+ Add Option ('.count($buttons).'/10)',
         'btnPath' => null,
         'canIn' => true,
         'canOut' => false,
-        'meta' => [],
+        'meta' => count($buttons) > 3 ? ['Interactive List (4–10)'] : [],
         'x' => $welPos['x'],
         'y' => $welPos['y'],
         'buttonIndex' => null,
-        'height' => 135 + (count($welcomeItems) * 32) + (count($buttons) < 3 ? 34 : 0),
+        'height' => 135 + (count($welcomeItems) * 32) + (count($buttons) < 10 ? 34 : 0),
     ];
     $canvasEdges[] = ['id' => 'trigger->welcome', 'from' => 'trigger', 'to' => 'welcome', 'color' => '#f59e0b', 'removable' => false];
 
@@ -150,7 +150,7 @@
 
         $addAct = null;
         $addLbl = null;
-        if ($bAction === 'menu' && count($btn['buttons'] ?? []) < 3) {
+        if ($bAction === 'menu' && count($btn['buttons'] ?? []) < 10) {
             $addAct = 'addNextButton';
             $addLbl = '+ Add Sub-button';
         } elseif ($bAction === 'questions') {
@@ -662,9 +662,9 @@
                     </div>
                     <div class="space-y-2 border-t border-slate-100 pt-3">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-800">Buttons ({{ count($buttons) }}/3)</span>
-                            @if (count($buttons) < 3)
-                                <button type="button" wire:click="addChatButton" class="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600">+ Add Button</button>
+                            <span class="text-xs font-bold text-slate-800">Options ({{ count($buttons) }}/10)</span>
+                            @if (count($buttons) < 10)
+                                <button type="button" wire:click="addChatButton" class="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600">+ Add Option</button>
                             @endif
                         </div>
                         @foreach ($buttons as $bIdx => $b)
@@ -736,8 +736,8 @@
                                 <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.menu_message" placeholder="Choose an option:" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
                             </div>
                             <div class="flex items-center justify-between pt-1">
-                                <span class="text-xs font-bold text-slate-800">Sub-buttons ({{ count($activeBtn['buttons'] ?? []) }}/3)</span>
-                                @if (count($activeBtn['buttons'] ?? []) < 3)
+                                <span class="text-xs font-bold text-slate-800">Sub-buttons ({{ count($activeBtn['buttons'] ?? []) }}/10)</span>
+                                @if (count($activeBtn['buttons'] ?? []) < 10)
                                     <button type="button" wire:click="addNextButton('{{ $btnPath }}')" class="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-600">+ Add sub-button</button>
                                 @endif
                             </div>

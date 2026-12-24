@@ -749,6 +749,10 @@ class WhatsAppChatPathService
             return false;
         }
 
+        if (count($buttons) > 3) {
+            return $this->sendList($phone, $body, 'Choose an option', array_slice($buttons, 0, 10), $form);
+        }
+
         $result = $this->meta->sendReplyButtons($phone, $body, $buttons);
 
         if (($result['status'] ?? '') !== 'success') {

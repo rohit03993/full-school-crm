@@ -196,4 +196,63 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
         $component->call('setFlowEnabled', $form->id, true);
         $this->assertTrue((bool) $form->refresh()->enabled);
     }
+
+    public function test_flow_supports_up_to_ten_options_and_auto_sends_interactive_list_for_four_or_more(): void
+    {
+        $this->configureMeta();
+
+        Http::fake([
+            'https://graph.facebook.com/*' => Http::response([
+                'messaging_product' => 'whatsapp',
+                'messages' => [['id' => 'wamid.list.menu.1']],
+            ], 200),
+        ]);
+
+        Role::findOrCreate(RoleName::SuperAdmin->value, 'web');
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->set('flowWord', 'courses2027')
+            ->set('flowName', 'All Courses')
+            ->set('chatWelcome', 'Pick any course:')
+            ->set('chatThanks', 'Thanks!')
+            ->set('chatFallback', 'Please pick one.')
+            ->call('addCanvasBlock', 'questions')
+            ->set('chatButtons.3.title', 'Foundation 9')
+            ->call('addCanvasBlock', 'questions')
+            ->set('chatButtons.4.title', 'Foundation 10')
+            ->call('publish')
+            ->assertHasNoErrors();
+
+        $form = WhatsAppInchatForm::query()->where('trigger_word', 'courses2027')->firstOrFail();
+        $this->assertCount(5, $form->rootButtons);
+
+        $storedPhone = app(StudentWhatsAppThreadService::class)->normalizePhoneForStorage('919876504444');
+        MetaWhatsAppMessage::query()->create([
+            'phone' => $storedPhone,
+            'direction' => MetaWhatsAppMessageDirection::Inbound,
+            'status' => MetaWhatsAppMessageStatus::Received,
+            'body' => 'courses2027',
+            'message_timestamp' => now(),
+        ]);
+
+        $service = app(WhatsAppChatPathService::class);
+        $service->handleInbound('919876504444', [
+            'message_type' => 'text',
+            'body_preview' => 'courses2027',
+        ], ['type' => 'text', 'text' => ['body' => 'courses2027']], 'wamid.in.list.1');
+
+        Http::assertSent(function ($request): bool {
+            $data = $request->data();
+
+            return ($data['type'] ?? null) === 'interactive'
+                && data_get($data, 'interactive.type') === 'list'
+                && count((array) data_get($data, 'interactive.action.sections.0.rows', [])) === 5;
+        });
+    }
 }
