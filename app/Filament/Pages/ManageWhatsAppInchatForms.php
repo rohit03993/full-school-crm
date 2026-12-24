@@ -67,6 +67,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $builderView = 'steps';
 
+    public string $canvasSelectedNode = 'trigger';
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -863,6 +865,7 @@ class ManageWhatsAppInchatForms extends Page
                     'flowNudgeMessage' => $this->flowNudgeMessage,
                     'flowWelcomeFallback' => $this->flowWelcomeFallback,
                     'builderView' => $this->builderView,
+                    'canvasSelectedNode' => $this->canvasSelectedNode,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
@@ -1077,6 +1080,16 @@ class ManageWhatsAppInchatForms extends Page
     public function setBuilderView(string $view): void
     {
         $this->builderView = $view === 'canvas' ? 'canvas' : 'steps';
+    }
+
+    public function selectCanvasNode(string $nodeId, ?int $buttonIndex = null): void
+    {
+        $this->canvasSelectedNode = $nodeId;
+
+        if ($buttonIndex !== null) {
+            $this->previewButton = max(0, $buttonIndex);
+            $this->previewNest = '';
+        }
     }
 
     public function openButtonFromCanvas(int $index): void
