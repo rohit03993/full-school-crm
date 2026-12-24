@@ -57,6 +57,12 @@ class ManageWhatsAppInchatForms extends Page
 
     public ?int $flowAssignUserId = null;
 
+    public bool $flowNudgeEnabled = false;
+
+    public int $flowNudgeMinutes = 30;
+
+    public string $flowNudgeMessage = '';
+
     public string $flowButton = 'Open';
 
     public bool $editingChat = false;
@@ -847,6 +853,10 @@ class ManageWhatsAppInchatForms extends Page
                     'flowKeywords' => $this->flowKeywords,
                     'flowStream' => $this->flowStream,
                     'flowAssignUserId' => $this->flowAssignUserId,
+                    'flowNudgeEnabled' => $this->flowNudgeEnabled,
+                    'flowNudgeMinutes' => $this->flowNudgeMinutes,
+                    'flowNudgeMessage' => $this->flowNudgeMessage,
+                    'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
                     'flowButton' => $this->flowButton,
                     'questions' => $this->flowQuestions,
@@ -1064,6 +1074,9 @@ class ManageWhatsAppInchatForms extends Page
         $this->flowKeywords = (string) ($state['trigger_keywords'] ?? '');
         $this->flowStream = (string) ($state['default_stream'] ?? '');
         $this->flowAssignUserId = filled($state['assign_to_user_id'] ?? null) ? (int) $state['assign_to_user_id'] : null;
+        $this->flowNudgeEnabled = (bool) ($state['nudge_enabled'] ?? false);
+        $this->flowNudgeMinutes = (int) ($state['nudge_delay_minutes'] ?? 30);
+        $this->flowNudgeMessage = (string) ($state['nudge_message'] ?? '');
         $this->chatWelcome = (string) ($state['welcome_message'] ?? '');
         $this->chatThanks = (string) ($state['thanks_message'] ?? '');
         $this->chatFallback = (string) ($state['fallback_message'] ?? '');
@@ -1170,6 +1183,9 @@ class ManageWhatsAppInchatForms extends Page
             'trigger_keywords' => $this->flowKeywords,
             'default_stream' => $this->flowStream,
             'assign_to_user_id' => $this->flowAssignUserId,
+            'nudge_enabled' => $this->flowNudgeEnabled,
+            'nudge_delay_minutes' => $this->flowNudgeMinutes,
+            'nudge_message' => $this->flowNudgeMessage,
             'welcome_message' => $this->chatWelcome,
             'thanks_message' => $this->chatThanks,
             'fallback_message' => $this->chatFallback,

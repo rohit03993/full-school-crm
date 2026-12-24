@@ -848,6 +848,62 @@ class WhatsAppChatPathService
         return $this->resolver->isMetaActive() && $this->thread->sessionOpenForPhone($phone);
     }
 
+    public function sendDropOffNudges(): int
+    {
+        $sessions = WhatsAppChatSession::query()
+            ->with('form')
+            ->whereIn('status', ['waiting_button', 'waiting_answer'])
+            ->whereNull('nudged_at')
+            ->whereHas('form', function ($query): void {
+                $query->where('kind', 'chat')
+                    ->where('enabled', true)
+                    ->where('status', 'published')
+                    ->where('nudge_enabled', true);
+            })
+            ->limit(100)
+            ->get();
+
+        $sentCount = 0;
+
+        foreach ($sessions as $session) {
+            $form = $session->form;
+            if (! $form) {
+                continue;
+            }
+
+            $delay = max(5, (int) ($form->nudge_delay_minutes ?: 30));
+            if ($session->updated_at === null || $session->updated_at->gt(now()->subMinutes($delay))) {
+                continue;
+            }
+
+            try {
+                if (! $this->canSend((string) $session->phone)) {
+                    $session->forceFill(['nudged_at' => now()])->save();
+
+                    continue;
+                }
+
+                $message = trim((string) ($form->nudge_message ?? ''));
+                if ($message === '') {
+                    $message = 'Hi! Still looking for details? Tap an option above or reply to continue.';
+                }
+
+                if ($this->sendText((string) $session->phone, $message, $form)) {
+                    $sentCount++;
+                }
+
+                $session->forceFill(['nudged_at' => now()])->save();
+            } catch (\Throwable $exception) {
+                Log::warning('WhatsApp flow nudge failed', [
+                    'session_id' => $session->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $sentCount;
+    }
+
     protected function logOutbound(string $phone, ?string $wamid, string $body, ?WhatsAppInchatForm $form): void
     {
         $this->logger->recordOutboundText(

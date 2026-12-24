@@ -21,6 +21,9 @@ class WhatsAppInchatForm extends Model
         'fallback_message',
         'default_stream',
         'assign_to_user_id',
+        'nudge_enabled',
+        'nudge_delay_minutes',
+        'nudge_message',
         'enabled',
         'status',
         'flow_id',
@@ -33,6 +36,8 @@ class WhatsAppInchatForm extends Model
     {
         return [
             'audience' => WhatsAppInchatAudience::class,
+            'nudge_enabled' => 'boolean',
+            'nudge_delay_minutes' => 'integer',
             'enabled' => 'boolean',
             'needs_republish' => 'boolean',
             'published_at' => 'datetime',

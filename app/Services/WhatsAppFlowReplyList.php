@@ -60,6 +60,30 @@ class WhatsAppFlowReplyList
         return count($this->unfinishedRows($flow, $search));
     }
 
+    /**
+     * @return array{started: int, engaged: int, completed: int, handoff: int, conversion_rate: float}
+     */
+    public function funnelStats(int $formId): array
+    {
+        if ($formId < 1) {
+            return ['started' => 0, 'engaged' => 0, 'completed' => 0, 'handoff' => 0, 'conversion_rate' => 0.0];
+        }
+
+        $base = \App\Models\WhatsAppChatSession::query()->where('whatsapp_inchat_form_id', $formId);
+        $started = (int) (clone $base)->count();
+        $engaged = (int) (clone $base)->whereNotNull('whatsapp_chat_button_id')->count();
+        $completed = (int) (clone $base)->where('status', 'done')->count();
+        $handoff = (int) (clone $base)->where('status', 'handoff')->count();
+
+        return [
+            'started' => $started,
+            'engaged' => $engaged,
+            'completed' => $completed,
+            'handoff' => $handoff,
+            'conversion_rate' => $started > 0 ? round(($completed / $started) * 100, 1) : 0.0,
+        ];
+    }
+
     protected function base(string $flow, string $search): Builder
     {
         $query = Visit::query()

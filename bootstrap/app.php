@@ -67,6 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('face-verify:sweep')->everyMinute()->withoutOverlapping();
         $schedule->command('crm:process-queue')->everyMinute()->withoutOverlapping();
         $schedule->command('whatsapp:process-pending')->everyMinute()->withoutOverlapping();
+        $schedule->command('whatsapp:send-flow-nudges')->everyTenMinutes()->withoutOverlapping();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (Throwable $exception, Request $request) {

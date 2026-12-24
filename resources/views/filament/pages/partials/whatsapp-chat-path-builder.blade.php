@@ -121,6 +121,14 @@
 
 <div class="crm-flow__work">
     <div class="crm-map">
+        @if (is_array($funnelStats ?? null) && (($funnelStats['started'] ?? 0) > 0))
+            <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0.65rem; margin-bottom:0.85rem; padding:0.75rem 0.9rem; border-radius:0.9rem; border:1px solid #e2e8f0; background:#f8fafc;">
+                <div><div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#64748b;">Started</div><div style="font-size:1.15rem; font-weight:800; color:#0f172a;">{{ $funnelStats['started'] }}</div></div>
+                <div><div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#64748b;">Tapped Button</div><div style="font-size:1.15rem; font-weight:800; color:#0f172a;">{{ $funnelStats['engaged'] }}</div></div>
+                <div><div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#047857;">Completed</div><div style="font-size:1.15rem; font-weight:800; color:#047857;">{{ $funnelStats['completed'] }} ({{ $funnelStats['conversion_rate'] }}%)</div></div>
+                <div><div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#b45309;">Handoffs</div><div style="font-size:1.15rem; font-weight:800; color:#b45309;">{{ $funnelStats['handoff'] }}</div></div>
+            </div>
+        @endif
         <section class="crm-flow__step">
             <span class="crm-flow__step-no">1</span>
             <div>
@@ -205,6 +213,29 @@
                             @endforeach
                         </select>
                     </label>
+                </div>
+                <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px dashed #cbd5e1;">
+                    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+                        <input type="checkbox" wire:model.live="flowNudgeEnabled" />
+                        <span class="crm-flow__label" style="margin:0;">Send 1-time reminder if parent stops mid-flow</span>
+                    </label>
+                    @if ($flowNudgeEnabled ?? false)
+                        <div class="crm-map__pair" style="margin-top:0.55rem;">
+                            <label>
+                                <span class="crm-flow__label">Wait before reminder</span>
+                                <select wire:model.live="flowNudgeMinutes" class="crm-flow__field">
+                                    <option value="15">15 minutes</option>
+                                    <option value="30">30 minutes (recommended)</option>
+                                    <option value="60">1 hour</option>
+                                    <option value="120">2 hours</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span class="crm-flow__label">Reminder message (optional)</span>
+                                <input type="text" wire:model.live.debounce.300ms="flowNudgeMessage" maxlength="300" placeholder="Hi! Still looking for details? Tap an option above or reply to continue." class="crm-flow__field" />
+                            </label>
+                        </div>
+                    @endif
                 </div>
             </div>
         </section>

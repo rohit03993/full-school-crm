@@ -16,12 +16,14 @@ class WhatsAppChatSession extends Model
         'question_index',
         'answers',
         'status',
+        'nudged_at',
     ];
 
     protected function casts(): array
     {
         return [
             'answers' => 'array',
+            'nudged_at' => 'datetime',
         ];
     }
 

@@ -895,6 +895,9 @@ class WhatsAppInchatFormService
                 'fallback_message' => mb_substr($fallback, 0, 300),
                 'default_stream' => filled($state['default_stream'] ?? null) ? trim((string) $state['default_stream']) : null,
                 'assign_to_user_id' => filled($state['assign_to_user_id'] ?? null) ? (int) $state['assign_to_user_id'] : null,
+                'nudge_enabled' => ! empty($state['nudge_enabled']),
+                'nudge_delay_minutes' => max(5, min(1440, (int) ($state['nudge_delay_minutes'] ?? 30))),
+                'nudge_message' => filled($state['nudge_message'] ?? null) ? mb_substr(trim((string) $state['nudge_message']), 0, 300) : null,
                 'enabled' => array_key_exists('enabled', $state) ? ! empty($state['enabled']) : ($form->exists ? $form->enabled : true),
                 'status' => $publish || $wasPublished ? 'published' : 'draft',
                 'needs_republish' => false,
@@ -956,6 +959,9 @@ class WhatsAppInchatFormService
             'fallback_message' => (string) $form->fallback_message,
             'default_stream' => (string) ($form->default_stream ?? ''),
             'assign_to_user_id' => $form->assign_to_user_id ? (int) $form->assign_to_user_id : null,
+            'nudge_enabled' => (bool) $form->nudge_enabled,
+            'nudge_delay_minutes' => (int) ($form->nudge_delay_minutes ?: 30),
+            'nudge_message' => (string) ($form->nudge_message ?? ''),
             'buttons' => $map(0),
         ];
     }
