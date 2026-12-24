@@ -122,8 +122,13 @@ class MetaWhatsAppTemplateBuilder
      * @param  list<string>|null  $bodyExamples
      * @return list<array<string, mixed>>
      */
-    public static function componentsWithReplacedBody(array $existingComponents, string $bodyText, ?array $bodyExamples = null): array
-    {
+    public static function componentsWithReplacedBody(
+        array $existingComponents,
+        string $bodyText,
+        ?array $bodyExamples = null,
+        ?string $headerHandle = null,
+        ?string $mediaHeaderFormat = null,
+    ): array {
         $bodyText = trim($bodyText);
 
         if ($bodyText === '') {
@@ -134,16 +139,32 @@ class MetaWhatsAppTemplateBuilder
 
         [$bodyComponent] = self::buildBodyComponent($bodyText, null, $bodyExamples);
         $components = [];
-        $replaced = false;
+        $replacedBody = false;
+        $hasHeader = false;
 
         foreach ($existingComponents as $component) {
             if (! is_array($component)) {
                 continue;
             }
 
-            if (strtoupper((string) ($component['type'] ?? '')) === 'BODY') {
+            $type = strtoupper((string) ($component['type'] ?? ''));
+
+            if ($type === 'HEADER') {
+                $hasHeader = true;
+                $format = strtoupper((string) ($component['format'] ?? ''));
+
+                if ($headerHandle !== null && in_array($format, ['IMAGE', 'VIDEO', 'DOCUMENT'], true)) {
+                    $component['example'] = ['header_handle' => [$headerHandle]];
+                }
+
+                $components[] = $component;
+
+                continue;
+            }
+
+            if ($type === 'BODY') {
                 $components[] = $bodyComponent;
-                $replaced = true;
+                $replacedBody = true;
 
                 continue;
             }
@@ -151,7 +172,17 @@ class MetaWhatsAppTemplateBuilder
             $components[] = $component;
         }
 
-        if (! $replaced) {
+        if (! $hasHeader && $headerHandle !== null && in_array($mediaHeaderFormat, ['IMAGE', 'VIDEO', 'DOCUMENT'], true)) {
+            array_unshift($components, [
+                'type' => 'HEADER',
+                'format' => $mediaHeaderFormat,
+                'example' => [
+                    'header_handle' => [$headerHandle],
+                ],
+            ]);
+        }
+
+        if (! $replacedBody) {
             $components[] = $bodyComponent;
         }
 

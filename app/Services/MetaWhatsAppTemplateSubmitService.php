@@ -140,7 +140,7 @@ class MetaWhatsAppTemplateSubmitService
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function sampleHandleFromUpload(array $data, string $headerFormat): string
+    public function sampleHandleFromUpload(array $data, string $headerFormat): string
     {
         $stored = $data['header_sample'] ?? null;
 

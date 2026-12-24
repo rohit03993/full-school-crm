@@ -531,6 +531,33 @@ class MetaWhatsAppTemplateResource extends Resource
                 ->rows(4)
                 ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null && $record->wordingLockReason() !== null)
                 ->columnSpanFull(),
+            FileUpload::make('header_sample')
+                ->label(fn (?MetaWhatsAppTemplate $record): string => match ($record?->mediaHeaderFormat()) {
+                    'VIDEO' => 'Sample video (required only if changing wording)',
+                    'DOCUMENT' => 'Sample PDF (required only if changing wording)',
+                    default => 'Sample image (required only if changing wording)',
+                })
+                ->helperText('Meta requires a fresh sample photo/video/PDF whenever you revise a media-header template, so your header stays intact. Leave empty if you are only changing CRM settings or Active status.')
+                ->disk('local')
+                ->directory('whatsapp-template-samples')
+                ->visibility('private')
+                ->required(fn (?MetaWhatsAppTemplate $record, Get $get): bool => $record !== null
+                    && $record->mediaHeaderFormat() !== null
+                    && (bool) $get('send_wording_for_approval'))
+                ->acceptedFileTypes(fn (?MetaWhatsAppTemplate $record): array => match ($record?->mediaHeaderFormat()) {
+                    'VIDEO' => ['video/mp4'],
+                    'DOCUMENT' => ['application/pdf'],
+                    default => ['image/jpeg', 'image/png'],
+                })
+                ->maxSize(fn (?MetaWhatsAppTemplate $record): int => match ($record?->mediaHeaderFormat()) {
+                    'VIDEO' => 16384,
+                    'DOCUMENT' => 102400,
+                    default => 5120,
+                })
+                ->visible(fn (?MetaWhatsAppTemplate $record): bool => $record !== null
+                    && $record->wordingLockReason() === null
+                    && $record->mediaHeaderFormat() !== null)
+                ->columnSpanFull(),
             Textarea::make('body_text')
                 ->label('Message body')
                 ->required()

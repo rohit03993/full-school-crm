@@ -13,6 +13,7 @@ class MetaWhatsAppTemplateUpdateService
 {
     public function __construct(
         protected MetaWhatsAppService $meta,
+        protected ?MetaWhatsAppTemplateSubmitService $submitService = null,
     ) {}
 
     /**
@@ -22,8 +23,13 @@ class MetaWhatsAppTemplateUpdateService
      * @param  list<string>  $examples
      * @param  list<string|null>  $paramMappings
      */
-    public function reviseWording(MetaWhatsAppTemplate $template, string $bodyText, array $examples, array $paramMappings): MetaWhatsAppTemplate
-    {
+    public function reviseWording(
+        MetaWhatsAppTemplate $template,
+        string $bodyText,
+        array $examples,
+        array $paramMappings,
+        mixed $headerSample = null,
+    ): MetaWhatsAppTemplate {
         $lockReason = $template->wordingLockReason();
 
         if ($lockReason !== null) {
@@ -36,10 +42,20 @@ class MetaWhatsAppTemplateUpdateService
             throw new InvalidArgumentException('The message words are the same, so nothing was sent to WhatsApp.');
         }
 
+        $mediaFormat = $template->mediaHeaderFormat();
+        $headerHandle = null;
+
+        if ($mediaFormat !== null) {
+            $uploader = $this->submitService ?? app(MetaWhatsAppTemplateSubmitService::class);
+            $headerHandle = $uploader->sampleHandleFromUpload(['header_sample' => $headerSample], $mediaFormat);
+        }
+
         $components = MetaWhatsAppTemplateBuilder::componentsWithReplacedBody(
             is_array($template->components) ? $template->components : [],
             $bodyText,
             $examples,
+            $headerHandle,
+            $mediaFormat,
         );
 
         $resolved = $this->meta->resolveMessageTemplateId(

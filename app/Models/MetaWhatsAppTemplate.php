@@ -169,17 +169,6 @@ class MetaWhatsAppTemplate extends Model
             return 'Login code templates use fixed WhatsApp wording. The words cannot be changed here.';
         }
 
-        $header = MetaWhatsAppTemplateParser::headerFormat(is_array($this->components) ? $this->components : []);
-
-        if ($header === null) {
-            $stored = strtoupper(trim((string) data_get($this->provider_meta, 'header_format', '')));
-            $header = in_array($stored, ['IMAGE', 'VIDEO', 'DOCUMENT', 'TEXT'], true) ? $stored : null;
-        }
-
-        if (in_array($header, ['IMAGE', 'VIDEO', 'DOCUMENT'], true)) {
-            return 'This template has a photo or video header. Changing the words here would remove that header. Create a new template instead, so this one keeps working.';
-        }
-
         $status = strtoupper((string) $this->status);
 
         if ($status === 'PENDING') {
@@ -191,6 +180,18 @@ class MetaWhatsAppTemplate extends Model
         }
 
         return null;
+    }
+
+    public function mediaHeaderFormat(): ?string
+    {
+        $header = MetaWhatsAppTemplateParser::headerFormat(is_array($this->components) ? $this->components : []);
+
+        if ($header === null) {
+            $stored = strtoupper(trim((string) data_get($this->provider_meta, 'header_format', '')));
+            $header = in_array($stored, ['IMAGE', 'VIDEO', 'DOCUMENT', 'TEXT'], true) ? $stored : null;
+        }
+
+        return in_array($header, ['IMAGE', 'VIDEO', 'DOCUMENT'], true) ? $header : null;
     }
 
     protected function hasAuthenticationComponent(): bool

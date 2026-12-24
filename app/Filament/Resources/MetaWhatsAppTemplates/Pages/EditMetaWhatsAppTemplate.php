@@ -87,6 +87,7 @@ class EditMetaWhatsAppTemplate extends EditRecord
                     $newBody,
                     $examples,
                     $mappings,
+                    $data['header_sample'] ?? null,
                 );
                 $this->wordingSentForApproval = true;
 
@@ -129,6 +130,8 @@ class EditMetaWhatsAppTemplate extends EditRecord
             throw ValidationException::withMessages([
                 'data.body_text' => $exception->getMessage(),
                 'body_text' => $exception->getMessage(),
+                'data.header_sample' => $exception->getMessage(),
+                'header_sample' => $exception->getMessage(),
             ]);
         }
 

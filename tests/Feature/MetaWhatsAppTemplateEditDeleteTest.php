@@ -11,6 +11,7 @@ use App\Services\MetaWhatsAppTemplateDeleteService;
 use App\Services\MetaWhatsAppTemplateUpdateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -217,6 +218,55 @@ class MetaWhatsAppTemplateEditDeleteTest extends TestCase
         $this->assertDatabaseMissing('meta_whatsapp_templates', ['language' => 'en', 'name' => 'fee_due']);
         $this->assertDatabaseHas('meta_whatsapp_templates', ['language' => 'hi', 'name' => 'fee_due']);
         $this->assertTrue(WhatsAppTemplate::query()->where('name', 'fee_due')->value('is_active'));
+    }
+
+    public function test_video_or_photo_template_can_be_revised_with_fresh_sample_upload(): void
+    {
+        config(['meta_whatsapp.app_id' => 'app-1']);
+        Storage::fake('local');
+        Storage::disk('local')->put('whatsapp-template-samples/exhibition.mp4', 'fake-mp4-bytes');
+
+        $video = $this->template('sci_exhibition2026', 'Hello {{1}}, old wording.', 'APPROVED', [
+            ['type' => 'HEADER', 'format' => 'VIDEO', 'example' => ['header_handle' => ['h:old-handle']]],
+            ['type' => 'BODY', 'text' => 'Hello {{1}}, old wording.'],
+        ]);
+
+        $this->assertNull($video->wordingLockReason());
+        $this->assertSame('VIDEO', $video->mediaHeaderFormat());
+
+        Http::fake([
+            'https://graph.facebook.com/v20.0/app-1/uploads' => Http::response(['id' => 'upload:session-1'], 200),
+            'https://graph.facebook.com/v20.0/upload:session-1' => Http::response(['h' => 'h:fresh-video-handle'], 200),
+            'https://graph.facebook.com/v20.0/901' => Http::response(['success' => true], 200),
+        ]);
+
+        $updated = app(MetaWhatsAppTemplateUpdateService::class)->reviseWording(
+            $video,
+            'Hello {{1}}, updated science exhibition timing.',
+            ['Aarav'],
+            ['student.name'],
+            'whatsapp-template-samples/exhibition.mp4',
+        );
+
+        $this->assertSame('PENDING', $updated->status);
+        $this->assertFalse($updated->is_active);
+        $this->assertSame('Hello {{1}}, updated science exhibition timing.', $updated->body);
+        $this->assertSame('VIDEO', data_get($updated->components, '0.format'));
+        $this->assertSame(['h:fresh-video-handle'], data_get($updated->components, '0.example.header_handle'));
+        Storage::disk('local')->assertMissing('whatsapp-template-samples/exhibition.mp4');
+
+        Http::assertSent(function ($request): bool {
+            if ($request->url() !== 'https://graph.facebook.com/v20.0/901' || $request->method() !== 'POST') {
+                return false;
+            }
+
+            $components = $request->data()['components'] ?? [];
+
+            return ($components[0]['type'] ?? '') === 'HEADER'
+                && ($components[0]['format'] ?? '') === 'VIDEO'
+                && ($components[0]['example']['header_handle'][0] ?? '') === 'h:fresh-video-handle'
+                && ($components[1]['text'] ?? '') === 'Hello {{1}}, updated science exhibition timing.';
+        });
     }
 
     /**
