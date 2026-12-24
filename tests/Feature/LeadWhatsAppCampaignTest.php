@@ -404,6 +404,22 @@ class LeadWhatsAppCampaignTest extends TestCase
             'lead_school_tag_id' => [$army->id, $city->id],
             'lead_class' => ['4'],
         ]));
+
+        // End-to-end createCampaign() with array school & class filters (no Array to string conversion)
+        $admin = $this->createSuperAdmin();
+        $template = $this->createTemplate();
+        $campaign = $service->createCampaign([
+            'name' => 'Multi Class 4 and 6',
+            'whatsapp_template_id' => $template->id,
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_scope' => 'all',
+            'lead_school_tag_id' => [$army->id, $dps->id],
+            'lead_class' => ['4', '6'],
+        ], $admin);
+
+        $this->assertSame(2, (int) $campaign->total_recipients);
+        $service->refreshCampaignRecipients($campaign);
+        $this->assertSame(2, (int) $campaign->fresh()->total_recipients);
     }
 
     protected function createLead(

@@ -521,8 +521,15 @@ class WhatsAppCampaignService
 
         $variables['audience_source'] = 'leads';
         $variables['_lead_scope'] = filled($data['lead_scope'] ?? null) ? (string) $data['lead_scope'] : null;
-        $variables['_lead_school_tag_id'] = filled($data['lead_school_tag_id'] ?? null) ? (int) $data['lead_school_tag_id'] : null;
-        $variables['_lead_class'] = filled($data['lead_class'] ?? null) ? (string) $data['lead_class'] : null;
+        $schoolIds = self::idList($data['lead_school_tag_id'] ?? null);
+        $variables['_lead_school_tag_id'] = $schoolIds === [] ? null : $schoolIds;
+
+        $rawClass = $data['lead_class'] ?? null;
+        $classes = array_values(array_filter(array_map(
+            fn (mixed $v): string => trim((string) $v),
+            is_array($rawClass) ? $rawClass : (filled($rawClass) ? [$rawClass] : []),
+        )));
+        $variables['_lead_class'] = $classes === [] ? null : $classes;
         $variables['_lead_source'] = filled($data['lead_source'] ?? null) ? (string) $data['lead_source'] : null;
         $variables['_lead_stream'] = filled($data['lead_stream'] ?? null) ? (string) $data['lead_stream'] : null;
         $variables['_lead_city'] = filled($data['lead_city'] ?? null) ? (string) $data['lead_city'] : null;
