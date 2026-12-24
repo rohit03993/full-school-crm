@@ -65,7 +65,7 @@ class ManageWhatsAppInchatForms extends Page
 
     public bool $flowWelcomeFallback = false;
 
-    public string $builderView = 'steps';
+    public string $builderView = 'canvas';
 
     public string $canvasSelectedNode = 'trigger';
 
@@ -156,7 +156,8 @@ class ManageWhatsAppInchatForms extends Page
         $this->openFlowKey = '';
         $this->editingVisit = false;
         $this->editingChat = true;
-        $this->builderView = 'steps';
+        $this->builderView = 'canvas';
+        $this->canvasSelectedNode = 'trigger';
         $this->editingId = null;
         $this->editingName = '';
         $this->showEditor = true;
