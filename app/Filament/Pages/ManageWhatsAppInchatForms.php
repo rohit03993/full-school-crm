@@ -69,6 +69,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public string $canvasSelectedNode = 'trigger';
 
+    public bool $canvasDrawerOpen = false;
+
     /** @var array<string, array{x: int, y: int}> */
     public array $canvasLayout = [];
 
@@ -870,6 +872,7 @@ class ManageWhatsAppInchatForms extends Page
                     'flowWelcomeFallback' => $this->flowWelcomeFallback,
                     'builderView' => $this->builderView,
                     'canvasSelectedNode' => $this->canvasSelectedNode,
+                    'canvasDrawerOpen' => $this->canvasDrawerOpen,
                     'canvasLayout' => $this->canvasLayout,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
@@ -1087,14 +1090,39 @@ class ManageWhatsAppInchatForms extends Page
         $this->builderView = $view === 'canvas' ? 'canvas' : 'steps';
     }
 
-    public function selectCanvasNode(string $nodeId, ?int $buttonIndex = null): void
+    public function selectCanvasNode(string $nodeId, ?int $buttonIndex = null, bool $openDrawer = true): void
     {
         $this->canvasSelectedNode = $nodeId;
+        $this->canvasDrawerOpen = $openDrawer;
 
         if ($buttonIndex !== null) {
             $this->previewButton = max(0, $buttonIndex);
             $this->previewNest = '';
         }
+    }
+
+    public function closeCanvasDrawer(): void
+    {
+        $this->canvasDrawerOpen = false;
+    }
+
+    public function moveChatQuestion(int|string $buttonPath, int $questionIndex, int $direction): void
+    {
+        $path = trim((string) $buttonPath, '.').'.questions';
+        $questions = data_get($this->chatButtons, $path, []);
+
+        if (! is_array($questions) || ! isset($questions[$questionIndex])) {
+            return;
+        }
+
+        $target = $questionIndex + $direction;
+
+        if (! isset($questions[$target])) {
+            return;
+        }
+
+        [$questions[$questionIndex], $questions[$target]] = [$questions[$target], $questions[$questionIndex]];
+        data_set($this->chatButtons, $path, array_values($questions));
     }
 
     /**
@@ -1174,6 +1202,7 @@ class ManageWhatsAppInchatForms extends Page
         $newIdx = count($this->chatButtons) - 1;
         $this->previewButton = $newIdx;
         $this->canvasSelectedNode = 'btn_'.$newIdx;
+        $this->canvasDrawerOpen = true;
     }
 
     protected function appendSubButtonBlock(int $parentIndex, string $action): void
@@ -1196,6 +1225,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->chatButtons[$parentIndex]['buttons'] = array_values($children);
         $this->previewButton = $parentIndex;
         $this->canvasSelectedNode = 'btn_'.$parentIndex.'_'.(count($children) - 1);
+        $this->canvasDrawerOpen = true;
     }
 
     public function connectCanvasWire(string $fromId, string $toId): void
