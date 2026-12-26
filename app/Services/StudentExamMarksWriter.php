@@ -109,13 +109,51 @@ class StudentExamMarksWriter
                 $student->setAttribute('id', (int) $studentId);
                 $session = $this->sessionToUpdate($subjectSessions, $student);
                 $raw = $subjectMarks[$subject];
-                $hasMarks = filled($raw) || $raw === 0 || $raw === 0.0 || $raw === '0';
 
-                $bySession[$session->id]['session'] = $session;
-                $bySession[$session->id]['present'][(int) $studentId] = $hasMarks;
-                $bySession[$session->id]['scores'][(int) $studentId] = [
-                    'marks_obtained' => $hasMarks ? $raw : null,
-                ];
+                if (is_array($raw)) {
+                    $rawTheory = $raw['theory'] ?? '';
+                    $rawPractical = $raw['practical'] ?? '';
+                    $hasTheory = filled($rawTheory) || $rawTheory === 0 || $rawTheory === 0.0 || $rawTheory === '0';
+                    $hasPractical = filled($rawPractical) || $rawPractical === 0 || $rawPractical === 0.0 || $rawPractical === '0';
+                    $hasMarks = $hasTheory || $hasPractical;
+
+                    $theoryVal = $hasTheory ? (float) $rawTheory : null;
+                    $practicalVal = $hasPractical ? (float) $rawPractical : null;
+                    $theoryMax = $session->metadataValue('theory_max_marks');
+                    $practicalMax = $session->metadataValue('practical_max_marks');
+
+                    if ($theoryVal !== null && ($theoryVal < 0 || ($theoryMax !== null && $theoryVal > (float) $theoryMax))) {
+                        throw ValidationException::withMessages([
+                            'marks_obtained' => "{$subject} theory marks must be between 0 and ".($theoryMax ?? $session->metadataValue('max_marks') ?? 100).'.',
+                        ]);
+                    }
+
+                    if ($practicalVal !== null && ($practicalVal < 0 || ($practicalMax !== null && $practicalVal > (float) $practicalMax))) {
+                        throw ValidationException::withMessages([
+                            'marks_obtained' => "{$subject} practical marks must be between 0 and ".($practicalMax ?? $session->metadataValue('max_marks') ?? 100).'.',
+                        ]);
+                    }
+
+                    $totalVal = $hasMarks ? (($theoryVal ?? 0.0) + ($practicalVal ?? 0.0)) : null;
+
+                    $bySession[$session->id]['session'] = $session;
+                    $bySession[$session->id]['present'][(int) $studentId] = $hasMarks;
+                    $bySession[$session->id]['scores'][(int) $studentId] = [
+                        'marks_obtained' => $totalVal,
+                        'theory_marks' => $theoryVal,
+                        'practical_marks' => $practicalVal,
+                    ];
+                } else {
+                    $hasMarks = filled($raw) || $raw === 0 || $raw === 0.0 || $raw === '0';
+
+                    $bySession[$session->id]['session'] = $session;
+                    $bySession[$session->id]['present'][(int) $studentId] = $hasMarks;
+                    $bySession[$session->id]['scores'][(int) $studentId] = [
+                        'marks_obtained' => $hasMarks ? $raw : null,
+                        'theory_marks' => null,
+                        'practical_marks' => null,
+                    ];
+                }
             }
 
             foreach ($bySession as $payload) {

@@ -340,4 +340,62 @@ class ExamWindowServiceTest extends TestCase
 
         return $student;
     }
+
+    public function test_exam_with_optional_practical_and_theory_marks_saves_and_formats_summaries(): void
+    {
+        [$admin, $batch] = $this->seedBatchWithSubjects();
+        $student = $this->createEnrolledStudentForBatch($batch, $admin);
+        $examType = ActivityType::query()->where('slug', 'exam')->firstOrFail();
+
+        $subjects = $batch->subjects()->ordered()->get();
+        $math = $subjects->firstWhere('name', 'Mathematics');
+        $science = $subjects->firstWhere('name', 'Science');
+
+        $window = app(ExamWindowService::class)->create([
+            'batch_id' => $batch->id,
+            'activity_type_id' => $examType->id,
+            'test_name' => 'Half Yearly Practicals',
+            'session_date' => '2026-08-10',
+            'subject_configs' => [
+                [
+                    'course_subject_id' => $math->id,
+                    'has_practical' => false,
+                    'max_marks' => 100,
+                ],
+                [
+                    'course_subject_id' => $science->id,
+                    'has_practical' => true,
+                    'theory_max_marks' => 70,
+                    'practical_max_marks' => 30,
+                ],
+            ],
+        ], $admin);
+
+        $scienceWindowSubject = $window->subjects->firstWhere('course_subject_id', $science->id);
+        $this->assertTrue((bool) $scienceWindowSubject->has_practical);
+        $this->assertSame(100, $scienceWindowSubject->max_marks);
+        $this->assertSame(70, $scienceWindowSubject->theory_max_marks);
+        $this->assertSame(30, $scienceWindowSubject->practical_max_marks);
+
+        app(\App\Services\StudentExamMarksWriter::class)->saveForGroup(
+            $window->test_key,
+            [
+                $student->id => [
+                    'Maths' => '95',
+                    'Science' => ['theory' => '62', 'practical' => '28'],
+                ],
+            ],
+            $admin,
+        );
+
+        $sheet = \App\Support\ExamTestGroupMatrix::markSheetForGroup($window->test_key);
+        $this->assertNotNull($sheet);
+        $row = $sheet['rows'][0];
+        $this->assertSame('95 / 100', $row['cells']['Maths']['display']);
+        $this->assertSame('90 / 100 (Th 62 + Pr 28)', $row['cells']['Science']['display']);
+
+        $summaries = app(\App\Services\ActivityMarksWhatsAppService::class)->buildStudentMarksSummaries($window->test_key);
+        $this->assertStringContainsString('Science: 90/100 (Th 62/70 + Pr 28/30)', $summaries[$student->id]);
+        $this->assertStringContainsString('Maths: 95/100', $summaries[$student->id]);
+    }
 }

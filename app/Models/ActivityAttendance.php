@@ -17,6 +17,8 @@ class ActivityAttendance extends Model
         'student_id',
         'is_present',
         'marks_obtained',
+        'theory_marks',
+        'practical_marks',
         'grade',
         'remarks',
         'marked_by_user_id',
@@ -27,6 +29,8 @@ class ActivityAttendance extends Model
         return [
             'is_present' => 'boolean',
             'marks_obtained' => 'decimal:2',
+            'theory_marks' => 'decimal:2',
+            'practical_marks' => 'decimal:2',
         ];
     }
 

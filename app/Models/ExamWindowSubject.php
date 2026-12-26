@@ -11,6 +11,9 @@ class ExamWindowSubject extends Model
         'exam_window_id',
         'course_subject_id',
         'max_marks',
+        'has_practical',
+        'theory_max_marks',
+        'practical_max_marks',
         'activity_session_id',
         'entered_by_user_id',
         'marks_entered_at',
@@ -20,6 +23,9 @@ class ExamWindowSubject extends Model
     {
         return [
             'max_marks' => 'integer',
+            'has_practical' => 'boolean',
+            'theory_max_marks' => 'integer',
+            'practical_max_marks' => 'integer',
             'marks_entered_at' => 'datetime',
         ];
     }

@@ -15,7 +15,9 @@ use App\Support\CrmMenuLabels;
 use App\Support\FeatureGate;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -29,6 +31,7 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
@@ -111,7 +114,27 @@ class CreateExamWindowPage extends Page
                         ->searchable()
                         ->required()
                         ->native(false)
-                        ->live(),
+                        ->live()
+                        ->afterStateUpdated(function (?string $state, Set $set): void {
+                            $batchId = (int) ($state ?? 0);
+                            if ($batchId <= 0) {
+                                $set('subject_configs', []);
+
+                                return;
+                            }
+
+                            $batch = Batch::query()->with('subjects')->find($batchId);
+                            $subjects = $batch?->subjects?->filter(fn (CourseSubject $s): bool => $s->is_active) ?? collect();
+
+                            $set('subject_configs', $subjects->map(fn (CourseSubject $s): array => [
+                                'course_subject_id' => $s->id,
+                                'subject_name' => $s->displayLabel(),
+                                'has_practical' => false,
+                                'max_marks' => max(1, (int) ($s->default_max_marks ?? 100)),
+                                'theory_max_marks' => 70,
+                                'practical_max_marks' => 30,
+                            ])->values()->all());
+                        }),
                     Select::make('activity_type_id')
                         ->label('Exam type')
                         ->options(fn (): array => ActivityType::query()
@@ -141,26 +164,64 @@ class CreateExamWindowPage extends Page
                         ->label('Notes for staff')
                         ->rows(2)
                         ->columnSpanFull(),
+                    Repeater::make('subject_configs')
+                        ->label('Subjects & Max Marks (toggle Practical only where needed)')
+                        ->schema([
+                            Hidden::make('course_subject_id'),
+                            TextInput::make('subject_name')
+                                ->label('Subject')
+                                ->disabled()
+                                ->dehydrated(false),
+                            Toggle::make('has_practical')
+                                ->label('Has practical?')
+                                ->live()
+                                ->default(false),
+                            TextInput::make('max_marks')
+                                ->label('Total max marks')
+                                ->numeric()
+                                ->minValue(1)
+                                ->maxValue(9999)
+                                ->required()
+                                ->visible(fn (Get $get): bool => ! (bool) $get('has_practical')),
+                            TextInput::make('theory_max_marks')
+                                ->label('Theory max')
+                                ->numeric()
+                                ->minValue(1)
+                                ->maxValue(9999)
+                                ->required()
+                                ->live()
+                                ->visible(fn (Get $get): bool => (bool) $get('has_practical')),
+                            TextInput::make('practical_max_marks')
+                                ->label('Practical max')
+                                ->numeric()
+                                ->minValue(1)
+                                ->maxValue(9999)
+                                ->required()
+                                ->live()
+                                ->visible(fn (Get $get): bool => (bool) $get('has_practical')),
+                            Placeholder::make('practical_total')
+                                ->label('Total')
+                                ->content(fn (Get $get): string => (string) ((int) ($get('theory_max_marks') ?? 0) + (int) ($get('practical_max_marks') ?? 0)))
+                                ->visible(fn (Get $get): bool => (bool) $get('has_practical')),
+                        ])
+                        ->columns(4)
+                        ->addable(false)
+                        ->deletable(false)
+                        ->reorderable(false)
+                        ->visible(fn (Get $get): bool => filled($get('subject_configs')))
+                        ->columnSpanFull(),
                     Placeholder::make('subjects_preview')
                         ->label('Subjects for this section')
                         ->content(function (Get $get): string {
                             $batchId = (int) ($get('batch_id') ?? 0);
 
                             if ($batchId <= 0) {
-                                return 'Select a section to preview subjects.';
+                                return 'Select a class / section above to load its subjects automatically.';
                             }
 
-                            $batch = Batch::query()->with('subjects')->find($batchId);
-                            $subjects = $batch?->subjects?->filter(fn (CourseSubject $s): bool => $s->is_active) ?? collect();
-
-                            if ($subjects->isEmpty()) {
-                                return 'No subjects selected — open Edit section and choose its subjects first.';
-                            }
-
-                            return $subjects
-                                ->map(fn (CourseSubject $s): string => $s->displayLabel().' (max '.($s->default_max_marks ?? 100).')')
-                                ->implode(' · ');
+                            return 'No active subjects found for this section — open Edit section and select its subjects first.';
                         })
+                        ->visible(fn (Get $get): bool => blank($get('subject_configs')))
                         ->columnSpanFull(),
                 ])
                 ->columns(2),

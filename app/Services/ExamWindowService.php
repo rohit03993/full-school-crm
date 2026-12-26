@@ -73,13 +73,30 @@ class ExamWindowService
                 'remarks' => filled($data['remarks'] ?? null) ? trim((string) $data['remarks']) : null,
             ]);
 
+            $configsBySubject = collect(is_array($data['subject_configs'] ?? null) ? $data['subject_configs'] : [])
+                ->keyBy(fn (array $row): int => (int) ($row['course_subject_id'] ?? 0));
+
             foreach ($subjects as $subject) {
-                $maxMarks = max(1, (int) ($subject->default_max_marks ?? 100));
+                $cfg = $configsBySubject->get($subject->id, []);
+                $hasPractical = ! empty($cfg['has_practical']);
+
+                if ($hasPractical) {
+                    $theoryMax = max(1, (int) ($cfg['theory_max_marks'] ?? 70));
+                    $practicalMax = max(1, (int) ($cfg['practical_max_marks'] ?? 30));
+                    $maxMarks = $theoryMax + $practicalMax;
+                } else {
+                    $theoryMax = null;
+                    $practicalMax = null;
+                    $maxMarks = max(1, (int) ($cfg['max_marks'] ?? $subject->default_max_marks ?? 100));
+                }
 
                 $windowSubject = ExamWindowSubject::query()->create([
                     'exam_window_id' => $window->id,
                     'course_subject_id' => $subject->id,
                     'max_marks' => $maxMarks,
+                    'has_practical' => $hasPractical,
+                    'theory_max_marks' => $theoryMax,
+                    'practical_max_marks' => $practicalMax,
                 ]);
 
                 $session = $this->provisionSession($window, $windowSubject, $subject, $activityType, $admin);
@@ -487,6 +504,9 @@ class ExamWindowService
                 'test_name' => $window->test_name,
                 'subject' => $subject->name,
                 'max_marks' => $windowSubject->max_marks,
+                'has_practical' => (bool) $windowSubject->has_practical,
+                'theory_max_marks' => $windowSubject->theory_max_marks,
+                'practical_max_marks' => $windowSubject->practical_max_marks,
                 'course_subject_id' => $subject->id,
                 'exam_window_id' => $window->id,
             ],

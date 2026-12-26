@@ -166,15 +166,38 @@
                             <p class="min-w-0 truncate text-xs font-medium text-gray-500">{{ $subject }}</p>
                             <div class="shrink-0 text-right tabular-nums text-sm font-semibold {{ ! $editing && $display === 'Absent' ? 'text-gray-400' : 'text-gray-800 dark:text-gray-200' }}">
                                 @if ($editing)
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        inputmode="decimal"
-                                        @if (($cell['max'] ?? null) !== null) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $cell['max']) }}" max="{{ $cell['max'] }}" @endif
-                                        wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}"
-                                        class="w-[5.5rem] rounded-md border border-gray-200 bg-white px-2 py-1.5 text-right text-sm font-semibold dark:border-white/10 dark:bg-gray-950"
-                                        placeholder="{{ ($cell['max'] ?? null) !== null ? \App\Support\StudentExamMarksMatrix::formatMaxLabel($cell['max']) : 'Marks' }}"
-                                    >
+                                    @if (! empty($cell['has_practical']))
+                                        <div class="flex items-center justify-end gap-1">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if (($cell['theory_max'] ?? null) !== null) max="{{ $cell['theory_max'] }}" @endif
+                                                wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}.theory"
+                                                class="w-[4rem] rounded-md border border-gray-200 bg-white px-1.5 py-1 text-right text-xs font-semibold dark:border-white/10 dark:bg-gray-950"
+                                                placeholder="Th/{{ $cell['theory_max'] ?? '' }}"
+                                            >
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if (($cell['practical_max'] ?? null) !== null) max="{{ $cell['practical_max'] }}" @endif
+                                                wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}.practical"
+                                                class="w-[4rem] rounded-md border border-gray-200 bg-white px-1.5 py-1 text-right text-xs font-semibold dark:border-white/10 dark:bg-gray-950"
+                                                placeholder="Pr/{{ $cell['practical_max'] ?? '' }}"
+                                            >
+                                        </div>
+                                    @else
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            inputmode="decimal"
+                                            @if (($cell['max'] ?? null) !== null) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $cell['max']) }}" max="{{ $cell['max'] }}" @endif
+                                            wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}"
+                                            class="w-[5.5rem] rounded-md border border-gray-200 bg-white px-2 py-1.5 text-right text-sm font-semibold dark:border-white/10 dark:bg-gray-950"
+                                            placeholder="{{ ($cell['max'] ?? null) !== null ? \App\Support\StudentExamMarksMatrix::formatMaxLabel($cell['max']) : 'Marks' }}"
+                                        >
+                                    @endif
                                 @else
                                     {{ $display }}
                                 @endif
@@ -232,14 +255,37 @@
                             @endphp
                             <td class="px-2 py-1.5 text-center tabular-nums {{ ! $editing && $display === 'Absent' ? 'text-gray-400' : 'text-gray-800 dark:text-gray-200' }}">
                                 @if ($editing)
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        @if (($cell['max'] ?? null) !== null) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $cell['max']) }}" max="{{ $cell['max'] }}" @endif
-                                        wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}"
-                                        class="mx-auto w-[4.5rem] rounded-md border border-gray-200 bg-white px-1.5 py-1 text-center text-sm dark:border-white/10 dark:bg-gray-950"
-                                        placeholder="{{ ($cell['max'] ?? null) !== null ? '/ '.\App\Support\StudentExamMarksMatrix::formatMaxLabel($cell['max']) : '' }}"
-                                    >
+                                    @if (! empty($cell['has_practical']))
+                                        <div class="flex items-center justify-center gap-1">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if (($cell['theory_max'] ?? null) !== null) max="{{ $cell['theory_max'] }}" @endif
+                                                wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}.theory"
+                                                class="w-[3.75rem] rounded-md border border-gray-200 bg-white px-1 py-1 text-center text-xs dark:border-white/10 dark:bg-gray-950"
+                                                placeholder="Th/{{ $cell['theory_max'] ?? '' }}"
+                                            >
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if (($cell['practical_max'] ?? null) !== null) max="{{ $cell['practical_max'] }}" @endif
+                                                wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}.practical"
+                                                class="w-[3.75rem] rounded-md border border-gray-200 bg-white px-1 py-1 text-center text-xs dark:border-white/10 dark:bg-gray-950"
+                                                placeholder="Pr/{{ $cell['practical_max'] ?? '' }}"
+                                            >
+                                        </div>
+                                    @else
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            @if (($cell['max'] ?? null) !== null) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $cell['max']) }}" max="{{ $cell['max'] }}" @endif
+                                            wire:model="marksDraft.{{ $row['student_id'] }}.{{ $subject }}"
+                                            class="mx-auto w-[4.5rem] rounded-md border border-gray-200 bg-white px-1.5 py-1 text-center text-sm dark:border-white/10 dark:bg-gray-950"
+                                            placeholder="{{ ($cell['max'] ?? null) !== null ? '/ '.\App\Support\StudentExamMarksMatrix::formatMaxLabel($cell['max']) : '' }}"
+                                        >
+                                    @endif
                                 @else
                                     {{ $display }}
                                 @endif

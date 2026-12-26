@@ -247,6 +247,8 @@ class ExamTestGroupMatrix
         $subjects = [];
         /** @var array<string, float|null> $subjectMax */
         $subjectMax = [];
+        /** @var array<string, array{has_practical: bool, theory_max: ?float, practical_max: ?float}> $subjectMeta */
+        $subjectMeta = [];
         /** @var array<int, array{student_id: int, roll_number: string, student_name: string, scores: array<string, string>, cells: array<string, array{marks: ?float, max: ?float, display: string}>}> $studentRows */
         $studentRows = [];
 
@@ -285,6 +287,22 @@ class ExamTestGroupMatrix
                 $subjectMax[$subject] = $sessionMax;
             }
 
+            $hasPractical = (bool) $session->metadataValue('has_practical');
+            $theoryMax = filled($session->metadataValue('theory_max_marks'))
+                ? (float) $session->metadataValue('theory_max_marks')
+                : null;
+            $practicalMax = filled($session->metadataValue('practical_max_marks'))
+                ? (float) $session->metadataValue('practical_max_marks')
+                : null;
+
+            if (! array_key_exists($subject, $subjectMeta) || $hasPractical) {
+                $subjectMeta[$subject] = [
+                    'has_practical' => $hasPractical,
+                    'theory_max' => $theoryMax,
+                    'practical_max' => $practicalMax,
+                ];
+            }
+
             foreach ($session->activityAttendances as $attendance) {
                 $student = $attendance->student;
 
@@ -306,18 +324,28 @@ class ExamTestGroupMatrix
 
                 $maxMarks = $sessionMax;
                 $marks = $attendance->marks_obtained !== null ? (float) $attendance->marks_obtained : null;
+                $theoryMarks = $attendance->theory_marks !== null ? (float) $attendance->theory_marks : null;
+                $practicalMarks = $attendance->practical_marks !== null ? (float) $attendance->practical_marks : null;
                 $display = StudentExamMarksMatrix::formatMarks(
                     $marks,
                     $maxMarks,
                     $attendance->grade,
                     'Absent',
                 );
+                if ($hasPractical && $marks !== null && ($theoryMarks !== null || $practicalMarks !== null)) {
+                    $display .= ' (Th '.($theoryMarks ?? 0).' + Pr '.($practicalMarks ?? 0).')';
+                }
                 $existingCell = $studentRows[$studentId]['cells'][$subject] ?? null;
 
                 if ($existingCell === null || (($existingCell['marks'] ?? null) === null && $marks !== null)) {
                     $studentRows[$studentId]['cells'][$subject] = [
                         'marks' => $marks,
                         'max' => $maxMarks,
+                        'theory_marks' => $theoryMarks,
+                        'practical_marks' => $practicalMarks,
+                        'has_practical' => $hasPractical,
+                        'theory_max' => $theoryMax,
+                        'practical_max' => $practicalMax,
                         'display' => $display,
                     ];
                     $studentRows[$studentId]['scores'][$subject] = $display;
@@ -331,11 +359,17 @@ class ExamTestGroupMatrix
         $rows = collect($studentRows)
             ->sortBy('roll_number')
             ->values()
-            ->map(function (array $row) use ($subjectList, $subjectMax): array {
+            ->map(function (array $row) use ($subjectList, $subjectMax, $subjectMeta): array {
                 foreach ($subjectList as $subject) {
+                    $meta = $subjectMeta[$subject] ?? ['has_practical' => false, 'theory_max' => null, 'practical_max' => null];
                     $row['cells'][$subject] ??= [
                         'marks' => null,
                         'max' => $subjectMax[$subject] ?? null,
+                        'theory_marks' => null,
+                        'practical_marks' => null,
+                        'has_practical' => $meta['has_practical'],
+                        'theory_max' => $meta['theory_max'],
+                        'practical_max' => $meta['practical_max'],
                         'display' => 'Absent',
                     ];
                     $row['scores'][$subject] = $row['cells'][$subject]['display'];
@@ -353,6 +387,7 @@ class ExamTestGroupMatrix
             'date' => $first->session_date?->toDateString(),
             'subjects' => $subjectList,
             'subject_max' => $subjectMax,
+            'subject_meta' => $subjectMeta,
             'rows' => $rows,
         ];
     }

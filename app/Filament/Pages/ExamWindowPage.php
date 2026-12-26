@@ -70,12 +70,25 @@ class ExamWindowPage extends Page
 
     protected function getHeaderActions(): array
     {
-        return [
-            Action::make('back')
-                ->label('Back to '.CrmMenuLabels::examResults())
-                ->url(\App\Filament\Resources\ActivitySessions\ActivitySessionResource::getUrl('index'))
-                ->color('gray'),
-        ];
+        $actions = [];
+
+        if ($this->window && CrmAccess::can(Auth::user(), CrmPermission::MarksImport)) {
+            $actions[] = Action::make('enterWholeClassMarks')
+                ->label('Enter whole class marks')
+                ->icon(Heroicon::OutlinedTableCells)
+                ->color('primary')
+                ->url(TestMarksReviewPage::getUrl([
+                    'group' => $this->window->test_key,
+                    'bulk' => 1,
+                ]));
+        }
+
+        $actions[] = Action::make('back')
+            ->label('Back to '.CrmMenuLabels::examResults())
+            ->url(\App\Filament\Resources\ActivitySessions\ActivitySessionResource::getUrl('index'))
+            ->color('gray');
+
+        return $actions;
     }
 
     public function openForTeachers(ExamWindowService $service): void

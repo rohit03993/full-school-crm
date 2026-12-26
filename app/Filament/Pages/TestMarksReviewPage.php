@@ -81,6 +81,10 @@ class TestMarksReviewPage extends Page
         }
 
         $this->whatsappTemplateId = app(ActivityMarksWhatsAppService::class)->defaultTemplate()?->id;
+
+        if (request()->query('bulk') === '1' && $this->userCanBulkEditMarks() && ! $this->marksAreLocked() && is_array($this->markSheet)) {
+            $this->startBulkEdit();
+        }
     }
 
     /**
@@ -276,7 +280,14 @@ class TestMarksReviewPage extends Page
 
             foreach ($this->markSheet['subjects'] ?? [] as $subject) {
                 $cell = \App\Support\StudentExamMarksMatrix::sheetCell($row, (string) $subject);
-                $draft[$studentId][(string) $subject] = $cell['marks'] === null ? '' : (string) $cell['marks'];
+                if (! empty($cell['has_practical'])) {
+                    $draft[$studentId][(string) $subject] = [
+                        'theory' => ($cell['theory_marks'] ?? null) === null ? '' : (string) $cell['theory_marks'],
+                        'practical' => ($cell['practical_marks'] ?? null) === null ? '' : (string) $cell['practical_marks'],
+                    ];
+                } else {
+                    $draft[$studentId][(string) $subject] = $cell['marks'] === null ? '' : (string) $cell['marks'];
+                }
             }
         }
 

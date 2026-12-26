@@ -119,6 +119,8 @@ class ActivityAttendanceService
                     [
                         'is_present' => $isPresent,
                         'marks_obtained' => $isPresent ? $score['marks_obtained'] : null,
+                        'theory_marks' => $isPresent ? $score['theory_marks'] : null,
+                        'practical_marks' => $isPresent ? $score['practical_marks'] : null,
                         'grade' => $isPresent ? $score['grade'] : null,
                         'remarks' => $isPresent ? $score['remarks'] : null,
                         'marked_by_user_id' => $staff->id,
@@ -420,9 +422,15 @@ class ActivityAttendanceService
         }
 
         if (! is_array($score)) {
-            return ['marks_obtained' => null, 'grade' => null, 'remarks' => null];
+            return ['marks_obtained' => null, 'theory_marks' => null, 'practical_marks' => null, 'grade' => null, 'remarks' => null];
         }
 
+        $theoryMarks = array_key_exists('theory_marks', $score) && filled($score['theory_marks'])
+            ? (float) $score['theory_marks']
+            : null;
+        $practicalMarks = array_key_exists('practical_marks', $score) && filled($score['practical_marks'])
+            ? (float) $score['practical_marks']
+            : null;
         $marks = filled($score['marks_obtained'] ?? null) ? (float) $score['marks_obtained'] : null;
 
         if ($marks !== null) {
@@ -440,6 +448,8 @@ class ActivityAttendanceService
 
         return [
             'marks_obtained' => $marks,
+            'theory_marks' => $theoryMarks,
+            'practical_marks' => $practicalMarks,
             'grade' => $grade,
             'remarks' => $remarks,
         ];

@@ -75,18 +75,30 @@ class ActivityMarksWhatsAppService
             ->where('attendable_type', ActivitySession::class)
             ->whereIn('attendable_id', $sessionIds)
             ->whereNotNull('marks_obtained')
-            ->get(['student_id', 'attendable_id', 'marks_obtained']);
+            ->get(['student_id', 'attendable_id', 'marks_obtained', 'theory_marks', 'practical_marks']);
+
+        $sessionMap = $sessions->keyBy('id');
 
         /** @var array<int, list<string>> $parts */
         $parts = [];
 
         foreach ($attendances as $attendance) {
+            $session = $sessionMap->get($attendance->attendable_id);
             $subject = $subjectBySession->get($attendance->attendable_id, 'Subject');
             $maxMarks = $maxMarksBySession->get($attendance->attendable_id);
             $mark = (float) $attendance->marks_obtained;
             $label = $maxMarks > 0
                 ? "{$subject}: {$mark}/{$maxMarks}"
                 : "{$subject}: {$mark}";
+
+            if ($session && (bool) $session->metadataValue('has_practical')
+                && ($attendance->theory_marks !== null || $attendance->practical_marks !== null)) {
+                $thMax = $session->metadataValue('theory_max_marks');
+                $prMax = $session->metadataValue('practical_max_marks');
+                $thPart = 'Th '.((float) ($attendance->theory_marks ?? 0)).($thMax ? "/{$thMax}" : '');
+                $prPart = 'Pr '.((float) ($attendance->practical_marks ?? 0)).($prMax ? "/{$prMax}" : '');
+                $label .= " ({$thPart} + {$prPart})";
+            }
 
             $parts[(int) $attendance->student_id][] = $label;
         }
