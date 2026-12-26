@@ -179,9 +179,7 @@
         ];
         $canvasEdges[] = ['id' => 'welcome->'.$btnId, 'from' => 'welcome', 'to' => $btnId, 'color' => '#3b82f6', 'removable' => false];
 
-        if ($bAction === 'questions') {
-            $canvasEdges[] = ['id' => $btnId.'->ending', 'from' => $btnId, 'to' => 'ending', 'color' => '#10b981', 'removable' => true];
-        } elseif ($bAction === 'menu' && $layout['children'] !== []) {
+        if ($bAction === 'menu' && $layout['children'] !== []) {
             foreach ($layout['children'] as $cIdx => $child) {
                 $childId = 'btn_'.$bIdx.'_'.$cIdx;
                 $cAction = (string) ($child['action'] ?? 'questions');
@@ -222,40 +220,11 @@
                     'height' => 112 + (count($cItems) * 28) + ($cAddAct ? 30 : 0),
                 ];
                 $canvasEdges[] = ['id' => $btnId.'->'.$childId, 'from' => $btnId, 'to' => $childId, 'color' => '#6366f1', 'removable' => false];
-                if ($cAction !== 'handoff') {
-                    $canvasEdges[] = ['id' => $childId.'->ending', 'from' => $childId, 'to' => 'ending', 'color' => '#10b981', 'removable' => true];
-                }
             }
         }
     }
 
-    $endingX = $hasSubMenus ? 1165 : 885;
-    $endingItems = array_values(array_filter([
-        filled($flowStream ?? '') ? ['label' => 'Stream: '.$flowStream, 'nodeId' => 'ending'] : null,
-        filled($flowAssignUserId ?? null) ? ['label' => 'Assign: '.($counselorOptions[$flowAssignUserId] ?? 'Counselor'), 'nodeId' => 'ending'] : null,
-        ! empty($flowNudgeEnabled) ? ['label' => 'Nudge after '.($flowNudgeMinutes ?? 30).'m', 'nodeId' => 'ending'] : null,
-    ]));
-
-    $endPos = $posFor('ending', $endingX, $centerY);
-    $canvasNodes[] = [
-        'id' => 'ending',
-        'kind' => 'ending',
-        'header' => $hasSubMenus ? '5. Save Lead in CRM' : '4. Save Lead in CRM',
-        'title' => 'Lead Created + Thank You',
-        'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatThanks ?? '')) ?: 'Thank-you message sent to parent…', 56),
-        'items' => $endingItems,
-        'addAction' => null,
-        'addLabel' => null,
-        'btnPath' => null,
-        'canIn' => true,
-        'canOut' => false,
-        'meta' => [],
-        'x' => $endPos['x'],
-        'y' => $endPos['y'],
-        'buttonIndex' => null,
-        'height' => 135 + (count($endingItems) * 28),
-    ];
-
+    $endingX = $hasSubMenus ? 895 : 610;
     $maxX = collect($canvasNodes)->max('x') ?? $endingX;
     $maxBottom = collect($canvasNodes)->map(static fn (array $n): int => (int) $n['y'] + (int) ($n['height'] ?? 160))->max() ?? $totalTreeHeight;
     $stageWidth = max($endingX + 275, $maxX + 290);
@@ -298,7 +267,7 @@
             edges: @js($canvasEdges),
             stageWidth: {{ $stageWidth }},
             stageHeight: {{ $stageHeight }},
-            zoom: 0.78,
+            zoom: 0.85,
             draggingId: null,
             wireFromId: null,
             wireCursorX: 0,
@@ -320,10 +289,23 @@
                 if (!vp || vp.clientWidth <= 0) return;
                 const zoomW = (vp.clientWidth - 36) / this.stageWidth;
                 const zoomH = (vp.clientHeight - 36) / this.stageHeight;
-                const fitted = Math.min(0.98, Math.max(0.45, +(Math.min(zoomW, zoomH)).toFixed(2)));
+                const fitted = Math.min(1, Math.max(0.55, +(Math.min(zoomW, zoomH)).toFixed(2)));
                 this.zoom = fitted;
                 vp.scrollLeft = 0;
                 vp.scrollTop = 0;
+            },
+            focusSelectedNode() {
+                const vp = this.$refs.viewport;
+                if (!vp || vp.clientWidth <= 0) return;
+                const zoomW = (vp.clientWidth - 36) / this.stageWidth;
+                const zoomH = (vp.clientHeight - 36) / this.stageHeight;
+                // Keep text readable (>= 0.78) on initial load/add, and scroll right to the active box!
+                this.zoom = Math.min(1, Math.max(0.78, +(Math.min(zoomW, zoomH)).toFixed(2)));
+                const target = this.nodes.find(n => n.id === this.selectedId);
+                if (!target) return;
+                const targetX = Math.max(0, (target.x * this.zoom) - (vp.clientWidth * 0.32));
+                const targetY = Math.max(0, (target.y * this.zoom) - (vp.clientHeight * 0.32));
+                vp.scrollTo({ left: targetX, top: targetY, behavior: 'smooth' });
             },
             startDrag(id, event) {
                 const node = this.nodes.find(n => n.id === id);
@@ -441,7 +423,7 @@
                 $wire.resetCanvasLayout();
             }
         }"
-        x-init="$nextTick(() => fitToScreen())"
+        x-init="$nextTick(() => focusSelectedNode())"
         @pointermove.window="onMove($event)"
         @pointerup.window="stopAll()"
         @pointercancel.window="stopAll()"
@@ -465,7 +447,12 @@
                 </template>
             </div>
             <div class="flex items-center gap-2 text-xs text-slate-500">
-                <span class="hidden md:inline">Click any box to edit · Drag <span class="inline-block h-2 w-2 rounded-full bg-amber-500 align-middle"></span> dots to re-wire</span>
+                <button type="button" wire:click="selectCanvasNode('ending', null, true)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
+                    ⚙ Lead &amp; Ending
+                </button>
+                <button type="button" wire:click="resetToBlankFlow" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Start Blank
+                </button>
                 @if (! $drawerOpen)
                     <button type="button" wire:click="selectCanvasNode('{{ $selectedNode }}', null, true)" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                         Edit Selected
@@ -590,6 +577,10 @@
                                 class="mt-2.5 flex w-full items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50/70 px-2 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
                                 x-text="node.addLabel"
                             ></button>
+
+                            <div x-show="node.kind === 'button_questions'" class="mt-2 flex items-center justify-center rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                                ✓ Saves Lead in CRM
+                            </div>
                         </div>
                     </div>
                 </template>

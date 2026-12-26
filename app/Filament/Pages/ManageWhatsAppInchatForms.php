@@ -1176,6 +1176,35 @@ class ManageWhatsAppInchatForms extends Page
         $this->canvasLayout = [];
     }
 
+    public function resetToBlankFlow(): void
+    {
+        $this->flowName = 'New WhatsApp flow';
+        $this->flowWord = '';
+        $this->flowKeywords = '';
+        $this->flowStream = '';
+        $this->flowAssignUserId = null;
+        $this->flowNudgeEnabled = false;
+        $this->flowWelcomeFallback = false;
+        $this->chatWelcome = 'Hello! How can we help you today?';
+        $this->chatThanks = 'Thank you! Our team will contact you shortly.';
+        $this->chatFallback = 'Please tap one of the options above.';
+        $this->canvasLayout = [];
+
+        $first = $this->blankChatButton();
+        $first['title'] = 'Option 1';
+        $first['action'] = 'questions';
+
+        $second = $this->blankChatButton();
+        $second['title'] = 'Talk to office';
+        $second['action'] = 'handoff';
+
+        $this->chatButtons = [$first, $second];
+        $this->previewButton = 0;
+        $this->previewNest = '';
+        $this->canvasSelectedNode = 'trigger';
+        $this->canvasDrawerOpen = true;
+    }
+
     public function addCanvasBlock(string $action): void
     {
         $action = in_array($action, ['questions', 'menu', 'handoff'], true) ? $action : 'questions';
