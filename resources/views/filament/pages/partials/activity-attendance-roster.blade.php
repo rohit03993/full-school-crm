@@ -104,10 +104,22 @@
             </div>
         </div>
 
-        <div class="hidden overflow-hidden rounded-2xl bg-gray-50/80 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ring-1 ring-gray-200 dark:bg-white/5 dark:text-gray-400 dark:ring-white/10 lg:grid lg:grid-cols-[minmax(0,1.4fr)_9rem_5.5rem_7rem_5rem_minmax(0,1fr)] lg:gap-3 lg:px-5">
+        @if ($hasPractical ?? false)
+            <style>
+                @media (min-width: 1024px) {
+                    .crm-marks-grid-practical {
+                        display: grid;
+                        grid-template-columns: minmax(0, 1.4fr) 9rem 11.5rem 7rem 5rem minmax(0, 1fr);
+                        gap: 0.75rem;
+                    }
+                }
+            </style>
+        @endif
+
+        <div class="hidden overflow-hidden rounded-2xl bg-gray-50/80 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ring-1 ring-gray-200 dark:bg-white/5 dark:text-gray-400 dark:ring-white/10 lg:grid {{ ($hasPractical ?? false) ? 'crm-marks-grid-practical' : 'lg:grid-cols-[minmax(0,1.4fr)_9rem_5.5rem_7rem_5rem_minmax(0,1fr)]' }} lg:gap-3 lg:px-5">
             <span>Student</span>
             <span class="text-center">Status</span>
-            <span class="text-center">Marks</span>
+            <span class="text-center">{{ ($hasPractical ?? false) ? 'Theory / Practical' : 'Marks' }}</span>
             <span class="text-center">Total</span>
             <span class="text-center">%</span>
             <span>Remarks</span>
@@ -127,40 +139,53 @@
                     <div
                         wire:key="marks-row-{{ $student->id }}"
                         x-data="{
+                            hasPractical: {{ ($hasPractical ?? false) ? 'true' : 'false' }},
                             marksObtained: @entangle('scoreMarks.'.$student->id.'.marks_obtained').live,
+                            theoryMarks: @entangle('scoreMarks.'.$student->id.'.theory_marks').live,
+                            practicalMarks: @entangle('scoreMarks.'.$student->id.'.practical_marks').live,
                             maxMarks: {{ $maxMarks ? (float) $maxMarks : 'null' }},
-                            totalLabel() {
-                                if (this.marksObtained === null || this.marksObtained === '' || ! this.maxMarks) {
-                                    return '—';
+                            effectiveMarks() {
+                                if (this.hasPractical) {
+                                    const hasTh = this.theoryMarks !== null && this.theoryMarks !== '';
+                                    const hasPr = this.practicalMarks !== null && this.practicalMarks !== '';
+                                    if (! hasTh && ! hasPr) {
+                                        return null;
+                                    }
+                                    const th = hasTh ? parseFloat(this.theoryMarks) : 0;
+                                    const pr = hasPr ? parseFloat(this.practicalMarks) : 0;
+                                    if (Number.isNaN(th) || Number.isNaN(pr)) {
+                                        return null;
+                                    }
+                                    return Math.round((th + pr) * 100) / 100;
                                 }
-
-                                const marks = parseFloat(this.marksObtained);
-
-                                if (Number.isNaN(marks)) {
+                                if (this.marksObtained === null || this.marksObtained === '') {
+                                    return null;
+                                }
+                                const m = parseFloat(this.marksObtained);
+                                return Number.isNaN(m) ? null : m;
+                            },
+                            totalLabel() {
+                                const marks = this.effectiveMarks();
+                                if (marks === null || ! this.maxMarks) {
                                     return '—';
                                 }
 
                                 return marks + ' / ' + this.maxMarks;
                             },
                             percentLabel() {
-                                if (this.marksObtained === null || this.marksObtained === '' || ! this.maxMarks) {
-                                    return '—';
-                                }
-
-                                const marks = parseFloat(this.marksObtained);
-
-                                if (Number.isNaN(marks)) {
+                                const marks = this.effectiveMarks();
+                                if (marks === null || ! this.maxMarks) {
                                     return '—';
                                 }
 
                                 const pct = (marks / this.maxMarks) * 100;
 
-                                return (Math.round(pct * 10) / 10).toString().replace(/\\.0$/, '') + '%';
+                                return (Math.round(pct * 10) / 10).toString().replace(/\.0$/, '') + '%';
                             },
                         }"
                         class="bg-white px-4 py-4 dark:bg-gray-900 sm:px-5"
                     >
-                        <div class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.4fr)_9rem_5.5rem_7rem_5rem_minmax(0,1fr)] lg:items-center lg:gap-3">
+                        <div class="flex flex-col gap-4 lg:grid {{ ($hasPractical ?? false) ? 'crm-marks-grid-practical' : 'lg:grid-cols-[minmax(0,1.4fr)_9rem_5.5rem_7rem_5rem_minmax(0,1fr)]' }} lg:items-center lg:gap-3">
                             <div class="flex min-w-0 items-center gap-3">
                                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-500/10 text-sm font-bold text-primary-700 dark:text-primary-300">
                                     {{ strtoupper(substr($student->name, 0, 1)) }}
