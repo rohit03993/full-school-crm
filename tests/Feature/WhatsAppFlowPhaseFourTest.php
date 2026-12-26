@@ -327,4 +327,50 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         $this->assertDatabaseMissing('whatsapp_inchat_forms', ['id' => $form->id]);
         $this->assertDatabaseCount('whatsapp_chat_sessions', 0);
     }
+
+    public function test_copy_questions_to_siblings_clones_only_ask_questions_siblings(): void
+    {
+        $this->configureMeta();
+        $user = $this->adminUser();
+        $this->actingAs($user);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $component = Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->set('chatButtons', [
+                [
+                    'key' => 'm1',
+                    'title' => 'Class 11th',
+                    'action' => 'menu',
+                    'buttons' => [
+                        [
+                            'key' => 's1',
+                            'title' => '11th Bio',
+                            'action' => 'questions',
+                            'questions' => [
+                                ['key' => 'q1', 'label' => 'Student Name', 'field_type' => 'short_text', 'saves_as' => 'child_name', 'is_required' => true, 'choices' => '', 'condition_rules' => []],
+                                ['key' => 'q2', 'label' => 'City', 'field_type' => 'short_text', 'saves_as' => 'city', 'is_required' => true, 'choices' => '', 'condition_rules' => []],
+                            ],
+                        ],
+                        [
+                            'key' => 's2',
+                            'title' => '11th Commerce',
+                            'action' => 'questions',
+                            'questions' => [],
+                        ],
+                        [
+                            'key' => 's3',
+                            'title' => 'Talk to Office',
+                            'action' => 'handoff',
+                            'questions' => [],
+                        ],
+                    ],
+                ],
+            ])
+            ->call('copyQuestionsToSiblings', '0.buttons.0');
+
+        $this->assertCount(2, $component->get('chatButtons.0.buttons.1.questions'));
+        $this->assertSame('City', $component->get('chatButtons.0.buttons.1.questions.1.label'));
+        $this->assertCount(0, $component->get('chatButtons.0.buttons.2.questions'));
+    }
 }

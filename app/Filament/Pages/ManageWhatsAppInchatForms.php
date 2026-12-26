@@ -1886,6 +1886,61 @@ class ManageWhatsAppInchatForms extends Page
             ->send();
     }
 
+    public function copyQuestionsToSiblings(string $sourcePath): void
+    {
+        $cleanPath = trim($sourcePath, '.');
+        $src = data_get($this->chatButtons, $cleanPath);
+
+        if (! is_array($src) || empty($src['questions']) || ! is_array($src['questions'])) {
+            return;
+        }
+
+        $parts = explode('.', $cleanPath);
+        $selfIndex = array_pop($parts);
+        $parentPath = implode('.', $parts);
+        $siblings = $parentPath === '' ? $this->chatButtons : data_get($this->chatButtons, $parentPath, []);
+
+        if (! is_array($siblings)) {
+            return;
+        }
+
+        $copiedTo = 0;
+
+        foreach ($siblings as $idx => $sibling) {
+            if ((string) $idx === (string) $selfIndex || ! is_array($sibling)) {
+                continue;
+            }
+
+            if (($sibling['action'] ?? 'questions') !== 'questions') {
+                continue;
+            }
+
+            $cloned = [];
+            foreach ($src['questions'] as $q) {
+                if (! is_array($q)) {
+                    continue;
+                }
+                $q['key'] = uniqid('cq', true);
+                unset($q['id']);
+                $cloned[] = $q;
+            }
+
+            $siblings[$idx]['questions'] = $cloned;
+            $copiedTo++;
+        }
+
+        if ($parentPath === '') {
+            $this->chatButtons = $siblings;
+        } else {
+            data_set($this->chatButtons, $parentPath, $siblings);
+        }
+
+        Notification::make()
+            ->title($copiedTo > 0 ? 'Copied questions to '.$copiedTo.' sibling '.($copiedTo === 1 ? 'option' : 'options') : 'No other Ask-Questions options here')
+            ->success()
+            ->send();
+    }
+
     public function simTapOption(string $path): void
     {
         if ($this->simDone) {

@@ -785,7 +785,10 @@
                     @else
                         <div class="space-y-2.5">
                             <div class="flex flex-wrap items-center justify-between gap-1">
-                                <span class="text-xs font-bold text-slate-800">Questions ({{ count($activeBtn['questions'] ?? []) }})</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-slate-800">Questions ({{ count($activeBtn['questions'] ?? []) }})</span>
+                                    <button type="button" wire:click="copyQuestionsToSiblings('{{ $btnPath }}')" title="Copy these questions to other Ask-Questions options in this same menu" class="text-[10px] font-bold text-indigo-700 hover:underline">Copy to siblings</button>
+                                </div>
                                 <div class="flex flex-wrap gap-1">
                                     <button type="button" wire:click="addLeadQuestion('{{ $btnPath }}', 'child_name')" class="rounded border border-slate-200 px-2 py-0.5 text-[11px] font-medium hover:bg-slate-50">+ Name</button>
                                     <button type="button" wire:click="addLeadQuestion('{{ $btnPath }}', 'mobile')" class="rounded border border-slate-200 px-2 py-0.5 text-[11px] font-medium hover:bg-slate-50">+ Mobile</button>
