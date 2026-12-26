@@ -1837,6 +1837,55 @@ class ManageWhatsAppInchatForms extends Page
             ->send();
     }
 
+    public function applyLocationToAllButtons(string $sourcePath): void
+    {
+        $src = data_get($this->chatButtons, trim($sourcePath, '.'));
+
+        if (! is_array($src)) {
+            return;
+        }
+
+        $name = trim((string) ($src['location_name'] ?? ''));
+        $address = trim((string) ($src['location_address'] ?? ''));
+        $lat = trim((string) ($src['location_lat'] ?? ''));
+        $lng = trim((string) ($src['location_lng'] ?? ''));
+
+        if ($name === '' || $lat === '' || $lng === '') {
+            Notification::make()
+                ->title('Enter Place name, Latitude, and Longitude first')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $apply = static function (array &$buttons) use (&$apply, $name, $address, $lat, $lng): void {
+            foreach ($buttons as &$btn) {
+                if (! is_array($btn)) {
+                    continue;
+                }
+
+                $btn['location_name'] = $name;
+                $btn['location_address'] = $address;
+                $btn['location_lat'] = $lat;
+                $btn['location_lng'] = $lng;
+
+                if (is_array($btn['buttons'] ?? null) && $btn['buttons'] !== []) {
+                    $apply($btn['buttons']);
+                }
+            }
+        };
+
+        $buttons = $this->chatButtons;
+        $apply($buttons);
+        $this->chatButtons = $buttons;
+
+        Notification::make()
+            ->title('Campus location applied to all options')
+            ->success()
+            ->send();
+    }
+
     public function simTapOption(string $path): void
     {
         if ($this->simDone) {

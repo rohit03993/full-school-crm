@@ -673,22 +673,20 @@
                         </select>
                         <p class="mt-1 text-[11px] text-slate-400">Assigns completed leads from this flow straight to this staff member.</p>
                     </div>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div x-data="{ nudgeOn: @entangle('flowNudgeEnabled').live }" class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                         <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                            <input type="checkbox" wire:model.live="flowNudgeEnabled" class="rounded border-slate-300 text-amber-600" />
+                            <input type="checkbox" x-model="nudgeOn" class="rounded border-slate-300 text-amber-600" />
                             <span>Send 1-time drop-off nudge if unfinished</span>
                         </label>
-                        @if ($flowNudgeEnabled ?? false)
-                            <div class="mt-2.5 space-y-2">
-                                <select wire:model.live="flowNudgeMinutes" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
-                                    <option value="15">After 15 minutes</option>
-                                    <option value="30">After 30 minutes (recommended)</option>
-                                    <option value="60">After 1 hour</option>
-                                    <option value="120">After 2 hours</option>
-                                </select>
-                                <input type="text" wire:model.live.debounce.300ms="flowNudgeMessage" placeholder="Optional nudge message..." class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
-                            </div>
-                        @endif
+                        <div x-show="nudgeOn" x-cloak class="mt-2.5 space-y-2">
+                            <select wire:model.live="flowNudgeMinutes" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                                <option value="15">After 15 minutes</option>
+                                <option value="30">After 30 minutes (recommended)</option>
+                                <option value="60">After 1 hour</option>
+                                <option value="120">After 2 hours</option>
+                            </select>
+                            <input type="text" wire:model.blur="flowNudgeMessage" placeholder="Optional nudge message..." class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+                        </div>
                     </div>
                 @elseif ($activeBtn !== null && $btnPath !== null)
                     <div>
@@ -918,12 +916,15 @@
                             @endif
                         </div>
                         <div class="border-t border-slate-200 pt-2">
-                            <span class="block text-[11px] font-semibold text-slate-700">Google Maps Location Pin</span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="block text-[11px] font-semibold text-slate-700">Google Maps Location Pin</span>
+                                <button type="button" wire:click="applyLocationToAllButtons('{{ $btnPath }}')" class="text-[10px] font-bold text-indigo-700 hover:underline">Apply to all options</button>
+                            </div>
                             <div class="mt-1 grid grid-cols-2 gap-1.5">
-                                <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.location_name" placeholder="Place name" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
-                                <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.location_address" placeholder="Address" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
-                                <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.location_lat" placeholder="Latitude (27.17)" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
-                                <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.location_lng" placeholder="Longitude (78.00)" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                <input type="text" wire:model.blur="chatButtons.{{ $btnPath }}.location_name" placeholder="Place name" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                <input type="text" wire:model.blur="chatButtons.{{ $btnPath }}.location_address" placeholder="Address" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                <input type="text" wire:model.blur="chatButtons.{{ $btnPath }}.location_lat" placeholder="Latitude (27.17)" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                <input type="text" wire:model.blur="chatButtons.{{ $btnPath }}.location_lng" placeholder="Longitude (78.00)" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
                             </div>
                         </div>
                     </div>
