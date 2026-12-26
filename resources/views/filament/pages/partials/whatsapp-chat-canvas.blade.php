@@ -450,8 +450,8 @@
                 <button type="button" wire:click="selectCanvasNode('ending', null, true)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
                     ⚙ Lead &amp; Ending
                 </button>
-                <button type="button" wire:click="resetToBlankFlow" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                    Start Blank
+                <button type="button" wire:click="loadCoachingSample" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Load Sample
                 </button>
                 @if (! $drawerOpen)
                     <button type="button" wire:click="selectCanvasNode('{{ $selectedNode }}', null, true)" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
@@ -635,9 +635,9 @@
             <div class="flex-1 space-y-4 overflow-y-auto p-4">
                 @if ($selectedNode === 'trigger')
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700">Trigger word (1 word)</label>
-                        <input type="text" wire:model.live.debounce.300ms="flowWord" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="admission" />
-                        <p class="mt-1 text-[11px] text-slate-400">Matches when a parent types this word or taps a template Quick Reply with this word.</p>
+                        <label class="block text-xs font-semibold text-slate-700">Trigger word or phrase</label>
+                        <input type="text" wire:model.live.debounce.300ms="flowWord" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. admission or I want admission in IIT JEE" />
+                        <p class="mt-1 text-[11px] text-slate-400">Matches when a parent types this word/phrase or taps a template Quick Reply with it.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Name for your team</label>

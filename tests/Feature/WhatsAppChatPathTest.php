@@ -286,6 +286,7 @@ class WhatsAppChatPathTest extends TestCase
             ->assertSee('Offline')
             ->assertDontSee('Campus visit')
             ->call('startNewFlow')
+            ->call('loadCoachingSample')
             ->assertSee('+ Add Block:')
             ->assertSee('+ Ask Questions')
             ->call('selectCanvasNode', 'btn_0_0')

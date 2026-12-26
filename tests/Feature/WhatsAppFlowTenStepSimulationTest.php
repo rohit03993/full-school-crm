@@ -66,6 +66,7 @@ class WhatsAppFlowTenStepSimulationTest extends TestCase
         // Build a fresh multi-branch flow from scratch using only Visual Flow Builder actions
         $component = Livewire::test(ManageWhatsAppInchatForms::class)
             ->call('startNewFlow')
+            ->call('loadCoachingSample')
             ->set('flowWord', 'sim2027')
             ->set('flowName', '10-Step Coaching Flow')
             ->set('flowKeywords', 'simulation, demo2027')

@@ -64,8 +64,8 @@ class WhatsAppInchatFormService
             return ['status' => 'failed', 'error' => 'Choose who this form is for.'];
         }
 
-        if ($word === '' || ! preg_match('/^[a-z][a-z0-9]{0,19}$/', $word)) {
-            return ['status' => 'failed', 'error' => 'The word must be one word, using letters and numbers.'];
+        if ($word === '' || ! preg_match('/^[a-z0-9][a-z0-9 _,-]{0,79}$/', $word)) {
+            return ['status' => 'failed', 'error' => 'Enter a trigger word or phrase using letters, numbers, and spaces.'];
         }
 
         if ($word === 'visit') {
@@ -396,7 +396,7 @@ class WhatsAppInchatFormService
 
     public function normalizeWord(string $text): string
     {
-        $text = mb_strtolower(trim($text));
+        $text = preg_replace('/\s+/', ' ', mb_strtolower(trim($text))) ?? '';
 
         return trim($text, " \t\n\r\0\x0B.!?");
     }
@@ -832,8 +832,8 @@ class WhatsAppInchatFormService
             return ['status' => 'failed', 'error' => 'Type a name for the chat.'];
         }
 
-        if ($word === '' || ! preg_match('/^[a-z][a-z0-9]{0,19}$/', $word)) {
-            return ['status' => 'failed', 'error' => 'The word must be one word, using letters and numbers.'];
+        if ($word === '' || ! preg_match('/^[a-z0-9][a-z0-9 _,-]{0,79}$/', $word)) {
+            return ['status' => 'failed', 'error' => 'Enter a trigger word or phrase using letters, numbers, and spaces.'];
         }
 
         if ($word === 'visit') {

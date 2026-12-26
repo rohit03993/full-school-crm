@@ -267,6 +267,18 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
 
         Livewire::test(ManageWhatsAppInchatForms::class)
             ->call('startNewFlow')
+            ->assertCount('chatButtons', 2)
+            ->set('flowWord', 'I want admission in IIT JEE or NEET')
+            ->set('flowName', 'Phrase Trigger Flow')
+            ->call('publish')
+            ->assertHasNoErrors();
+
+        $phraseForm = WhatsAppInchatForm::query()->where('trigger_word', 'i want admission in iit jee or neet')->first();
+        $this->assertNotNull($phraseForm);
+
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->call('loadCoachingSample')
             ->call('selectCanvasNode', 'btn_0_2', 0, true)
             ->assertSet('canvasDrawerOpen', true)
             ->assertSet('canvasSelectedNode', 'btn_0_2')

@@ -162,12 +162,19 @@ class ManageWhatsAppInchatForms extends Page
         $this->editingVisit = false;
         $this->editingChat = true;
         $this->builderView = 'canvas';
-        $this->canvasSelectedNode = 'trigger';
         $this->editingId = null;
         $this->editingName = '';
         $this->showEditor = true;
-        $this->fillChat($this->freshChat());
+        $this->resetToBlankFlow();
         $this->focusEditor();
+    }
+
+    public function loadCoachingSample(): void
+    {
+        $this->canvasLayout = [];
+        $this->fillChat($this->admissionChatState());
+        $this->canvasSelectedNode = 'welcome';
+        $this->canvasDrawerOpen = false;
     }
 
     public function openFlow(string $key): void
