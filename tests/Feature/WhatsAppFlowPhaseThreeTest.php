@@ -255,4 +255,27 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
                 && count((array) data_get($data, 'interactive.action.sections.0.rows', [])) === 5;
         });
     }
+
+    public function test_delete_sub_button_and_clear_video_attachment_reset_drawer_cleanly(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value, 'web');
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->call('selectCanvasNode', 'btn_0_2', 0, true)
+            ->assertSet('canvasDrawerOpen', true)
+            ->assertSet('canvasSelectedNode', 'btn_0_2')
+            ->call('removeNextButton', '0', 2)
+            ->assertSet('canvasDrawerOpen', false)
+            ->assertSet('canvasSelectedNode', 'btn_0')
+            ->set('chatButtons.0.video_name', 'tour.mp4')
+            ->call('clearButtonFile', '0', 'video')
+            ->assertSet('chatButtons.0.video_name', '')
+            ->assertSet('chatButtons.0.video_clear', true);
+    }
 }

@@ -602,7 +602,10 @@
 
     {{-- Slide-Over Node Editor Drawer (Opens ONLY when clicking a box) --}}
     @if ($drawerOpen)
-        <div class="absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[420px]">
+        <div
+            wire:key="drawer-{{ $selectedNode }}-{{ count($buttons) }}-{{ count($activeBtn['buttons'] ?? []) }}"
+            class="absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[420px]"
+        >
             <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
                 <div>
                     <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
@@ -671,6 +674,9 @@
                             <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
                                 <input type="text" maxlength="20" wire:model.live.debounce.300ms="chatButtons.{{ $bIdx }}.title" class="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium" placeholder="Button {{ $bIdx + 1 }}" />
                                 <button type="button" wire:click="selectCanvasNode('btn_{{ $bIdx }}', {{ $bIdx }}, true)" class="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800">Edit →</button>
+                                @if (count($buttons) > 1)
+                                    <button type="button" wire:click="removeChatButton({{ $bIdx }})" title="Delete option" class="rounded px-1.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">×</button>
+                                @endif
                             </div>
                         @endforeach
                     </div>

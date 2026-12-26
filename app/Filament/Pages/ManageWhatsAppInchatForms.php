@@ -243,7 +243,13 @@ class ManageWhatsAppInchatForms extends Page
 
     public function removeChatButton(int $index): void
     {
-        if (! isset($this->chatButtons[$index]) || count($this->chatButtons) <= 1) {
+        if (! isset($this->chatButtons[$index])) {
+            return;
+        }
+
+        if (count($this->chatButtons) <= 1) {
+            Notification::make()->title('Welcome Message needs at least 1 option.')->warning()->send();
+
             return;
         }
 
@@ -253,6 +259,9 @@ class ManageWhatsAppInchatForms extends Page
         if ($this->previewButton >= count($this->chatButtons)) {
             $this->previewButton = max(0, count($this->chatButtons) - 1);
         }
+
+        $this->canvasSelectedNode = 'welcome';
+        $this->canvasDrawerOpen = false;
     }
 
     public function previewChatButton(int $index): void
@@ -313,19 +322,33 @@ class ManageWhatsAppInchatForms extends Page
 
     public function removeNextButton(string $path, int $index): void
     {
+        $path = trim($path, '.');
         $buttons = data_get($this->chatButtons, $path.'.buttons', []);
 
         if (! is_array($buttons) || ! isset($buttons[$index])) {
             return;
         }
 
+        if (count($buttons) <= 1) {
+            Notification::make()
+                ->title('A Sub-Menu needs at least 1 option')
+                ->body('Change the parent button action to "Ask questions" or "Office handoff" instead.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         unset($buttons[$index]);
         data_set($this->chatButtons, $path.'.buttons', array_values($buttons));
+
+        $this->canvasSelectedNode = 'btn_'.str_replace('.buttons.', '_', $path);
+        $this->canvasDrawerOpen = false;
     }
 
     public function clearButtonFile(string $path, string $kind): void
     {
-        if (! in_array($kind, ['image', 'document'], true)) {
+        if (! in_array($kind, ['image', 'document', 'video'], true)) {
             return;
         }
 
