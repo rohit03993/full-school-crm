@@ -2040,6 +2040,40 @@ class ManageWhatsAppInchatForms extends Page
             $questions = data_get($this->simFlowButtons, $this->simActiveButtonPath.'.questions', []);
             $current = is_array($questions) ? ($questions[$this->simQuestionIndex] ?? null) : null;
 
+            if (is_array($current)) {
+                $qType = (string) ($current['field_type'] ?? 'short_text');
+
+                if ($qType === 'mobile') {
+                    $digits = preg_replace('/\D+/', '', $text) ?? '';
+                    if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+                        $digits = substr($digits, 2);
+                    }
+                    if (strlen($digits) !== 10) {
+                        $this->simMessages[] = ['from' => 'bot', 'text' => 'Please enter a valid 10-digit mobile number.', 'badges' => ['Validation']];
+                        $this->simAskCurrentQuestion();
+
+                        return;
+                    }
+                } elseif ($qType === 'choices' && filled($current['choices'] ?? null)) {
+                    $choices = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) $current['choices']) ?: [])));
+                    if ($choices !== []) {
+                        $matchedChoice = false;
+                        foreach ($choices as $cIdx => $choice) {
+                            if (mb_strtolower($text) === mb_strtolower($choice) || $text === (string) ($cIdx + 1)) {
+                                $matchedChoice = true;
+                                break;
+                            }
+                        }
+                        if (! $matchedChoice) {
+                            $this->simMessages[] = ['from' => 'bot', 'text' => 'Please choose one of: '.implode(', ', $choices), 'badges' => ['Validation']];
+                            $this->simAskCurrentQuestion();
+
+                            return;
+                        }
+                    }
+                }
+            }
+
             if (is_array($current) && is_array($current['condition_rules'] ?? null) && $current['condition_rules'] !== []) {
                 $matched = app(WhatsAppChatPathService::class)->matchConditionRule($current['condition_rules'], $text);
 

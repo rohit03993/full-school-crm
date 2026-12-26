@@ -845,6 +845,7 @@
                                             <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500">If / Else Rules</span>
                                             <button type="button" wire:click="addQuestionConditionRule('{{ $btnPath }}', {{ $qIdx }})" class="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100">+ Add Rule</button>
                                         </div>
+                                        <p class="mt-0.5 text-[10px] text-slate-400">When a rule matches, it saves the lead so far, skips remaining questions, and replies or jumps.</p>
                                         @foreach (($q['condition_rules'] ?? []) as $rIdx => $rule)
                                             <div wire:key="qrule-{{ $btnPath }}-{{ $qIdx }}-{{ $rIdx }}" class="mt-1.5 space-y-1.5 rounded-lg border border-indigo-200 bg-white p-2">
                                                 <div class="grid grid-cols-2 gap-1.5">

@@ -372,5 +372,18 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         $this->assertCount(2, $component->get('chatButtons.0.buttons.1.questions'));
         $this->assertSame('City', $component->get('chatButtons.0.buttons.1.questions.1.label'));
         $this->assertCount(0, $component->get('chatButtons.0.buttons.2.questions'));
+
+        // Verify simulator rejects invalid 10-digit mobile and accepts valid 10-digit mobile
+        $component->set('chatButtons.0.buttons.0.questions.0.field_type', 'mobile')
+            ->call('openSimulator')
+            ->call('simTapOption', '0')
+            ->call('simTapOption', '0.buttons.0')
+            ->set('simInput', '12345')
+            ->call('simSendText')
+            ->assertSet('simQuestionIndex', 0);
+
+        $component->set('simInput', '9876543210')
+            ->call('simSendText')
+            ->assertSet('simQuestionIndex', 1);
     }
 }
