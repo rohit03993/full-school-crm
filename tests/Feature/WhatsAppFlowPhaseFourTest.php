@@ -310,6 +310,8 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         ]);
 
         $component = Livewire::test(ManageWhatsAppInchatForms::class)
+            ->assertSee('AI Flow Prompt')
+            ->assertSee('Download .txt')
             ->call('openFlow', 'form_'.$form->id)
             ->assertSee('Delete replies (1)')
             ->call('deleteFlow', $form->id);

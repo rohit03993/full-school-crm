@@ -776,6 +776,7 @@
             @endif
         </section>
     @else
+        <div x-data="{ openAiPrompt: false, copied: false }">
         <div class="crm-flow__hero">
             <div>
                 <p class="crm-flow__hero-kicker">WhatsApp automated chats</p>
@@ -787,6 +788,13 @@
                     <button type="button" wire:click="$set('listFilter', 'on')" class="{{ $filter === 'on' ? 'is-on' : '' }}">On</button>
                     <button type="button" wire:click="$set('listFilter', 'off')" class="{{ $filter === 'off' ? 'is-on' : '' }}">Off</button>
                 </div>
+                <button
+                    type="button"
+                    @click="openAiPrompt = true; copied = false"
+                    style="border:1px solid rgba(255,255,255,0.28); background:rgba(255,255,255,0.12); color:#ffffff; border-radius:0.7rem; padding:0.55rem 0.9rem; font-size:0.8rem; font-weight:700; cursor:pointer; white-space:nowrap;"
+                >
+                    AI Flow Prompt
+                </button>
                 <button type="button" wire:click="startNewFlow" class="crm-flow__btn">+ New flow</button>
             </div>
         </div>
@@ -829,6 +837,106 @@
             </div>
         @endif
         <div id="flow-editor"></div>
+        <div
+            x-show="openAiPrompt"
+            x-cloak
+            style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,0.55); padding:16px;"
+            @click.self="openAiPrompt = false"
+            @keydown.escape.window="openAiPrompt = false"
+        >
+            <div style="width:100%; max-width:640px; overflow:hidden; border-radius:16px; border:1px solid #e2e8f0; background:#ffffff; box-shadow:0 25px 50px -12px rgba(15,23,42,0.35);">
+                <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; background:#f8fafc; padding:14px 20px;">
+                    <div>
+                        <h3 style="margin:0; font-size:15px; font-weight:700; color:#0f172a;">AI Flow Builder Prompt (.txt)</h3>
+                        <p style="margin:3px 0 0; font-size:12px; color:#475569;">Paste this into ChatGPT, Gemini, or any AI — it will ask what flow you want and design it to fit this CRM.</p>
+                    </div>
+                    <button type="button" @click="openAiPrompt = false" style="border:0; border-radius:8px; background:#e2e8f0; padding:4px 10px; font-size:12px; font-weight:700; color:#334155; cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:16px 20px;">
+                    <textarea
+                        x-ref="aiPromptBox"
+                        readonly
+                        rows="15"
+                        style="width:100%; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; padding:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; line-height:1.5; color:#0f172a; resize:vertical;"
+                    >You are an expert WhatsApp Flow Architect for our Coaching / Education CRM Flow Builder.
+
+FIRST STEP (IMPORTANT):
+Before generating any flow, ask me 3 short questions to understand what I want:
+1. What is the goal of this flow? (e.g., IIT-JEE/NEET Admission, Scholarship Test, Campus Visit, Fee Enquiry)
+2. Who is the target audience / classes? (e.g., Class 9-12, Droppers, Parents)
+3. Should it capture a CRM lead, send brochures/videos, or connect to another existing flow?
+
+Once I reply, design the complete WhatsApp flow strictly following our CRM Flow Builder rules below:
+
+=== CRM FLOW BUILDER FRAMEWORK RULES ===
+1. STEP 1 - TRIGGER
+   - Flow Name: max 80 chars.
+   - Trigger Word/Phrase: max 80 chars (unique short code or phrase).
+   - "Or contains" Keywords: comma-separated words/phrases (max 500 chars) that auto-start the flow when found in a parent's message.
+   - Auto-Welcome toggle: optional for brand-new contacts (24h cooldown).
+
+2. STEP 2 - WELCOME & OPTIONS
+   - Welcome Message: max 500 chars.
+   - Fallback Message: max 300 chars (sent if parent types instead of tapping).
+   - Options: 1 to 10 options. Each button label MUST be <= 20 characters.
+   - Format is automatic: 1-3 options = Reply Buttons; 4-10 options = Interactive List.
+
+3. STEP 3 - BUTTON ACTIONS (pick 1 per option)
+   A) Ask questions and save a lead (up to 20 questions per path):
+      - Question Types: Short answer | Longer note | 10-digit mobile | Date | Buttons / List (up to 10 choices) | Course list
+      - Required: Yes / No
+      - CRM "Saves as" field: Student name | Mobile | Parent name | Class | School | City | Preferred visit date | Chat notes
+      - Optional "If / Else Rules" (up to 5 per question):
+        Operators: Number >=, Number <=, Number >, Number <, Equals (=), Contains text, Does not contain
+        Action on match: Send custom reply OR Jump to another Flow (after saving lead)
+   B) Open sub-buttons (Sub-Menu):
+      - Menu message (max 500 chars) + up to 10 sub-buttons (each <= 20 chars).
+      - Each sub-button can ask up to 20 questions or do Office handoff.
+   C) Jump to another Flow:
+      - Connects directly to another flow (great for modular flows).
+   D) Office handoff:
+      - Sends one final message and stops the bot for human reply.
+
+4. ATTACHMENTS & LOCATION PIN (optional per button/sub-button)
+   - Photo (JPG/PNG, max 5 MB), Video (MP4, max 16 MB), PDF Brochure (max 12 MB), Google Maps Pin (Place name, Address, Lat, Lng).
+
+5. STEP 4 - CRM & IDLE REMINDER
+   - Thank-you message (max 300 chars)
+   - Tag Lead Stream (e.g. JEE, NEET, Foundation) & Auto-assign Counselor
+   - Optional 1-time Drop-off Nudge (15m / 30m / 1h / 2h + custom message)
+
+OUTPUT FORMAT:
+Present the final flow clearly in Step 1 -> Step 2 -> Step 3 -> Step 4 order so I can copy-paste every field directly into the CRM Flow Builder. Check every button label to guarantee it is <= 20 characters.</textarea>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #e2e8f0; background:#f8fafc; padding:12px 20px;">
+                    <span style="font-size:11px; color:#64748b;" x-text="copied ? 'Copied to clipboard! Paste it into ChatGPT or Gemini.' : 'Shareable with any AI or marketing team member.'"></span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button
+                            type="button"
+                            @click="
+                                const blob = new Blob([$refs.aiPromptBox.value], { type: 'text/plain;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = 'whatsapp-flow-ai-prompt.txt';
+                                a.click();
+                                URL.revokeObjectURL(url);
+                            "
+                            style="border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; padding:8px 14px; font-size:12px; font-weight:700; color:#0f172a; cursor:pointer;"
+                        >
+                            Download .txt
+                        </button>
+                        <button
+                            type="button"
+                            @click="navigator.clipboard.writeText($refs.aiPromptBox.value); copied = true; setTimeout(() => copied = false, 2500)"
+                            style="border:0; border-radius:10px; background:#0f172a; padding:8px 16px; font-size:12px; font-weight:700; color:#ffffff; cursor:pointer;"
+                            x-text="copied ? 'Copied!' : 'Copy Prompt'"
+                        ></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
     @endif
 </div>
 @endif
