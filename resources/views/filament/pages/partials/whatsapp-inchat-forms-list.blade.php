@@ -837,9 +837,8 @@
             </div>
         @endif
         <div id="flow-editor"></div>
+        <template x-if="openAiPrompt">
         <div
-            x-show="openAiPrompt"
-            x-cloak
             style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,0.55); padding:16px;"
             @click.self="openAiPrompt = false"
             @keydown.escape.window="openAiPrompt = false"
@@ -858,55 +857,58 @@
                         readonly
                         rows="15"
                         style="width:100%; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; padding:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; line-height:1.5; color:#0f172a; resize:vertical;"
-                    >You are an expert WhatsApp Flow Architect for our Coaching / Education CRM Flow Builder.
+                    >You are an expert WhatsApp Flow Architect for an Indian School & Coaching Institute CRM (IIT-JEE, NEET, Foundation, Boards, and K-12 School Admissions).
 
-FIRST STEP (IMPORTANT):
-Before generating any flow, ask me 3 short questions to understand what I want:
-1. What is the goal of this flow? (e.g., IIT-JEE/NEET Admission, Scholarship Test, Campus Visit, Fee Enquiry)
-2. Who is the target audience / classes? (e.g., Class 9-12, Droppers, Parents)
-3. Should it capture a CRM lead, send brochures/videos, or connect to another existing flow?
+FIRST STEP (IMPORTANT - ALWAYS ASK BEFORE BUILDING):
+Do NOT generate the flow yet. First, ask me these 4 quick questions in plain simple language:
+1. Is this flow for a School (e.g. Nursery-12th Admission, Campus Visit, Fee Structure) or a Coaching Institute (e.g. IIT-JEE, NEET, Foundation, Scholarship Test, Dropper Batch)?
+2. Which classes / batches / streams should be shown as options (e.g. Class 11, Class 12, Dropper, CBSE/ICSE)?
+3. What should the bot collect or send? (e.g. Student Name, Mobile, Marks %, PDF Brochure, Campus Video, Google Maps Location Pin, or Counselor Handoff)
+4. Do you want any smart If/Else routing (e.g. Marks >= 90% -> Toppers Scholarship Batch), Lead Stream tag, Counselor auto-assign, or Idle Drop-off Nudge?
 
-Once I reply, design the complete WhatsApp flow strictly following our CRM Flow Builder rules below:
+Once I answer, design a complete, high-converting WhatsApp flow strictly following our CRM Flow Builder framework below:
 
 === CRM FLOW BUILDER FRAMEWORK RULES ===
-1. STEP 1 - TRIGGER
-   - Flow Name: max 80 chars.
-   - Trigger Word/Phrase: max 80 chars (unique short code or phrase).
-   - "Or contains" Keywords: comma-separated words/phrases (max 500 chars) that auto-start the flow when found in a parent's message.
-   - Auto-Welcome toggle: optional for brand-new contacts (24h cooldown).
+1. STEP 1 - TRIGGER (When Parent Messages)
+   - Flow Name: max 80 chars (e.g. "IIT-JEE Admission 2027").
+   - Trigger Word/Phrase: max 80 chars (unique short code like "jee2027" or phrase).
+   - "Or contains" Keywords: comma-separated words/phrases (max 500 chars, e.g. "iit jee, jee coaching, jee fees").
+   - Auto-Welcome toggle: Yes/No (sends automatically to brand-new contacts on first message, 24h cooldown).
 
 2. STEP 2 - WELCOME & OPTIONS
-   - Welcome Message: max 500 chars.
-   - Fallback Message: max 300 chars (sent if parent types instead of tapping).
-   - Options: 1 to 10 options. Each button label MUST be <= 20 characters.
+   - Welcome Message: max 500 chars (warm, clear greeting).
+   - Fallback Message: max 300 chars (sent if parent types instead of tapping an option).
+   - Options: 1 to 10 options. EVERY button label MUST be <= 20 characters (strict WhatsApp limit - verify character count!).
    - Format is automatic: 1-3 options = Reply Buttons; 4-10 options = Interactive List.
 
-3. STEP 3 - BUTTON ACTIONS (pick 1 per option)
+3. STEP 3 - BUTTON ACTIONS (choose 1 per option)
    A) Ask questions and save a lead (up to 20 questions per path):
       - Question Types: Short answer | Longer note | 10-digit mobile | Date | Buttons / List (up to 10 choices) | Course list
       - Required: Yes / No
       - CRM "Saves as" field: Student name | Mobile | Parent name | Class | School | City | Preferred visit date | Chat notes
-      - Optional "If / Else Rules" (up to 5 per question):
+      - Optional "If / Else Rules" (up to 5 rules per question):
         Operators: Number >=, Number <=, Number >, Number <, Equals (=), Contains text, Does not contain
-        Action on match: Send custom reply OR Jump to another Flow (after saving lead)
+        Action on match: Send custom reply OR Jump to another Flow (saves lead first, then replies/jumps)
+        Example: If "Last Exam %" >= 90 -> Send "Congrats! You qualify for 75% Toppers Scholarship!"
    B) Open sub-buttons (Sub-Menu):
       - Menu message (max 500 chars) + up to 10 sub-buttons (each <= 20 chars).
       - Each sub-button can ask up to 20 questions or do Office handoff.
    C) Jump to another Flow:
-      - Connects directly to another flow (great for modular flows).
+      - Connects directly to another flow (e.g. "IIT-JEE" button jumps to "JEE Foundation 2027" flow).
    D) Office handoff:
-      - Sends one final message and stops the bot for human reply.
+      - Sends one final message (e.g. "Please wait, our senior counselor will reply shortly.") and notifies staff in WhatsApp Inbox.
 
 4. ATTACHMENTS & LOCATION PIN (optional per button/sub-button)
    - Photo (JPG/PNG, max 5 MB), Video (MP4, max 16 MB), PDF Brochure (max 12 MB), Google Maps Pin (Place name, Address, Lat, Lng).
 
-5. STEP 4 - CRM & IDLE REMINDER
+5. STEP 4 - LEAD SETTINGS & IDLE REMINDER
    - Thank-you message (max 300 chars)
-   - Tag Lead Stream (e.g. JEE, NEET, Foundation) & Auto-assign Counselor
-   - Optional 1-time Drop-off Nudge (15m / 30m / 1h / 2h + custom message)
+   - Tag Lead Stream (e.g. JEE, NEET, Foundation, School Admission)
+   - Auto-assign Counselor (specific staff member or Unassigned queue)
+   - 1-time Drop-off Nudge if parent stops mid-flow: 15 mins / 30 mins / 1 hour / 2 hours + optional custom nudge message.
 
 OUTPUT FORMAT:
-Present the final flow clearly in Step 1 -> Step 2 -> Step 3 -> Step 4 order so I can copy-paste every field directly into the CRM Flow Builder. Check every button label to guarantee it is <= 20 characters.</textarea>
+Present the final flow clearly in Step 1 -> Step 2 -> Step 3 -> Step 4 order so I can copy-paste every field directly into the CRM Flow Builder. Double-check that EVERY button and sub-button title is <= 20 characters.</textarea>
                 </div>
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #e2e8f0; background:#f8fafc; padding:12px 20px;">
                     <span style="font-size:11px; color:#64748b;" x-text="copied ? 'Copied to clipboard! Paste it into ChatGPT or Gemini.' : 'Shareable with any AI or marketing team member.'"></span>
@@ -936,6 +938,7 @@ Present the final flow clearly in Step 1 -> Step 2 -> Step 3 -> Step 4 order so 
                 </div>
             </div>
         </div>
+        </template>
         </div>
     @endif
 </div>
