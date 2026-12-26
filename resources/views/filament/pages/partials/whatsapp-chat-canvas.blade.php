@@ -170,6 +170,12 @@
             $addLbl = '+ Add Question';
         }
 
+        $statsMap = is_array($buttonStats ?? null) ? $buttonStats : [];
+        $btnStat = isset($btn['id']) ? ($statsMap[(int) $btn['id']] ?? null) : null;
+        $btnStatsLabel = ($btnStat && ($btnStat['taps'] ?? 0) > 0)
+            ? $btnStat['taps'].' '.($btnStat['taps'] === 1 ? 'tap' : 'taps').' · '.$btnStat['done'].' done'
+            : null;
+
         $btnPos = $posFor($btnId, 590, $layout['midY']);
         $canvasNodes[] = [
             'id' => $btnId,
@@ -183,6 +189,7 @@
             'btnPath' => (string) $bIdx,
             'canIn' => true,
             'canOut' => $bAction === 'menu',
+            'statsLabel' => $btnStatsLabel,
             'meta' => $mediaTagsFor($btn),
             'x' => $btnPos['x'],
             'y' => $btnPos['y'],
@@ -217,6 +224,11 @@
                 $cAddAct = $cAction === 'questions' ? 'addChatQuestion' : null;
                 $cAddLbl = $cAction === 'questions' ? '+ Add Question' : null;
 
+                $cStat = isset($child['id']) ? ($statsMap[(int) $child['id']] ?? null) : null;
+                $cStatsLabel = ($cStat && ($cStat['taps'] ?? 0) > 0)
+                    ? $cStat['taps'].' '.($cStat['taps'] === 1 ? 'tap' : 'taps').' · '.$cStat['done'].' done'
+                    : null;
+
                 $childPos = $posFor($childId, 875, $layout['topY'] + ($cIdx * 225));
                 $canvasNodes[] = [
                     'id' => $childId,
@@ -230,6 +242,7 @@
                     'btnPath' => $cPath,
                     'canIn' => true,
                     'canOut' => false,
+                    'statsLabel' => $cStatsLabel,
                     'meta' => $mediaTagsFor($child),
                     'x' => $childPos['x'],
                     'y' => $childPos['y'],
@@ -525,6 +538,7 @@
                             <div x-show="node.kind === 'button_questions'" class="mt-2 flex items-center justify-center rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
                                 ✓ Saves Lead in CRM
                             </div>
+                            <div x-show="node.statsLabel" class="mt-1.5 flex items-center justify-center rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700" x-text="node.statsLabel"></div>
                         </div>
                     </div>
                 </template>
@@ -782,6 +796,45 @@
                                         <input type="checkbox" wire:model.live="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.is_required" class="rounded border-slate-300 text-amber-600" />
                                         <span>Required question</span>
                                     </label>
+
+                                    <div class="mt-1.5 border-t border-slate-200/80 pt-2">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500">If / Else Rules</span>
+                                            <button type="button" wire:click="addQuestionConditionRule('{{ $btnPath }}', {{ $qIdx }})" class="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100">+ Add Rule</button>
+                                        </div>
+                                        @foreach (($q['condition_rules'] ?? []) as $rIdx => $rule)
+                                            <div wire:key="qrule-{{ $btnPath }}-{{ $qIdx }}-{{ $rIdx }}" class="mt-1.5 space-y-1.5 rounded-lg border border-indigo-200 bg-white p-2">
+                                                <div class="grid grid-cols-2 gap-1.5">
+                                                    <select wire:model.live="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.condition_rules.{{ $rIdx }}.operator" class="rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px]">
+                                                        <option value="gte">Number &gt;=</option>
+                                                        <option value="lte">Number &lt;=</option>
+                                                        <option value="gt">Number &gt;</option>
+                                                        <option value="lt">Number &lt;</option>
+                                                        <option value="eq">Equals (=)</option>
+                                                        <option value="contains">Contains text</option>
+                                                        <option value="not_contains">Does not contain</option>
+                                                    </select>
+                                                    <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.condition_rules.{{ $rIdx }}.value" placeholder="Value (e.g. 90, Agra)" class="rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                                </div>
+                                                <div class="flex items-center gap-1.5">
+                                                    <select wire:model.live="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.condition_rules.{{ $rIdx }}.target_type" class="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px]">
+                                                        <option value="reply_message">Send custom reply</option>
+                                                        <option value="jump_flow">Jump to another Flow</option>
+                                                    </select>
+                                                    <button type="button" wire:click="removeQuestionConditionRule('{{ $btnPath }}', {{ $qIdx }}, {{ $rIdx }})" class="text-[10px] font-semibold text-rose-600 hover:underline">Remove</button>
+                                                </div>
+                                                @if (($rule['target_type'] ?? 'reply_message') === 'jump_flow')
+                                                    <select wire:model.live="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.condition_rules.{{ $rIdx }}.target_form_id" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-[11px]">
+                                                        <option value="">Select target flow…</option>
+                                                        @foreach ($availableTargetFlows ?? [] as $tf)
+                                                            <option value="{{ $tf['id'] }}">{{ $tf['name'] }} ({{ $tf['trigger_word'] }})</option>
+                                                        @endforeach
+                                                    </select>
+                                                @endif
+                                                <input type="text" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.questions.{{ $qIdx }}.condition_rules.{{ $rIdx }}.reply_message" placeholder="Custom message when matched…" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-[11px]" />
+                                            </div>
+                                        @endforeach
+                                    </div>
                                 </div>
                             @endforeach
                         </div>

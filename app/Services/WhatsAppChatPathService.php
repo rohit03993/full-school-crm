@@ -361,6 +361,41 @@ class WhatsAppChatPathService
         ];
         $session->answers = $answers;
         $session->question_index = $session->question_index + 1;
+
+        if (is_array($question->condition_rules) && $question->condition_rules !== []) {
+            $matched = $this->matchConditionRule($question->condition_rules, $value);
+
+            if ($matched !== null) {
+                $session->status = 'done';
+                $session->save();
+                $this->finish($session, $wamid, false);
+
+                $replyMsg = trim((string) ($matched['reply_message'] ?? ''));
+
+                if (($matched['target_type'] ?? 'reply_message') === 'jump_flow' && ! empty($matched['target_form_id'])) {
+                    $targetForm = WhatsAppInchatForm::query()->find((int) $matched['target_form_id']);
+
+                    if ($targetForm && $this->chatIsLive($targetForm)) {
+                        if ($replyMsg !== '') {
+                            $this->sendText($session->phone, $replyMsg, $session->form);
+                        }
+
+                        $this->begin($session->phone, $targetForm);
+
+                        return;
+                    }
+                }
+
+                $this->sendText(
+                    $session->phone,
+                    $replyMsg !== '' ? $replyMsg : (string) ($session->form?->thanks_message ?? ''),
+                    $session->form,
+                );
+
+                return;
+            }
+        }
+
         $next = $this->currentQuestion($session);
 
         if ($next) {
@@ -375,7 +410,7 @@ class WhatsAppChatPathService
         $this->finish($session, $wamid);
     }
 
-    protected function finish(WhatsAppChatSession $session, ?string $wamid): void
+    protected function finish(WhatsAppChatSession $session, ?string $wamid, bool $sendThankYou = true): void
     {
         $session->load(['form', 'button']);
         $form = $session->form;
@@ -458,7 +493,61 @@ class WhatsAppChatPathService
             $gender,
         );
 
-        $this->sendText($session->phone, (string) $form->thanks_message, $form);
+        if ($sendThankYou) {
+            $this->sendText($session->phone, (string) $form->thanks_message, $form);
+        }
+    }
+
+    /**
+     * Evaluate value-based conditional rules against an answer and return the first matching rule.
+     *
+     * @param  array<int, mixed>  $rules
+     * @return array<string, mixed>|null
+     */
+    public function matchConditionRule(array $rules, string $value): ?array
+    {
+        $trimmed = trim($value);
+        $lower = mb_strtolower($trimmed);
+        $numericAnswer = is_numeric(str_replace(['%', ','], '', $trimmed))
+            ? (float) str_replace(['%', ','], '', $trimmed)
+            : null;
+
+        foreach ($rules as $rule) {
+            if (! is_array($rule)) {
+                continue;
+            }
+
+            $op = (string) ($rule['operator'] ?? '');
+            $targetRaw = trim((string) ($rule['value'] ?? ''));
+
+            if ($op === '' || $targetRaw === '') {
+                continue;
+            }
+
+            $targetLower = mb_strtolower($targetRaw);
+            $targetNum = is_numeric(str_replace(['%', ','], '', $targetRaw))
+                ? (float) str_replace(['%', ','], '', $targetRaw)
+                : null;
+
+            $matched = match ($op) {
+                'gte' => $numericAnswer !== null && $targetNum !== null && $numericAnswer >= $targetNum,
+                'lte' => $numericAnswer !== null && $targetNum !== null && $numericAnswer <= $targetNum,
+                'gt' => $numericAnswer !== null && $targetNum !== null && $numericAnswer > $targetNum,
+                'lt' => $numericAnswer !== null && $targetNum !== null && $numericAnswer < $targetNum,
+                'eq' => ($numericAnswer !== null && $targetNum !== null)
+                    ? abs($numericAnswer - $targetNum) < 0.0001
+                    : $lower === $targetLower,
+                'contains' => str_contains($lower, $targetLower),
+                'not_contains' => ! str_contains($lower, $targetLower),
+                default => false,
+            };
+
+            if ($matched) {
+                return $rule;
+            }
+        }
+
+        return null;
     }
 
     protected function ask(WhatsAppChatSession $session, WhatsAppChatQuestion $question, ?string $error = null): void

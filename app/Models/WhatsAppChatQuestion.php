@@ -17,6 +17,7 @@ class WhatsAppChatQuestion extends Model
         'saves_as',
         'is_required',
         'choices',
+        'condition_rules',
     ];
 
     protected function casts(): array
@@ -24,6 +25,7 @@ class WhatsAppChatQuestion extends Model
         return [
             'is_required' => 'boolean',
             'choices' => 'array',
+            'condition_rules' => 'array',
         ];
     }
 

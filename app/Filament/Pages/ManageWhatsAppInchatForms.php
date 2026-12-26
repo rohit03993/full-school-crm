@@ -12,9 +12,11 @@ use App\Models\MetaWhatsAppTemplate;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\Visit;
+use App\Models\WhatsAppChatSession;
 use App\Models\WhatsAppInchatForm;
 use App\Support\WhatsAppCampusVisitFlowJson;
 use App\Services\MetaWhatsAppService;
+use App\Services\WhatsAppChatPathService;
 use App\Support\MetaWhatsAppTemplateParser;
 use App\Support\WhatsAppOutboundBlanks;
 use App\Services\WhatsAppFlowReplyList;
@@ -136,6 +138,33 @@ class ManageWhatsAppInchatForms extends Page
     public string $visitButton = 'Finish';
 
     public bool $visitNoteRequired = false;
+
+    public ?string $lastAutoSavedAt = null;
+
+    public bool $showSimulatorModal = false;
+
+    /** @var list<array{from: string, text: string, badges: list<string>}> */
+    public array $simMessages = [];
+
+    public string $simInput = '';
+
+    public ?string $simActiveButtonPath = null;
+
+    public int $simQuestionIndex = 0;
+
+    public bool $simDone = false;
+
+    /** @var list<array{title: string, path: string}> */
+    public array $simButtons = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $simFlowButtons = [];
+
+    public string $simFlowName = '';
+
+    public string $simFlowThanks = '';
+
+    public string $simFlowFallback = '';
 
     protected static function requiredCrmPermission(): CrmPermission
     {
@@ -1520,15 +1549,313 @@ class ManageWhatsAppInchatForms extends Page
             'saves_as' => 'reply',
             'is_required' => false,
             'choices' => '',
+            'condition_rules' => [],
         ];
     }
 
-    protected function storeChat(WhatsAppInchatFormService $forms, bool $publish): void
+    public function addQuestionConditionRule(string $buttonPath, int $questionIndex): void
     {
-        $existing = $this->editingId
-            ? WhatsAppInchatForm::query()->find($this->editingId)
-            : null;
-        $result = $forms->saveChat([
+        $path = trim($buttonPath, '.').'.questions.'.$questionIndex.'.condition_rules';
+        $rules = data_get($this->chatButtons, $path, []);
+        $rules = is_array($rules) ? array_values($rules) : [];
+
+        if (count($rules) >= 5) {
+            Notification::make()->title('Up to 5 rules per question')->warning()->send();
+
+            return;
+        }
+
+        $rules[] = [
+            'operator' => 'gte',
+            'value' => '',
+            'target_type' => 'reply_message',
+            'reply_message' => '',
+            'target_form_id' => null,
+        ];
+        data_set($this->chatButtons, $path, $rules);
+    }
+
+    public function removeQuestionConditionRule(string $buttonPath, int $questionIndex, int $ruleIndex): void
+    {
+        $path = trim($buttonPath, '.').'.questions.'.$questionIndex.'.condition_rules';
+        $rules = data_get($this->chatButtons, $path, []);
+
+        if (! is_array($rules) || ! isset($rules[$ruleIndex])) {
+            return;
+        }
+
+        unset($rules[$ruleIndex]);
+        data_set($this->chatButtons, $path, array_values($rules));
+    }
+
+    /**
+     * Per-button tap & completion counts for canvas node badges.
+     *
+     * @return array<int, array{taps: int, done: int}>
+     */
+    public function buttonStats(): array
+    {
+        if (! $this->editingId) {
+            return [];
+        }
+
+        return WhatsAppChatSession::query()
+            ->where('whatsapp_inchat_form_id', $this->editingId)
+            ->whereNotNull('whatsapp_chat_button_id')
+            ->selectRaw("whatsapp_chat_button_id, COUNT(*) as taps, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done")
+            ->groupBy('whatsapp_chat_button_id')
+            ->get()
+            ->mapWithKeys(fn ($row): array => [
+                (int) $row->whatsapp_chat_button_id => [
+                    'taps' => (int) $row->taps,
+                    'done' => (int) $row->done,
+                ],
+            ])
+            ->all();
+    }
+
+    public function autoSaveDraft(): void
+    {
+        if (! $this->showEditor || ! $this->editingChat || $this->editingId === null) {
+            return;
+        }
+
+        if (trim($this->flowName) === '' || trim($this->flowWord) === '') {
+            return;
+        }
+
+        $existing = WhatsAppInchatForm::query()->find($this->editingId);
+
+        if (! $existing) {
+            return;
+        }
+
+        $result = app(WhatsAppInchatFormService::class)->saveChat(
+            $this->chatPayload($existing->enabled),
+            $this->editingId,
+            false,
+        );
+
+        if (($result['status'] ?? '') === 'success') {
+            $this->lastAutoSavedAt = now()->format('H:i:s');
+        }
+    }
+
+    public function openSimulator(): void
+    {
+        $this->showSimulatorModal = true;
+        $this->simMessages = [];
+        $this->simInput = '';
+        $this->simActiveButtonPath = null;
+        $this->simQuestionIndex = 0;
+        $this->simDone = false;
+        $this->simFlowButtons = $this->chatButtons;
+        $this->simFlowName = trim($this->flowName) !== '' ? $this->flowName : 'Draft Flow';
+        $this->simFlowThanks = trim($this->chatThanks) !== '' ? $this->chatThanks : 'Thank you! Our team will reach out shortly.';
+        $this->simFlowFallback = trim($this->chatFallback) !== '' ? $this->chatFallback : 'Please tap one of the options above.';
+        $this->simPostMenu($this->chatWelcome !== '' ? $this->chatWelcome : 'Hello! How can we help you today?', $this->simFlowButtons, '');
+    }
+
+    public function closeSimulator(): void
+    {
+        $this->showSimulatorModal = false;
+    }
+
+    public function simTapOption(string $path): void
+    {
+        if ($this->simDone) {
+            return;
+        }
+
+        $btn = data_get($this->simFlowButtons, $path);
+
+        if (! is_array($btn)) {
+            return;
+        }
+
+        $title = trim((string) ($btn['title'] ?? 'Option'));
+        $this->simMessages[] = ['from' => 'user', 'text' => $title, 'badges' => []];
+        $this->simButtons = [];
+
+        $badges = [];
+        if (filled($btn['image_name'] ?? null) || ! empty($btn['image_file'])) {
+            $badges[] = 'Photo';
+        }
+        if (filled($btn['video_name'] ?? null) || ! empty($btn['video_file'])) {
+            $badges[] = 'Video';
+        }
+        if (filled($btn['document_name'] ?? null) || ! empty($btn['document_file'])) {
+            $badges[] = 'PDF';
+        }
+        if (filled($btn['location_name'] ?? null) && filled($btn['location_lat'] ?? null)) {
+            $badges[] = 'Location: '.$btn['location_name'];
+        }
+
+        $action = (string) ($btn['action'] ?? 'questions');
+
+        if ($action === 'menu') {
+            $children = is_array($btn['buttons'] ?? null) ? $btn['buttons'] : [];
+            $menuMsg = trim((string) ($btn['menu_message'] ?? '')) ?: 'Choose an option:';
+            if ($badges !== []) {
+                $this->simMessages[] = ['from' => 'bot', 'text' => 'Attachments sent.', 'badges' => $badges];
+            }
+            $this->simPostMenu($menuMsg, $children, $path.'.buttons');
+
+            return;
+        }
+
+        if ($action === 'handoff') {
+            $msg = trim((string) ($btn['handoff_message'] ?? '')) ?: 'Please wait. The office will reply in this chat.';
+            $this->simMessages[] = ['from' => 'bot', 'text' => $msg, 'badges' => $badges];
+            $this->simDone = true;
+
+            return;
+        }
+
+        if ($action === 'jump_flow') {
+            $target = ! empty($btn['target_form_id'])
+                ? WhatsAppInchatForm::query()->with('chatButtons.questions')->find((int) $btn['target_form_id'])
+                : null;
+
+            if (! $target) {
+                $this->simMessages[] = ['from' => 'bot', 'text' => 'Target flow not found or not selected yet.', 'badges' => $badges];
+                $this->simDone = true;
+
+                return;
+            }
+
+            $state = app(WhatsAppInchatFormService::class)->chatState($target);
+            $this->simMessages[] = ['from' => 'bot', 'text' => 'Jumped to flow: '.$target->name, 'badges' => $badges];
+            $this->simFlowButtons = is_array($state['buttons'] ?? null) ? $state['buttons'] : [];
+            $this->simFlowName = $target->name;
+            $this->simFlowThanks = (string) ($state['thanks_message'] ?? 'Thank you!');
+            $this->simFlowFallback = (string) ($state['fallback_message'] ?? 'Please tap an option.');
+            $this->simPostMenu((string) ($state['welcome_message'] ?? 'Welcome!'), $this->simFlowButtons, '');
+
+            return;
+        }
+
+        $this->simActiveButtonPath = $path;
+        $this->simQuestionIndex = 0;
+
+        if ($badges !== []) {
+            $this->simMessages[] = ['from' => 'bot', 'text' => 'Attachments sent.', 'badges' => $badges];
+        }
+
+        $this->simAskCurrentQuestion();
+    }
+
+    public function simSendText(): void
+    {
+        $text = trim($this->simInput);
+        $this->simInput = '';
+
+        if ($text === '' || $this->simDone) {
+            return;
+        }
+
+        if ($this->simActiveButtonPath !== null) {
+            $this->simMessages[] = ['from' => 'user', 'text' => $text, 'badges' => []];
+            $this->simButtons = [];
+            $questions = data_get($this->simFlowButtons, $this->simActiveButtonPath.'.questions', []);
+            $current = is_array($questions) ? ($questions[$this->simQuestionIndex] ?? null) : null;
+
+            if (is_array($current) && is_array($current['condition_rules'] ?? null) && $current['condition_rules'] !== []) {
+                $matched = app(WhatsAppChatPathService::class)->matchConditionRule($current['condition_rules'], $text);
+
+                if ($matched !== null) {
+                    $ruleBadge = 'Rule matched: '.$matched['operator'].' '.$matched['value'];
+                    $reply = trim((string) ($matched['reply_message'] ?? ''));
+
+                    if (($matched['target_type'] ?? 'reply_message') === 'jump_flow' && ! empty($matched['target_form_id'])) {
+                        $target = WhatsAppInchatForm::query()->with('chatButtons.questions')->find((int) $matched['target_form_id']);
+                        if ($target) {
+                            $this->simMessages[] = ['from' => 'bot', 'text' => $reply !== '' ? $reply : ('Jumped to flow: '.$target->name), 'badges' => [$ruleBadge]];
+                            $state = app(WhatsAppInchatFormService::class)->chatState($target);
+                            $this->simActiveButtonPath = null;
+                            $this->simFlowButtons = is_array($state['buttons'] ?? null) ? $state['buttons'] : [];
+                            $this->simFlowThanks = (string) ($state['thanks_message'] ?? 'Thank you!');
+                            $this->simFlowFallback = (string) ($state['fallback_message'] ?? 'Please tap an option.');
+                            $this->simPostMenu((string) ($state['welcome_message'] ?? 'Welcome!'), $this->simFlowButtons, '');
+
+                            return;
+                        }
+                    }
+
+                    $this->simMessages[] = ['from' => 'bot', 'text' => $reply !== '' ? $reply : $this->simFlowThanks, 'badges' => [$ruleBadge]];
+                    $this->simActiveButtonPath = null;
+                    $this->simDone = true;
+
+                    return;
+                }
+            }
+
+            $this->simQuestionIndex++;
+            $this->simAskCurrentQuestion();
+
+            return;
+        }
+
+        foreach ($this->simButtons as $btn) {
+            if (mb_strtolower($btn['title']) === mb_strtolower($text)) {
+                $this->simTapOption($btn['path']);
+
+                return;
+            }
+        }
+
+        $this->simMessages[] = ['from' => 'user', 'text' => $text, 'badges' => []];
+        $this->simMessages[] = ['from' => 'bot', 'text' => $this->simFlowFallback, 'badges' => []];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $buttons
+     */
+    protected function simPostMenu(string $body, array $buttons, string $prefix): void
+    {
+        $opts = [];
+        foreach (array_values($buttons) as $idx => $b) {
+            if (! is_array($b)) {
+                continue;
+            }
+            $opts[] = [
+                'title' => trim((string) ($b['title'] ?? 'Option '.($idx + 1))) ?: 'Option '.($idx + 1),
+                'path' => $prefix !== '' ? $prefix.'.'.$idx : (string) $idx,
+            ];
+        }
+        $this->simButtons = $opts;
+        $modeBadge = count($opts) >= 4 ? ['Interactive List ('.count($opts).')'] : [];
+        $this->simMessages[] = ['from' => 'bot', 'text' => $body, 'badges' => $modeBadge];
+    }
+
+    protected function simAskCurrentQuestion(): void
+    {
+        $questions = data_get($this->simFlowButtons, $this->simActiveButtonPath.'.questions', []);
+        $q = is_array($questions) ? ($questions[$this->simQuestionIndex] ?? null) : null;
+
+        if (! is_array($q)) {
+            $this->simMessages[] = ['from' => 'bot', 'text' => $this->simFlowThanks, 'badges' => ['Lead Saved']];
+            $this->simActiveButtonPath = null;
+            $this->simDone = true;
+
+            return;
+        }
+
+        $label = trim((string) ($q['label'] ?? 'Question '.($this->simQuestionIndex + 1)));
+        $prefix = 'Q'.($this->simQuestionIndex + 1).'/'.count($questions).': ';
+        $badges = [];
+        if (($q['field_type'] ?? '') === 'choice_list' && filled($q['choices'] ?? null)) {
+            $badges[] = 'Choices: '.str_replace("\n", ', ', trim((string) $q['choices']));
+        }
+        $this->simMessages[] = ['from' => 'bot', 'text' => $prefix.$label, 'badges' => $badges];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function chatPayload(bool $enabled): array
+    {
+        return [
             'name' => $this->flowName,
             'trigger_word' => $this->flowWord,
             'trigger_keywords' => $this->flowKeywords,
@@ -1543,8 +1870,16 @@ class ManageWhatsAppInchatForms extends Page
             'thanks_message' => $this->chatThanks,
             'fallback_message' => $this->chatFallback,
             'buttons' => $this->storedButtonFiles($this->chatButtons),
-            'enabled' => $existing?->enabled ?? true,
-        ], $this->editingId, $publish);
+            'enabled' => $enabled,
+        ];
+    }
+
+    protected function storeChat(WhatsAppInchatFormService $forms, bool $publish): void
+    {
+        $existing = $this->editingId
+            ? WhatsAppInchatForm::query()->find($this->editingId)
+            : null;
+        $result = $forms->saveChat($this->chatPayload($existing?->enabled ?? true), $this->editingId, $publish);
 
         if (($result['status'] ?? '') !== 'success' || ! isset($result['form'])) {
             Notification::make()

@@ -960,6 +960,7 @@ class WhatsAppInchatFormService
                         'saves_as' => (string) ($question->saves_as ?: 'reply'),
                         'is_required' => $question->is_required,
                         'choices' => implode("\n", $question->choices ?? []),
+                        'condition_rules' => array_values(is_array($question->condition_rules) ? $question->condition_rules : []),
                     ])->all(),
                     'buttons' => $map((int) $button->id),
                 ];
@@ -1018,6 +1019,7 @@ class WhatsAppInchatFormService
                     'saves_as' => $question['saves_as'],
                     'is_required' => $question['is_required'],
                     'choices' => $question['choices'],
+                    'condition_rules' => $question['condition_rules'] !== [] ? $question['condition_rules'] : null,
                 ]);
             }
 
@@ -1157,12 +1159,51 @@ class WhatsAppInchatFormService
                         }
                     }
 
+                    $conditionRules = [];
+                    $allowedOps = ['gte', 'lte', 'gt', 'lt', 'eq', 'contains', 'not_contains'];
+
+                    foreach (is_array($question['condition_rules'] ?? null) ? $question['condition_rules'] : [] as $rule) {
+                        if (! is_array($rule)) {
+                            continue;
+                        }
+
+                        $op = (string) ($rule['operator'] ?? '');
+                        $val = trim((string) ($rule['value'] ?? ''));
+
+                        if (! in_array($op, $allowedOps, true) || $val === '') {
+                            continue;
+                        }
+
+                        $targetType = in_array((string) ($rule['target_type'] ?? 'reply_message'), ['reply_message', 'jump_flow'], true)
+                            ? (string) $rule['target_type']
+                            : 'reply_message';
+                        $replyMsg = mb_substr(trim((string) ($rule['reply_message'] ?? '')), 0, 500);
+                        $targetFormId = ! empty($rule['target_form_id']) ? (int) $rule['target_form_id'] : null;
+
+                        if ($targetType === 'reply_message' && $replyMsg === '') {
+                            continue;
+                        }
+
+                        if ($targetType === 'jump_flow' && ! $targetFormId) {
+                            continue;
+                        }
+
+                        $conditionRules[] = [
+                            'operator' => $op,
+                            'value' => mb_substr($val, 0, 100),
+                            'target_type' => $targetType,
+                            'reply_message' => $replyMsg,
+                            'target_form_id' => $targetFormId,
+                        ];
+                    }
+
                     $questions[] = [
                         'field_type' => $type,
                         'label' => $label,
                         'saves_as' => $savesAs,
                         'is_required' => $savesAs !== 'reply' || ! empty($question['is_required']),
                         'choices' => $choices,
+                        'condition_rules' => $conditionRules,
                     ];
                 }
             }
