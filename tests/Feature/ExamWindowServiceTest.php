@@ -442,8 +442,21 @@ class ExamWindowServiceTest extends TestCase
         $this->assertSame(70, $scienceSub->theory_max_marks);
         $this->assertSame(30, $scienceSub->practical_max_marks);
 
+        $this->createEnrolledStudentForBatch($batch, $admin);
+
         $sheet = \App\Support\ExamTestGroupMatrix::markSheetForGroup($window->test_key);
         $this->assertTrue((bool) ($sheet['subject_meta']['Science']['has_practical'] ?? false));
         $this->assertFalse((bool) ($sheet['subject_meta']['Maths']['has_practical'] ?? false));
+
+        $cell = \App\Support\StudentExamMarksMatrix::sheetCell($sheet['rows'][0], 'Science');
+        $this->assertTrue((bool) ($cell['has_practical'] ?? false));
+        $this->assertSame(70.0, $cell['theory_max']);
+        $this->assertSame(30.0, $cell['practical_max']);
+
+        // Also verify TestMarksReviewPage renders Th/70 and Pr/30 in bulk edit mode
+        \Livewire\Livewire::withQueryParams(['group' => $window->test_key, 'bulk' => '1'])
+            ->test(\App\Filament\Pages\TestMarksReviewPage::class)
+            ->assertSee('Th/70')
+            ->assertSee('Pr/30');
     }
 }

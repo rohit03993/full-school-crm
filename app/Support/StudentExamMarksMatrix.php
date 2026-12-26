@@ -464,6 +464,11 @@ class StudentExamMarksMatrix
         return [
             'marks' => isset($cell['marks']) && $cell['marks'] !== '' ? (float) $cell['marks'] : null,
             'max' => isset($cell['max']) && $cell['max'] !== '' ? (float) $cell['max'] : null,
+            'has_practical' => ! empty($cell['has_practical']),
+            'theory_max' => isset($cell['theory_max']) && $cell['theory_max'] !== '' ? (float) $cell['theory_max'] : null,
+            'practical_max' => isset($cell['practical_max']) && $cell['practical_max'] !== '' ? (float) $cell['practical_max'] : null,
+            'theory_marks' => isset($cell['theory_marks']) && $cell['theory_marks'] !== '' ? (float) $cell['theory_marks'] : null,
+            'practical_marks' => isset($cell['practical_marks']) && $cell['practical_marks'] !== '' ? (float) $cell['practical_marks'] : null,
             'display' => is_array($display) ? (string) ($display['display'] ?? 'Absent') : (string) $display,
         ];
     }
