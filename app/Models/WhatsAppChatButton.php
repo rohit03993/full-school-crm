@@ -16,6 +16,7 @@ class WhatsAppChatButton extends Model
         'sort',
         'title',
         'action',
+        'target_form_id',
         'handoff_message',
         'menu_message',
         'image_path',
@@ -33,6 +34,11 @@ class WhatsAppChatButton extends Model
     public function form(): BelongsTo
     {
         return $this->belongsTo(WhatsAppInchatForm::class, 'whatsapp_inchat_form_id');
+    }
+
+    public function targetForm(): BelongsTo
+    {
+        return $this->belongsTo(WhatsAppInchatForm::class, 'target_form_id');
     }
 
     public function questions(): HasMany

@@ -251,6 +251,35 @@ class WhatsAppChatPathService
 
         $this->sendButtonFiles($session->phone, $button);
 
+        if ($button->action === 'jump_flow') {
+            $target = $button->targetForm;
+
+            if (! $target) {
+                $normalizedTitle = app(WhatsAppInchatFormService::class)->normalizeWord((string) $button->title);
+                if ($normalizedTitle !== '') {
+                    $target = WhatsAppInchatForm::query()
+                        ->where('kind', 'chat')
+                        ->where('enabled', true)
+                        ->where('status', 'published')
+                        ->where('trigger_word', $normalizedTitle)
+                        ->first();
+                }
+            }
+
+            if ($target && $target->id !== $button->whatsapp_inchat_form_id && $this->chatIsLive($target)) {
+                $this->begin($session->phone, $target);
+
+                return;
+            }
+
+            $session->status = 'handoff';
+            $session->save();
+            $this->tellOffice($session);
+            $this->sendText($session->phone, 'Please wait. The office will reply in this chat.', $button->form);
+
+            return;
+        }
+
         if ($button->action === 'handoff') {
             $session->status = 'handoff';
             $session->save();

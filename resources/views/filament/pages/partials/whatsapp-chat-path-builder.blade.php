@@ -13,7 +13,7 @@
     </div>
     <div class="crm-flow__actions">
         <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="crm-flow__ghost">
-            <span wire:loading.remove wire:target="save">Save here only</span>
+            <span wire:loading.remove wire:target="save">Save draft</span>
             <span wire:loading wire:target="save">Saving…</span>
         </button>
         <button type="button" wire:click="publish" wire:loading.attr="disabled" wire:target="publish" class="crm-flow__btn">

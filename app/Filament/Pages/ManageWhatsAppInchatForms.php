@@ -209,6 +209,9 @@ class ManageWhatsAppInchatForms extends Page
 
         if ($form->isChat()) {
             $this->editingChat = true;
+            $this->builderView = 'canvas';
+            $this->canvasSelectedNode = 'trigger';
+            $this->canvasDrawerOpen = false;
             $this->fillChat($forms->chatState($form));
         } else {
             $this->editingChat = false;
@@ -218,8 +221,12 @@ class ManageWhatsAppInchatForms extends Page
         $this->focusEditor();
     }
 
-    public function updatedChatButtons(mixed $value, string $key): void
+    public function updatedChatButtons(mixed $value, ?string $key = null): void
     {
+        if (! is_string($key) || $key === '') {
+            return;
+        }
+
         if (str_ends_with($key, '.action') && $value === 'menu') {
             $base = substr($key, 0, -strlen('action'));
 
@@ -377,8 +384,8 @@ class ManageWhatsAppInchatForms extends Page
             $questions = [];
         }
 
-        if (count($questions) >= 8) {
-            Notification::make()->title('A button can have up to 8 questions')->warning()->send();
+        if (count($questions) >= 20) {
+            Notification::make()->title('A button can have up to 20 questions')->warning()->send();
 
             return;
         }
@@ -411,8 +418,8 @@ class ManageWhatsAppInchatForms extends Page
             }
         }
 
-        if (count($questions) >= 8) {
-            Notification::make()->title('A button can have up to 8 questions')->warning()->send();
+        if (count($questions) >= 20) {
+            Notification::make()->title('A button can have up to 20 questions')->warning()->send();
 
             return;
         }
@@ -908,6 +915,18 @@ class ManageWhatsAppInchatForms extends Page
                     'canvasLayout' => $this->canvasLayout,
                     'funnelStats' => $this->editingId ? app(WhatsAppFlowReplyList::class)->funnelStats($this->editingId) : null,
                     'counselorOptions' => \App\Models\User::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
+                    'availableTargetFlows' => WhatsAppInchatForm::query()
+                        ->where('kind', 'chat')
+                        ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+                        ->orderBy('name')
+                        ->get(['id', 'name', 'trigger_word', 'status'])
+                        ->map(fn (WhatsAppInchatForm $f): array => [
+                            'id' => (int) $f->id,
+                            'name' => (string) $f->name,
+                            'trigger_word' => (string) $f->trigger_word,
+                            'status' => (string) $f->status,
+                        ])
+                        ->all(),
                     'flowButton' => $this->flowButton,
                     'questions' => $this->flowQuestions,
                 ]),
@@ -1133,6 +1152,16 @@ class ManageWhatsAppInchatForms extends Page
         }
     }
 
+    public function openTargetFlow(int $targetId, WhatsAppInchatFormService $forms): void
+    {
+        // Auto-save current edits before jumping so changes are never silently lost.
+        if (trim($this->flowWord) !== '' && trim($this->flowName) !== '' && trim($this->chatWelcome) !== '' && trim($this->chatThanks) !== '') {
+            $this->storeChat($forms, false);
+        }
+
+        $this->editFlow($targetId, $forms);
+    }
+
     public function closeCanvasDrawer(): void
     {
         $this->canvasDrawerOpen = false;
@@ -1200,6 +1229,14 @@ class ManageWhatsAppInchatForms extends Page
         $first = $this->blankChatButton();
         $first['title'] = 'Option 1';
         $first['action'] = 'questions';
+        $first['questions'] = [[
+            'key' => uniqid('cq', true),
+            'label' => 'Your name?',
+            'field_type' => 'short_text',
+            'saves_as' => 'child_name',
+            'is_required' => true,
+            'choices' => '',
+        ]];
 
         $second = $this->blankChatButton();
         $second['title'] = 'Talk to office';
@@ -1434,6 +1471,7 @@ class ManageWhatsAppInchatForms extends Page
         $button['questions'] = $questions;
         $button['buttons'] = $children;
         $button['menu_message'] = (string) ($button['menu_message'] ?? '');
+        $button['target_form_id'] = filled($button['target_form_id'] ?? null) ? (int) $button['target_form_id'] : null;
         $button['handoff_message'] = (string) ($button['handoff_message'] ?? '');
         $button['image_path'] = (string) ($button['image_path'] ?? '');
         $button['video_path'] = (string) ($button['video_path'] ?? '');
@@ -1458,6 +1496,7 @@ class ManageWhatsAppInchatForms extends Page
             'key' => uniqid('cb', true),
             'title' => '',
             'action' => 'questions',
+            'target_form_id' => null,
             'handoff_message' => 'Please wait. The office will reply in this chat.',
             'menu_message' => '',
             'image_path' => '',

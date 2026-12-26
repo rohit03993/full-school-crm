@@ -940,6 +940,7 @@ class WhatsAppInchatFormService
                     'id' => $button->id,
                     'title' => $button->title,
                     'action' => $button->action,
+                    'target_form_id' => $button->target_form_id ? (int) $button->target_form_id : null,
                     'handoff_message' => (string) $button->handoff_message,
                     'menu_message' => (string) $button->menu_message,
                     'image_path' => (string) $button->image_path,
@@ -994,6 +995,7 @@ class WhatsAppInchatFormService
                 'sort' => $index,
                 'title' => $button['title'],
                 'action' => $button['action'],
+                'target_form_id' => $button['target_form_id'] ?? null,
                 'handoff_message' => $button['handoff_message'],
                 'menu_message' => $button['menu_message'],
                 'image_path' => $button['image_path'],
@@ -1059,7 +1061,7 @@ class WhatsAppInchatFormService
             $title = mb_substr(trim((string) ($button['title'] ?? '')), 0, 20);
             $action = (string) ($button['action'] ?? 'questions');
 
-            if (! in_array($action, ['handoff', 'questions', 'menu'], true)) {
+            if (! in_array($action, ['handoff', 'questions', 'menu', 'jump_flow'], true)) {
                 $action = 'questions';
             }
 
@@ -1102,7 +1104,7 @@ class WhatsAppInchatFormService
                 $menuMessage = mb_substr($typed !== '' ? $typed : 'Choose one.', 0, 500);
             } elseif ($action === 'questions') {
                 foreach (is_array($button['questions'] ?? null) ? $button['questions'] : [] as $question) {
-                    if (! is_array($question) || count($questions) >= 8) {
+                    if (! is_array($question) || count($questions) >= 20) {
                         continue;
                     }
 
@@ -1166,10 +1168,28 @@ class WhatsAppInchatFormService
             }
 
             $handoff = trim((string) ($button['handoff_message'] ?? ''));
+            $targetFormId = null;
+
+            if ($action === 'jump_flow') {
+                $rawTarget = $button['target_form_id'] ?? null;
+                $targetFormId = is_numeric($rawTarget) && (int) $rawTarget > 0 ? (int) $rawTarget : null;
+
+                if ($targetFormId === null) {
+                    $normalizedTitle = $this->normalizeWord($title);
+                    if ($normalizedTitle !== '') {
+                        $matchedId = WhatsAppInchatForm::query()
+                            ->where('kind', 'chat')
+                            ->where('trigger_word', $normalizedTitle)
+                            ->value('id');
+                        $targetFormId = $matchedId ? (int) $matchedId : null;
+                    }
+                }
+            }
 
             $prepared[] = [
                 'title' => $title,
                 'action' => $action,
+                'target_form_id' => $targetFormId,
                 'handoff_message' => $action === 'handoff'
                     ? mb_substr($handoff !== '' ? $handoff : 'Please wait. The office will reply in this chat.', 0, 300)
                     : null,

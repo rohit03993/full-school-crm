@@ -16,6 +16,11 @@
         return ['x' => $defaultX, 'y' => $defaultY];
     };
 
+    $targetFlowMap = [];
+    foreach ($availableTargetFlows ?? [] as $tf) {
+        $targetFlowMap[(int) $tf['id']] = $tf;
+    }
+
     $currentY = 28;
     $buttonLayouts = [];
     $hasSubMenus = false;
@@ -26,10 +31,12 @@
         if ($children !== []) {
             $hasSubMenus = true;
         }
-        $slotHeight = max(1, count($children)) * 164;
+        $qShown = $bAction === 'questions' ? min(4, count($btn['questions'] ?? [])) : 0;
+        $selfHeight = 205 + ($qShown * 32);
+        $slotHeight = max($selfHeight, max(1, count($children)) * 225);
         $buttonLayouts[$bIdx] = [
             'topY' => $currentY,
-            'midY' => $currentY + (int) (($slotHeight - 164) / 2),
+            'midY' => $currentY + (int) (($slotHeight - $selfHeight) / 2),
             'children' => $children,
         ];
         $currentY += $slotHeight + 28;
@@ -140,11 +147,16 @@
         $header = match ($bAction) {
             'menu' => '3. Sub-Menu',
             'handoff' => '3. Office Reply',
+            'jump_flow' => '3. Jump to Flow',
             default => '3. Ask Questions',
         };
+        $targetFlow = ($bAction === 'jump_flow' && filled($btn['target_form_id'] ?? null))
+            ? ($targetFlowMap[(int) $btn['target_form_id']] ?? null)
+            : null;
         $sub = match ($bAction) {
             'menu' => \Illuminate\Support\Str::limit(trim((string) ($btn['menu_message'] ?? '')) ?: 'Choose an option:', 42),
             'handoff' => \Illuminate\Support\Str::limit(trim((string) ($btn['handoff_message'] ?? '')) ?: 'Reply sent directly to parent', 46),
+            'jump_flow' => $targetFlow ? '→ Opens: '.$targetFlow['name'].' ('.$targetFlow['trigger_word'].')' : 'Click to pick target flow',
             default => count($btn['questions'] ?? []) === 0 ? 'No questions yet — add below' : count($btn['questions'] ?? []).' '.(count($btn['questions'] ?? []) === 1 ? 'question' : 'questions'),
         };
 
@@ -190,17 +202,22 @@
                 $cHeader = match ($cAction) {
                     'menu' => '4. Sub-Menu',
                     'handoff' => '4. Office Reply',
+                    'jump_flow' => '4. Jump to Flow',
                     default => '4. Ask Questions',
                 };
+                $cTarget = ($cAction === 'jump_flow' && filled($child['target_form_id'] ?? null))
+                    ? ($targetFlowMap[(int) $child['target_form_id']] ?? null)
+                    : null;
                 $cSub = match ($cAction) {
                     'handoff' => \Illuminate\Support\Str::limit(trim((string) ($child['handoff_message'] ?? '')) ?: 'Office reply', 40),
+                    'jump_flow' => $cTarget ? '→ Opens: '.$cTarget['name'] : 'Select target flow',
                     default => count($child['questions'] ?? []) === 0 ? 'Add questions below' : count($child['questions'] ?? []).' '.(count($child['questions'] ?? []) === 1 ? 'question' : 'questions'),
                 };
 
                 $cAddAct = $cAction === 'questions' ? 'addChatQuestion' : null;
                 $cAddLbl = $cAction === 'questions' ? '+ Add Question' : null;
 
-                $childPos = $posFor($childId, 875, $layout['topY'] + ($cIdx * 164));
+                $childPos = $posFor($childId, 875, $layout['topY'] + ($cIdx * 225));
                 $canvasNodes[] = [
                     'id' => $childId,
                     'kind' => 'button_'.$cAction,
@@ -259,6 +276,16 @@
     }
 @endphp
 
+<style>
+    .crm-canvas-split { display: flex; flex-direction: column; width: 100%; }
+    .crm-canvas-main { position: relative; min-width: 0; flex: 1 1 0%; }
+    .crm-canvas-drawer { display: flex; flex-direction: column; width: 100%; max-height: 660px; background: #fff; border-top: 1px solid #e2e8f0; }
+    @media (min-width: 1024px) {
+        .crm-canvas-split { flex-direction: row; align-items: stretch; }
+        .crm-canvas-drawer { width: 390px; flex-shrink: 0; border-top: 0; border-left: 1px solid #e2e8f0; }
+    }
+</style>
+
 <div class="w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
     {{-- Always-Visible Header Bar (never covered by slide-over drawer) --}}
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
@@ -280,9 +307,10 @@
         </div>
     </div>
 
-    <div class="relative w-full">
+    <div class="crm-canvas-split">
         <div
             wire:key="canvas-{{ md5(json_encode($canvasNodes)) }}"
+            class="crm-canvas-main"
             x-data="{
             nodes: @js($canvasNodes),
             edges: @js($canvasEdges),
@@ -305,7 +333,7 @@
                 if (!vp || vp.clientWidth <= 0) return;
                 const zoomW = (vp.clientWidth - 36) / this.stageWidth;
                 const zoomH = (vp.clientHeight - 36) / this.stageHeight;
-                this.zoom = Math.min(1, Math.max(0.55, +(Math.min(zoomW, zoomH)).toFixed(2)));
+                this.zoom = Math.min(1, Math.max(0.38, +(Math.min(zoomW, zoomH)).toFixed(2)));
                 vp.scrollLeft = 0;
                 vp.scrollTop = 0;
             },
@@ -379,6 +407,7 @@
                 if (kind === 'welcome') return 'bg-blue-600 text-white';
                 if (kind === 'button_menu') return 'bg-indigo-600 text-white';
                 if (kind === 'button_handoff') return 'bg-amber-600 text-white';
+                if (kind === 'button_jump_flow') return 'bg-violet-700 text-white';
                 if (kind === 'button_questions') return 'bg-teal-600 text-white';
                 return 'bg-slate-700 text-white';
             },
@@ -403,10 +432,10 @@
         @pointercancel.window="stopAll()"
         @blur.window="stopAll()"
     >
-        {{-- Floating Zoom Controls (Bottom-Left) --}}
-        <div class="pointer-events-auto absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+        {{-- Floating Zoom Controls (Bottom-Left, clear of scrollbar) --}}
+        <div class="pointer-events-auto absolute bottom-6 left-4 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
             <button type="button" @click="fitToScreen()" class="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">Fit</button>
-            <button type="button" @click="zoom = Math.max(0.5, +(zoom - 0.1).toFixed(2))" class="rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-100">−</button>
+            <button type="button" @click="zoom = Math.max(0.38, +(zoom - 0.1).toFixed(2))" class="rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-100">−</button>
             <span class="min-w-9 text-center text-[11px] font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
             <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-100">+</button>
             <button type="button" @click="resetPositions()" class="rounded-lg px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Reset</button>
@@ -443,13 +472,13 @@
                         @click.stop="selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex, true);"
                         :style="`left: ${node.x}px; top: ${node.y}px; width: 236px;`"
                         :class="selectedId === node.id ? 'ring-2 ring-amber-500 shadow-lg border-amber-400' : 'border-slate-200 shadow-sm hover:shadow-md'"
-                        class="absolute cursor-pointer select-none rounded-xl border bg-white text-slate-900 transition-shadow"
+                        class="absolute cursor-pointer select-none rounded-2xl border bg-white text-slate-900 transition-all"
                     >
                         {{-- Visual Connector Dots --}}
                         <span x-show="node.canIn" class="pointer-events-none absolute -left-1.5 top-10 z-10 h-3 w-3 rounded-full border-2 border-white bg-slate-400 shadow"></span>
                         <span x-show="node.canOut" class="pointer-events-none absolute -right-1.5 top-10 z-10 h-3 w-3 rounded-full border-2 border-white bg-amber-500 shadow"></span>
 
-                        <div class="flex items-center justify-between rounded-t-xl px-2.5 py-1.5" :class="headerClass(node.kind)">
+                        <div class="flex items-center justify-between rounded-t-2xl px-3 py-2" :class="headerClass(node.kind)">
                             <div class="flex items-center gap-1.5">
                                 <span
                                     title="Drag to move card"
@@ -503,55 +532,60 @@
         </div>
     </div>
 
-    {{-- Slide-Over Node Editor Drawer --}}
+    {{-- Side-by-Side Node Editor Drawer (never hides canvas boxes on desktop) --}}
     @if ($drawerOpen)
         <div
             wire:key="drawer-{{ $selectedNode }}-{{ count($buttons) }}-{{ count($activeBtn['buttons'] ?? []) }}"
-            class="absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[420px]"
+            class="crm-canvas-drawer"
         >
-            <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
-                <div>
-                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
+            <div class="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-5 py-3.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
                         @if ($selectedNode === 'trigger') Step 1 · Trigger
-                        @elseif ($selectedNode === 'welcome') Step 2 · Message
-                        @elseif ($selectedNode === 'ending') Final Step · CRM
+                        @elseif ($selectedNode === 'welcome') Step 2 · Welcome
+                        @elseif ($selectedNode === 'ending') Flow Settings · CRM
                         @else {{ $activeBtnLabel }}
                         @endif
                     </span>
-                    <h3 class="text-sm font-bold text-slate-900">
+                    <h3 class="mt-1 truncate text-base font-bold text-slate-900">
                         @if ($selectedNode === 'trigger') When Parent Sends
                         @elseif ($selectedNode === 'welcome') Welcome Message &amp; Options
-                        @elseif ($selectedNode === 'ending') Lead &amp; Counselor Settings
+                        @elseif ($selectedNode === 'ending') Lead &amp; Idle Reminder
                         @else {{ trim((string) ($activeBtn['title'] ?? '')) ?: 'Edit Option' }}
                         @endif
                     </h3>
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-2">
                     @if ($parentNodeId !== null)
-                        <button type="button" wire:click="selectCanvasNode('{{ $parentNodeId }}', null, true)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                        <button type="button" wire:click="selectCanvasNode('{{ $parentNodeId }}', null, true)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50">
                             ← Parent
                         </button>
                     @endif
-                    <button type="button" wire:click="closeCanvasDrawer" class="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800">
-                        Done ×
+                    <button
+                        type="button"
+                        wire:click="closeCanvasDrawer"
+                        title="Close editor"
+                        class="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-500 shadow-2xs transition hover:bg-slate-100 hover:text-slate-800"
+                    >
+                        ✕
                     </button>
                 </div>
             </div>
 
-            <div class="flex-1 space-y-4 overflow-y-auto p-4">
+            <div class="flex-1 space-y-4 overflow-y-auto p-5">
                 @if ($selectedNode === 'trigger')
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700">Trigger word or phrase</label>
-                        <input type="text" wire:model.live.debounce.300ms="flowWord" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. admission or I want admission in IIT JEE" />
-                        <p class="mt-1 text-[11px] text-slate-400">Matches when a parent types this word/phrase or taps a template Quick Reply with it.</p>
+                        <label class="block text-xs font-semibold text-slate-700">Trigger word or phrase (up to 80 chars)</label>
+                        <input type="text" maxlength="80" wire:model.blur="flowWord" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. admission or I want admission in IIT JEE" />
+                        <p class="mt-1 text-[11px] text-slate-400">Matches when a parent types this exact word/phrase or taps a WhatsApp button with it.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Name for your team</label>
-                        <input type="text" wire:model.live.debounce.300ms="flowName" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Admission enquiry" />
+                        <input type="text" maxlength="80" wire:model.blur="flowName" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Admission enquiry" />
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Also trigger if message contains (comma-separated)</label>
-                        <input type="text" wire:model.live.debounce.300ms="flowKeywords" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="neet, jee, fees, scholarship" />
+                        <input type="text" maxlength="500" wire:model.blur="flowKeywords" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="neet, jee, fees, scholarship" />
                     </div>
                     <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
                         <input type="checkbox" wire:model.live="flowWelcomeFallback" class="rounded border-slate-300 text-amber-600" />
@@ -636,11 +670,35 @@
                         <select wire:model.live="chatButtons.{{ $btnPath }}.action" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                             <option value="questions">Ask questions and save a lead</option>
                             <option value="menu">Open the next buttons (Sub-Menu)</option>
+                            <option value="jump_flow">Jump to another Flow (connect workflows)</option>
                             <option value="handoff">Send a message (office handoff)</option>
                         </select>
                     </div>
 
-                    @if (($activeBtn['action'] ?? 'questions') === 'handoff')
+                    @if (($activeBtn['action'] ?? 'questions') === 'jump_flow')
+                        <div class="space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/70 p-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-violet-900">Which flow should open?</label>
+                                <select wire:model.live="chatButtons.{{ $btnPath }}.target_form_id" class="mt-1 w-full rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs">
+                                    <option value="">Auto-match by button name (same trigger word)</option>
+                                    @foreach ($availableTargetFlows ?? [] as $tf)
+                                        <option value="{{ $tf['id'] }}">{{ $tf['name'] }} ({{ $tf['trigger_word'] }}) — {{ $tf['status'] }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            @php($selectedTarget = filled($activeBtn['target_form_id'] ?? null) ? ($targetFlowMap[(int) $activeBtn['target_form_id']] ?? null) : null)
+                            @if ($selectedTarget && ($selectedTarget['status'] ?? '') !== 'published')
+                                <p class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
+                                    This target flow is still a <strong>Draft</strong>. Publish it too so WhatsApp can open it.
+                                </p>
+                            @endif
+                            @if (filled($activeBtn['target_form_id'] ?? null))
+                                <button type="button" wire:click="openTargetFlow({{ (int) $activeBtn['target_form_id'] }})" class="w-full rounded-lg bg-violet-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-800">
+                                    Save &amp; open target flow →
+                                </button>
+                            @endif
+                        </div>
+                    @elseif (($activeBtn['action'] ?? 'questions') === 'handoff')
                         <div>
                             <label class="block text-xs font-semibold text-slate-700">Reply message</label>
                             <textarea wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.handoff_message" rows="3" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
@@ -733,30 +791,33 @@
                         <span class="block font-bold text-slate-800">Attachments (sent when button is tapped)</span>
                         <div>
                             <label class="block text-[11px] font-medium text-slate-600">Photo (JPG/PNG, max 5 MB)</label>
-                            <input type="file" accept="image/jpeg,image/png" wire:model="buttonFiles.{{ $btnPath }}.image" class="mt-1 block w-full text-[11px]" />
+                            <input type="file" accept="image/jpeg,image/png" wire:model="chatButtons.{{ $btnPath }}.image_file" class="mt-1 block w-full text-[11px] text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-amber-50 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-amber-800 hover:file:bg-amber-100" />
+                            <span wire:loading wire:target="chatButtons.{{ $btnPath }}.image_file" class="mt-1 block text-[11px] text-amber-600">Uploading photo…</span>
                             @if (filled($activeBtn['image_name'] ?? null) && empty($activeBtn['image_clear']))
                                 <div class="mt-1 flex items-center justify-between text-[11px] text-emerald-700">
-                                    <span class="truncate">{{ $activeBtn['image_name'] }}</span>
+                                    <span class="truncate">Saved: {{ $activeBtn['image_name'] }}</span>
                                     <button type="button" wire:click="clearButtonFile('{{ $btnPath }}', 'image')" class="text-rose-600 hover:underline">Remove</button>
                                 </div>
                             @endif
                         </div>
                         <div>
                             <label class="block text-[11px] font-medium text-slate-600">Video (MP4, max 16 MB)</label>
-                            <input type="file" accept="video/mp4" wire:model="buttonFiles.{{ $btnPath }}.video" class="mt-1 block w-full text-[11px]" />
+                            <input type="file" accept="video/mp4" wire:model="chatButtons.{{ $btnPath }}.video_file" class="mt-1 block w-full text-[11px] text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-amber-50 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-amber-800 hover:file:bg-amber-100" />
+                            <span wire:loading wire:target="chatButtons.{{ $btnPath }}.video_file" class="mt-1 block text-[11px] text-amber-600">Uploading video…</span>
                             @if (filled($activeBtn['video_name'] ?? null) && empty($activeBtn['video_clear']))
                                 <div class="mt-1 flex items-center justify-between text-[11px] text-emerald-700">
-                                    <span class="truncate">{{ $activeBtn['video_name'] }}</span>
+                                    <span class="truncate">Saved: {{ $activeBtn['video_name'] }}</span>
                                     <button type="button" wire:click="clearButtonFile('{{ $btnPath }}', 'video')" class="text-rose-600 hover:underline">Remove</button>
                                 </div>
                             @endif
                         </div>
                         <div>
                             <label class="block text-[11px] font-medium text-slate-600">PDF Brochure (max 12 MB)</label>
-                            <input type="file" accept="application/pdf" wire:model="buttonFiles.{{ $btnPath }}.document" class="mt-1 block w-full text-[11px]" />
+                            <input type="file" accept="application/pdf" wire:model="chatButtons.{{ $btnPath }}.document_file" class="mt-1 block w-full text-[11px] text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-amber-50 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-amber-800 hover:file:bg-amber-100" />
+                            <span wire:loading wire:target="chatButtons.{{ $btnPath }}.document_file" class="mt-1 block text-[11px] text-amber-600">Uploading PDF…</span>
                             @if (filled($activeBtn['document_name'] ?? null) && empty($activeBtn['document_clear']))
                                 <div class="mt-1 flex items-center justify-between text-[11px] text-emerald-700">
-                                    <span class="truncate">{{ $activeBtn['document_name'] }}</span>
+                                    <span class="truncate">Saved: {{ $activeBtn['document_name'] }}</span>
                                     <button type="button" wire:click="clearButtonFile('{{ $btnPath }}', 'document')" class="text-rose-600 hover:underline">Remove</button>
                                 </div>
                             @endif
@@ -782,6 +843,26 @@
                         </button>
                     @endif
                 @endif
+            </div>
+
+            {{-- Clean Sticky Drawer Footer --}}
+            <div class="border-t border-slate-200 bg-slate-50 px-5 py-3">
+                <button
+                    type="button"
+                    wire:click="closeCanvasDrawer"
+                    @if ($activeBtn !== null)
+                        wire:loading.attr="disabled"
+                        wire:target="chatButtons.{{ $btnPath }}.image_file,chatButtons.{{ $btnPath }}.video_file,chatButtons.{{ $btnPath }}.document_file"
+                    @endif
+                    class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    @if ($activeBtn !== null)
+                        <span wire:loading.remove wire:target="chatButtons.{{ $btnPath }}.image_file,chatButtons.{{ $btnPath }}.video_file,chatButtons.{{ $btnPath }}.document_file">Apply &amp; Close</span>
+                        <span wire:loading wire:target="chatButtons.{{ $btnPath }}.image_file,chatButtons.{{ $btnPath }}.video_file,chatButtons.{{ $btnPath }}.document_file">Uploading attachment…</span>
+                    @else
+                        <span>Apply &amp; Close</span>
+                    @endif
+                </button>
             </div>
         </div>
     @endif

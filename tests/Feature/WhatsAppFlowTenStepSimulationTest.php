@@ -193,4 +193,97 @@ class WhatsAppFlowTenStepSimulationTest extends TestCase
         $this->assertSame(2, $funnel['started']);
         $this->assertSame(2, $funnel['completed']);
     }
+
+    public function test_interconnected_workflows_jump_from_one_flow_to_another_end_to_end(): void
+    {
+        $this->configureMeta();
+
+        $seq = 0;
+        Http::fake([
+            'https://graph.facebook.com/*' => function () use (&$seq) {
+                $seq++;
+
+                return Http::response([
+                    'messaging_product' => 'whatsapp',
+                    'messages' => [['id' => 'wamid.jump.'.$seq]],
+                ], 200);
+            },
+        ]);
+
+        Role::findOrCreate(RoleName::SuperAdmin->value, 'web');
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        // Flow 2: Target IIT-JEE Flow
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->set('flowWord', 'iitjee')
+            ->set('flowName', 'IIT-JEE Flow')
+            ->set('flowStream', 'JEE')
+            ->set('chatWelcome', 'Welcome to IIT-JEE! Pick your batch:')
+            ->set('chatThanks', 'Thanks for choosing IIT-JEE!')
+            ->set('chatButtons.0.title', 'Class 11 JEE')
+            ->set('chatButtons.0.action', 'questions')
+            ->set('chatButtons.0.questions.0.label', 'Student name?')
+            ->set('chatButtons.0.questions.0.saves_as', 'child_name')
+            ->call('publish')
+            ->assertHasNoErrors();
+
+        $jeeFlow = WhatsAppInchatForm::query()->where('trigger_word', 'iitjee')->firstOrFail();
+
+        // Flow 1: Main Admission Flow jumping to Flow 2 on button tap
+        Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->set('flowWord', 'main2027')
+            ->set('flowName', 'Main Admission')
+            ->set('chatWelcome', 'Which track are you looking for?')
+            ->set('chatButtons.0.title', 'IIT-JEE')
+            ->set('chatButtons.0.action', 'jump_flow')
+            ->set('chatButtons.0.target_form_id', $jeeFlow->id)
+            ->call('publish')
+            ->assertHasNoErrors();
+
+        $mainFlow = WhatsAppInchatForm::query()->where('trigger_word', 'main2027')->firstOrFail();
+        $mainFlow->load('rootButtons');
+        $jumpBtn = $mainFlow->rootButtons[0];
+        $this->assertSame('jump_flow', $jumpBtn->action);
+        $this->assertSame($jeeFlow->id, $jumpBtn->target_form_id);
+
+        $phone = '919876507777';
+        MetaWhatsAppMessage::query()->create([
+            'phone' => app(StudentWhatsAppThreadService::class)->normalizePhoneForStorage($phone),
+            'direction' => MetaWhatsAppMessageDirection::Inbound,
+            'status' => MetaWhatsAppMessageStatus::Received,
+            'body' => 'main2027',
+            'message_timestamp' => now(),
+        ]);
+
+        $service = app(WhatsAppChatPathService::class);
+        $this->assertTrue($service->handleInbound($phone, ['message_type' => 'text', 'body_preview' => 'main2027'], ['type' => 'text', 'text' => ['body' => 'main2027']], 'wamid.j.1'));
+
+        // Tap "IIT-JEE" -> jumps to Flow 2 and sends Flow 2's welcome message
+        $this->assertTrue($service->handleInbound($phone, ['message_type' => 'interactive'], [
+            'type' => 'interactive',
+            'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'chatbtn:'.$jumpBtn->id, 'title' => 'IIT-JEE']],
+        ], 'wamid.j.2'));
+
+        Http::assertSent(fn ($req): bool => str_contains((string) data_get($req->data(), 'interactive.body.text', ''), 'Welcome to IIT-JEE!'));
+
+        // Tap Flow 2's "Class 11 JEE" button -> answer name -> saves lead with Stream = JEE
+        $jeeFlow->load('rootButtons');
+        $this->assertTrue($service->handleInbound($phone, ['message_type' => 'interactive'], [
+            'type' => 'interactive',
+            'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'chatbtn:'.$jeeFlow->rootButtons[0]->id, 'title' => 'Class 11 JEE']],
+        ], 'wamid.j.3'));
+
+        $this->assertTrue($service->handleInbound($phone, ['message_type' => 'text', 'body_preview' => 'Kabir Singh'], ['type' => 'text', 'text' => ['body' => 'Kabir Singh']], 'wamid.j.4'));
+
+        $student = Student::query()->where('name', 'Kabir Singh')->first();
+        $this->assertNotNull($student);
+        $enquiry = Enquiry::query()->where('student_id', $student->id)->first();
+        $this->assertSame('JEE', $enquiry->leadsquared_meta['stream'] ?? null);
+    }
 }
