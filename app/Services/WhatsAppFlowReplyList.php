@@ -44,6 +44,11 @@ class WhatsAppFlowReplyList
         return $this->base($flow, $search)->count();
     }
 
+    public function deleteForFlow(string $flow): int
+    {
+        return (int) $this->base($flow, '')->delete();
+    }
+
     /**
      * People who were sent this form and have not submitted it.
      * WhatsApp does not tell us whether they opened the screen.

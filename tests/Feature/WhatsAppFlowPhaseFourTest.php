@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Enums\MetaWhatsAppMessageDirection;
 use App\Enums\MetaWhatsAppMessageStatus;
 use App\Enums\RoleName;
+use App\Enums\VisitStatus;
 use App\Filament\Pages\ManageWhatsAppInchatForms;
 use App\Models\Enquiry;
 use App\Models\MetaWhatsAppMessage;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\WhatsAppChatSession;
 use App\Models\WhatsAppInchatForm;
 use App\Services\WhatsAppChatPathService;
@@ -267,5 +269,60 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         $component->call('connectButtonToFlow', '0', $existing->id)
             ->assertSet('chatButtons.0.action', 'jump_flow')
             ->assertSet('chatButtons.0.target_form_id', $existing->id);
+    }
+
+    public function test_admin_can_clear_flow_replies_and_then_delete_flow(): void
+    {
+        $this->configureMeta();
+        $user = $this->adminUser();
+        $this->actingAs($user);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $form = app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'Temp Test Flow',
+            'trigger_word' => 'temptest2027',
+            'enabled' => true,
+            'welcome_message' => 'Hello!',
+            'thanks_message' => 'Thanks!',
+            'fallback_message' => 'Tap an option.',
+            'buttons' => [['title' => 'Info', 'action' => 'handoff', 'handoff_message' => 'Call soon.']],
+        ], null, true)['form'];
+
+        $student = Student::query()->create([
+            'name' => 'Test Lead',
+            'mobile' => '9876543219',
+        ]);
+
+        Visit::query()->create([
+            'student_id' => $student->id,
+            'visit_date' => now()->toDateString(),
+            'status' => VisitStatus::cases()[0],
+            'remarks' => 'whatsapp_lead:temptest2027',
+            'discussion_summary' => "Temp Test Flow\nButton: Info",
+        ]);
+
+        WhatsAppChatSession::query()->create([
+            'phone' => '919876543219',
+            'whatsapp_inchat_form_id' => $form->id,
+            'question_index' => 0,
+            'answers' => [],
+            'status' => 'done',
+        ]);
+
+        $component = Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('openFlow', 'form_'.$form->id)
+            ->assertSee('Delete replies (1)')
+            ->call('deleteFlow', $form->id);
+
+        // Blocked while replies exist
+        $this->assertDatabaseHas('whatsapp_inchat_forms', ['id' => $form->id]);
+
+        // Clear replies then delete flow
+        $component->call('clearFlowReplies', $form->id)
+            ->assertSee('Delete')
+            ->call('deleteFlow', $form->id);
+
+        $this->assertDatabaseMissing('whatsapp_inchat_forms', ['id' => $form->id]);
+        $this->assertDatabaseCount('whatsapp_chat_sessions', 0);
     }
 }

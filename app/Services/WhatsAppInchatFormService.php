@@ -155,6 +155,16 @@ class WhatsAppInchatFormService
      *
      * @return array{status: string, word?: string, error?: string}
      */
+    public function clearRepliesAndSessions(WhatsAppInchatForm $form): int
+    {
+        $deleted = app(WhatsAppFlowReplyList::class)->deleteForFlow($form->name);
+        \App\Models\WhatsAppChatSession::query()
+            ->where('whatsapp_inchat_form_id', $form->id)
+            ->delete();
+
+        return $deleted;
+    }
+
     public function deleteIfUnused(WhatsAppInchatForm $form): array
     {
         if (app(WhatsAppFlowReplyList::class)->count($form->name) > 0) {

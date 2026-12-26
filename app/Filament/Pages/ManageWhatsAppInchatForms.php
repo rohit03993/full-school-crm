@@ -602,6 +602,23 @@ class ManageWhatsAppInchatForms extends Page
             ->send();
     }
 
+    public function clearFlowReplies(int $formId, WhatsAppInchatFormService $forms): void
+    {
+        $form = WhatsAppInchatForm::query()->find($formId);
+
+        if (! $form) {
+            return;
+        }
+
+        $deleted = $forms->clearRepliesAndSessions($form);
+
+        Notification::make()
+            ->title('Replies deleted')
+            ->body($deleted.' '.($deleted === 1 ? 'reply' : 'replies').' cleared. You can now delete this flow.')
+            ->success()
+            ->send();
+    }
+
     public function deleteFlow(int $formId, WhatsAppInchatFormService $forms): void
     {
         $form = WhatsAppInchatForm::query()->find($formId);

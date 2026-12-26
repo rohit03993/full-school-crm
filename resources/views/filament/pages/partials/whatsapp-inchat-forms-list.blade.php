@@ -733,6 +733,8 @@
                         @endif
                         @if ((int) $open['count'] === 0)
                             <button type="button" wire:click="deleteFlow({{ (int) $open['id'] }})" wire:confirm="Delete this flow? Its word can be used on a new flow." class="crm-flow__danger">Delete</button>
+                        @else
+                            <button type="button" wire:click="clearFlowReplies({{ (int) $open['id'] }})" wire:confirm="Delete all {{ (int) $open['count'] }} {{ (int) $open['count'] === 1 ? 'reply' : 'replies' }} for this flow? After clearing replies, you can delete the flow." class="crm-flow__danger">Delete replies ({{ (int) $open['count'] }})</button>
                         @endif
                     @endif
                 </div>
