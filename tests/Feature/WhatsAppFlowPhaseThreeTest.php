@@ -125,7 +125,7 @@ class WhatsAppFlowPhaseThreeTest extends TestCase
             ->call('editFlow', $form->id)
             ->assertSee('How it works')
             ->assertSee('Fit')
-            ->assertSee('Lead &amp; Counselor Settings', false)
+            ->assertSee('Settings &amp; Idle Reminder', false)
             ->call('updateCanvasPositions', ['trigger' => ['x' => 80, 'y' => 140]])
             ->call('selectCanvasNode', 'btn_0', 0)
             ->assertSet('canvasDrawerOpen', true)

@@ -259,10 +259,31 @@
     }
 @endphp
 
-<div class="relative w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
-    <div
-        wire:key="canvas-{{ md5(json_encode($canvasNodes)) }}"
-        x-data="{
+<div class="w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
+    {{-- Always-Visible Header Bar (never covered by slide-over drawer) --}}
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">How it works</span>
+            <span><strong>1.</strong> Click any card to edit</span>
+            <span class="text-slate-300">·</span>
+            <span><strong>2.</strong> Use <strong>+ Add</strong> inside cards to grow</span>
+            <span class="text-slate-300">·</span>
+            <span><strong>3.</strong> Drag <strong>⋮⋮</strong> to arrange</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" wire:click="selectCanvasNode('ending', null, true)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
+                Settings &amp; Idle Reminder
+            </button>
+            <button type="button" wire:click="loadCoachingSample" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                Load Sample
+            </button>
+        </div>
+    </div>
+
+    <div class="relative w-full">
+        <div
+            wire:key="canvas-{{ md5(json_encode($canvasNodes)) }}"
+            x-data="{
             nodes: @js($canvasNodes),
             edges: @js($canvasEdges),
             stageWidth: {{ $stageWidth }},
@@ -382,31 +403,13 @@
         @pointercancel.window="stopAll()"
         @blur.window="stopAll()"
     >
-        {{-- Clean Single Header Bar --}}
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
-            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">How it works</span>
-                <span><strong>1.</strong> Click any card to edit</span>
-                <span class="text-slate-300">·</span>
-                <span><strong>2.</strong> Use <strong>+ Add</strong> inside cards to grow</span>
-                <span class="text-slate-300">·</span>
-                <span><strong>3.</strong> Drag <strong>⋮⋮</strong> to arrange</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" wire:click="selectCanvasNode('ending', null, true)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
-                    Lead &amp; Counselor Settings
-                </button>
-                <button type="button" wire:click="loadCoachingSample" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                    Load Sample
-                </button>
-                <div class="ml-1 flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                    <button type="button" @click="fitToScreen()" class="rounded px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-white">Fit</button>
-                    <button type="button" @click="zoom = Math.max(0.5, +(zoom - 0.1).toFixed(2))" class="rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-white">−</button>
-                    <span class="min-w-9 text-center text-[11px] font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
-                    <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-white">+</button>
-                    <button type="button" @click="resetPositions()" class="rounded px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-white">Reset</button>
-                </div>
-            </div>
+        {{-- Floating Zoom Controls (Bottom-Left) --}}
+        <div class="pointer-events-auto absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+            <button type="button" @click="fitToScreen()" class="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">Fit</button>
+            <button type="button" @click="zoom = Math.max(0.5, +(zoom - 0.1).toFixed(2))" class="rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-100">−</button>
+            <span class="min-w-9 text-center text-[11px] font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
+            <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-slate-100">+</button>
+            <button type="button" @click="resetPositions()" class="rounded-lg px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Reset</button>
         </div>
 
         {{-- Full-Width Canvas Viewport --}}
@@ -564,6 +567,13 @@
                         <input type="text" wire:model.live.debounce.300ms="chatFallback" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Please tap one of the buttons above." />
                     </div>
                     <div class="space-y-2 border-t border-slate-100 pt-3">
+                        <div class="rounded-lg border border-blue-100 bg-blue-50/70 px-2.5 py-1.5 text-[11px] text-blue-800">
+                            @if (count($buttons) <= 3)
+                                <strong>WhatsApp Format:</strong> Reply Buttons (1–3 options). Adding a 4th automatically switches to an Interactive List.
+                            @else
+                                <strong>WhatsApp Format:</strong> Interactive List Menu (4–10 options).
+                            @endif
+                        </div>
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-bold text-slate-800">Options ({{ count($buttons) }}/10)</span>
                             @if (count($buttons) < 10)
@@ -775,4 +785,5 @@
             </div>
         </div>
     @endif
+    </div>
 </div>
