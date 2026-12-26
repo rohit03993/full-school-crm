@@ -44,68 +44,68 @@
 @include('filament.pages.partials.whatsapp-chat-canvas', ['buttons' => $buttons, 'buttonStats' => $this->buttonStats(), 'triggerConflicts' => $this->findTriggerConflicts()])
 
 @if ($showGuideModal ?? false)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-        <div class="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+    <div style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,0.55); padding:16px;" wire:click.self="closeGuide">
+        <div style="width:100%; max-width:580px; overflow:hidden; border-radius:16px; border:1px solid #e2e8f0; background:#ffffff; box-shadow:0 25px 50px -12px rgba(15,23,42,0.35);">
+            <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; background:#f8fafc; padding:14px 20px;">
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900">How WhatsApp Flow Builder Works</h3>
-                    <p class="text-[11px] text-slate-500">Quick 4-step guide for creating coaching & admission flows</p>
+                    <h3 style="margin:0; font-size:15px; font-weight:700; color:#0f172a;">How WhatsApp Flow Builder Works</h3>
+                    <p style="margin:2px 0 0; font-size:11px; color:#64748b;">Quick 4-step guide for creating coaching &amp; admission flows</p>
                 </div>
-                <button type="button" wire:click="closeGuide" class="rounded-lg bg-slate-200/70 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-300">✕</button>
+                <button type="button" wire:click="closeGuide" style="border:0; border-radius:8px; background:#e2e8f0; padding:4px 10px; font-size:12px; font-weight:700; color:#334155; cursor:pointer;">✕</button>
             </div>
-            <div class="max-h-[70vh] space-y-3 overflow-y-auto p-5 text-xs text-slate-700">
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div class="font-bold text-slate-900">Step 1 · When Parent Sends (Trigger)</div>
-                    <p class="mt-1 text-slate-600">Set a short <strong>Trigger word</strong> (e.g. <code>jee2027</code>) and optional <strong>Or contains</strong> keywords (e.g. <code>iit jee, coaching fees</code>). If a parent sends any of those words, this flow starts automatically. If another flow already uses that word, you'll see a live warning.</p>
+            <div style="max-height:70vh; overflow-y:auto; padding:20px; font-size:12px; color:#334155; display:flex; flex-direction:column; gap:12px;">
+                <div style="border-radius:12px; border:1px solid #e2e8f0; background:#f8fafc; padding:12px;">
+                    <div style="font-weight:700; color:#0f172a;">Step 1 · When Parent Sends (Trigger)</div>
+                    <p style="margin:4px 0 0; color:#475569;">Set a short <strong>Trigger word</strong> (e.g. <code>jee2027</code>) and optional <strong>Or contains</strong> keywords (e.g. <code>iit jee, coaching fees</code>). If a parent sends any of those words, this flow starts automatically. If another flow already uses that word, you'll see a live warning.</p>
                 </div>
-                <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
-                    <div class="font-bold text-blue-950">Step 2 · Bot Sends Welcome + Options</div>
-                    <p class="mt-1 text-slate-600">Write your welcome message and add up to <strong>10 options</strong>. WhatsApp automatically shows <strong>Reply Buttons</strong> for 1–3 options and an <strong>Interactive List</strong> for 4–10 options.</p>
+                <div style="border-radius:12px; border:1px solid #bfdbfe; background:#eff6ff; padding:12px;">
+                    <div style="font-weight:700; color:#172554;">Step 2 · Bot Sends Welcome + Options</div>
+                    <p style="margin:4px 0 0; color:#475569;">Write your welcome message and add up to <strong>10 options</strong>. WhatsApp automatically shows <strong>Reply Buttons</strong> for 1–3 options and an <strong>Interactive List</strong> for 4–10 options.</p>
                 </div>
-                <div class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                    <div class="font-bold text-emerald-950">Step 3 · What Each Button Does</div>
-                    <ul class="mt-1 list-disc space-y-1 pl-4 text-slate-600">
+                <div style="border-radius:12px; border:1px solid #a7f3d0; background:#ecfdf5; padding:12px;">
+                    <div style="font-weight:700; color:#064e3b;">Step 3 · What Each Button Does</div>
+                    <ul style="margin:6px 0 0; padding-left:18px; color:#475569; display:flex; flex-direction:column; gap:4px;">
                         <li><strong>Ask questions &amp; save lead:</strong> Asks up to 20 questions one-by-one (with optional <em>If / Else Rules</em> for marks/city) and saves a Lead in CRM.</li>
                         <li><strong>Open sub-buttons:</strong> Opens a nested menu (e.g. <em>IIT-JEE → Class 11 / Class 12 / Dropper</em>).</li>
                         <li><strong>Office handoff:</strong> Sends a reply and hands the chat to your team.</li>
                         <li><strong>Jump to another Flow:</strong> Connects directly to another flow (e.g. reuse your <em>JEE Foundation</em> flow from multiple menus).</li>
                     </ul>
                 </div>
-                <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-                    <div class="font-bold text-amber-950">Step 4 · Test, Publish &amp; Idle Nudge</div>
-                    <p class="mt-1 text-slate-600">Click <strong>Test Chat</strong> anytime to dry-run the flow in a phone preview, use <strong>Settings &amp; Idle Reminder</strong> to tag Lead Stream / Counselor / Nudge, and click <strong>Put this on WhatsApp</strong> to make it live.</p>
+                <div style="border-radius:12px; border:1px solid #fde68a; background:#fffbeb; padding:12px;">
+                    <div style="font-weight:700; color:#78350f;">Step 4 · Test, Publish &amp; Idle Nudge</div>
+                    <p style="margin:4px 0 0; color:#475569;">Click <strong>Test Chat</strong> anytime to dry-run the flow in a phone preview, use <strong>Settings &amp; Idle Reminder</strong> to tag Lead Stream / Counselor / Nudge, and click <strong>Put this on WhatsApp</strong> to make it live.</p>
                 </div>
             </div>
-            <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 text-right">
-                <button type="button" wire:click="closeGuide" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">Got it</button>
+            <div style="border-top:1px solid #e2e8f0; background:#f8fafc; padding:12px 20px; text-align:right;">
+                <button type="button" wire:click="closeGuide" style="border:0; border-radius:10px; background:#0f172a; padding:8px 18px; font-size:12px; font-weight:700; color:#ffffff; cursor:pointer;">Got it</button>
             </div>
         </div>
     </div>
 @endif
 
 @if ($showSimulatorModal ?? false)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-        <div class="flex h-[580px] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-slate-300 bg-[#efeae2] shadow-2xl">
-            <div class="flex items-center justify-between bg-[#075e54] px-4 py-3 text-white">
-                <div class="min-w-0">
-                    <div class="truncate text-sm font-bold">{{ $simFlowName }}</div>
-                    <div class="text-[10px] text-emerald-100">In-Browser Flow Simulator (dry-run)</div>
+    <div style="position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,0.55); padding:16px;" wire:click.self="closeSimulator">
+        <div style="display:flex; height:580px; width:100%; max-width:390px; flex-direction:column; overflow:hidden; border-radius:24px; border:1px solid #cbd5e1; background:#efeae2; box-shadow:0 25px 50px -12px rgba(15,23,42,0.35);">
+            <div style="display:flex; align-items:center; justify-content:space-between; background:#075e54; padding:12px 16px; color:#ffffff;">
+                <div style="min-width:0;">
+                    <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:700;">{{ $simFlowName }}</div>
+                    <div style="font-size:10px; color:#d1fae5;">In-Browser Flow Simulator (dry-run)</div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button type="button" wire:click="openSimulator" class="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25">Reset</button>
-                    <button type="button" wire:click="closeSimulator" class="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25">✕</button>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" wire:click="openSimulator" style="border:0; border-radius:8px; background:rgba(255,255,255,0.18); padding:4px 10px; font-size:11px; font-weight:600; color:#fff; cursor:pointer;">Reset</button>
+                    <button type="button" wire:click="closeSimulator" style="border:0; border-radius:8px; background:rgba(255,255,255,0.18); padding:4px 10px; font-size:11px; font-weight:600; color:#fff; cursor:pointer;">✕</button>
                 </div>
             </div>
 
-            <div class="flex-1 space-y-2.5 overflow-y-auto p-3">
+            <div style="flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:10px;">
                 @foreach ($simMessages as $msg)
-                    <div class="flex {{ $msg['from'] === 'user' ? 'justify-end' : 'justify-start' }}">
-                        <div class="max-w-[85%] rounded-2xl px-3 py-2 text-xs shadow-xs {{ $msg['from'] === 'user' ? 'bg-[#d9fdd3] text-slate-900' : 'bg-white text-slate-800' }}">
-                            <div class="whitespace-pre-line">{{ $msg['text'] }}</div>
+                    <div style="display:flex; justify-content:{{ $msg['from'] === 'user' ? 'flex-end' : 'flex-start' }};">
+                        <div style="max-width:85%; border-radius:16px; padding:8px 12px; font-size:12px; box-shadow:0 1px 2px rgba(0,0,0,0.08); background:{{ $msg['from'] === 'user' ? '#d9fdd3' : '#ffffff' }}; color:#0f172a;">
+                            <div style="white-space:pre-line;">{{ $msg['text'] }}</div>
                             @if (! empty($msg['badges']))
-                                <div class="mt-1.5 flex flex-wrap gap-1">
+                                <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:4px;">
                                     @foreach ($msg['badges'] as $badge)
-                                        <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">{{ $badge }}</span>
+                                        <span style="border-radius:4px; background:#fef3c7; padding:2px 6px; font-size:10px; font-weight:600; color:#92400e;">{{ $badge }}</span>
                                     @endforeach
                                 </div>
                             @endif
@@ -114,12 +114,12 @@
                 @endforeach
 
                 @if (! empty($simButtons))
-                    <div class="space-y-1.5 pt-1">
+                    <div style="display:flex; flex-direction:column; gap:6px; padding-top:4px;">
                         @foreach ($simButtons as $sBtn)
                             <button
                                 type="button"
                                 wire:click="simTapOption('{{ $sBtn['path'] }}')"
-                                class="block w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-center text-xs font-semibold text-[#075e54] shadow-xs transition hover:bg-emerald-50"
+                                style="display:block; width:100%; border-radius:12px; border:1px solid #6ee7b7; background:#ffffff; padding:8px 12px; text-align:center; font-size:12px; font-weight:600; color:#075e54; cursor:pointer;"
                             >
                                 {{ $sBtn['title'] }}
                             </button>
@@ -128,15 +128,15 @@
                 @endif
             </div>
 
-            <form wire:submit="simSendText" class="flex items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5">
+            <form wire:submit="simSendText" style="display:flex; align-items:center; gap:8px; border-top:1px solid #e2e8f0; background:#ffffff; padding:10px 12px;">
                 <input
                     type="text"
                     wire:model="simInput"
                     @disabled($simDone ?? false)
                     placeholder="{{ ($simDone ?? false) ? 'Simulation finished — click Reset' : 'Type an answer or option…' }}"
-                    class="flex-1 rounded-full border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                    style="flex:1; border-radius:9999px; border:1px solid #cbd5e1; background:#f8fafc; padding:6px 12px; font-size:12px;"
                 />
-                <button type="submit" @disabled($simDone ?? false) class="rounded-full bg-[#075e54] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#064e46] disabled:opacity-50">
+                <button type="submit" @disabled($simDone ?? false) style="border:0; border-radius:9999px; background:#075e54; padding:6px 14px; font-size:12px; font-weight:700; color:#ffffff; cursor:pointer;">
                     Send
                 </button>
             </form>

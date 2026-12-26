@@ -960,6 +960,15 @@ class ManageWhatsAppInchatForms extends Page
                         ->all(),
                     'flowButton' => $this->flowButton,
                     'questions' => $this->flowQuestions,
+                    'editingId' => $this->editingId,
+                    'lastAutoSavedAt' => $this->lastAutoSavedAt,
+                    'showGuideModal' => $this->showGuideModal,
+                    'showSimulatorModal' => $this->showSimulatorModal,
+                    'simMessages' => $this->simMessages,
+                    'simButtons' => $this->simButtons,
+                    'simDone' => $this->simDone,
+                    'simFlowName' => $this->simFlowName,
+                    'simInput' => $this->simInput,
                 ]),
         ];
 
