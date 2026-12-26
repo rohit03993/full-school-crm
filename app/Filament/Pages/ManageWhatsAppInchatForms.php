@@ -143,6 +143,8 @@ class ManageWhatsAppInchatForms extends Page
 
     public bool $showSimulatorModal = false;
 
+    public bool $showGuideModal = false;
+
     /** @var list<array{from: string, text: string, badges: list<string>}> */
     public array $simMessages = [];
 
@@ -1659,6 +1661,154 @@ class ManageWhatsAppInchatForms extends Page
     public function closeSimulator(): void
     {
         $this->showSimulatorModal = false;
+    }
+
+    public function openGuide(): void
+    {
+        $this->showGuideModal = true;
+    }
+
+    public function closeGuide(): void
+    {
+        $this->showGuideModal = false;
+    }
+
+    /**
+     * Detect if the current trigger word or keywords overlap with another flow.
+     *
+     * @return list<array{id: int, name: string, trigger_word: string, matched_on: string, status: string}>
+     */
+    public function findTriggerConflicts(): array
+    {
+        $word = mb_strtolower(trim($this->flowWord));
+        $keywords = collect(preg_split('/[\n,;]+/', mb_strtolower($this->flowKeywords)) ?: [])
+            ->map(fn (string $k): string => trim($k))
+            ->filter(fn (string $k): bool => $k !== '')
+            ->values()
+            ->all();
+
+        if ($word === '' && $keywords === []) {
+            return [];
+        }
+
+        $others = WhatsAppInchatForm::query()
+            ->where('kind', 'chat')
+            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+            ->get(['id', 'name', 'trigger_word', 'trigger_keywords', 'status']);
+
+        $conflicts = [];
+
+        foreach ($others as $other) {
+            $otherWord = mb_strtolower(trim((string) $other->trigger_word));
+            $otherKeywords = collect(preg_split('/[\n,;]+/', mb_strtolower((string) ($other->trigger_keywords ?? ''))) ?: [])
+                ->map(fn (string $k): string => trim($k))
+                ->filter(fn (string $k): bool => $k !== '')
+                ->values()
+                ->all();
+            $otherTerms = array_values(array_unique(array_filter(array_merge([$otherWord], $otherKeywords))));
+
+            $matchedOn = [];
+            if ($word !== '' && in_array($word, $otherTerms, true)) {
+                $matchedOn[] = $word;
+            }
+            foreach ($keywords as $kw) {
+                if (in_array($kw, $otherTerms, true)) {
+                    $matchedOn[] = $kw;
+                }
+            }
+
+            if ($matchedOn !== []) {
+                $conflicts[] = [
+                    'id' => (int) $other->id,
+                    'name' => (string) $other->name,
+                    'trigger_word' => (string) $other->trigger_word,
+                    'matched_on' => implode(', ', array_unique($matchedOn)),
+                    'status' => (string) $other->status,
+                ];
+            }
+        }
+
+        return $conflicts;
+    }
+
+    /**
+     * Suggest existing flows that match a button title (e.g. "IIT JEE" -> "JEE Foundation 2027").
+     *
+     * @return list<array{id: int, name: string, trigger_word: string, status: string}>
+     */
+    public function matchingFlowsForButton(string $title): array
+    {
+        $clean = trim(preg_replace('/[^a-z0-9\s]+/', ' ', mb_strtolower($title)) ?? '');
+
+        if (mb_strlen($clean) < 3) {
+            return [];
+        }
+
+        $tokens = array_values(array_filter(
+            explode(' ', $clean),
+            fn (string $t): bool => mb_strlen($t) >= 3 && ! in_array($t, ['the', 'and', 'for', 'with', 'flow', 'info', 'more', 'talk'], true),
+        ));
+
+        if ($tokens === []) {
+            return [];
+        }
+
+        $others = WhatsAppInchatForm::query()
+            ->where('kind', 'chat')
+            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+            ->get(['id', 'name', 'trigger_word', 'trigger_keywords', 'status']);
+
+        $matches = [];
+
+        foreach ($others as $other) {
+            $haystack = trim(preg_replace(
+                '/[^a-z0-9\s]+/',
+                ' ',
+                mb_strtolower($other->name.' '.$other->trigger_word.' '.($other->trigger_keywords ?? '')),
+            ) ?? '');
+
+            $fullMatched = str_contains($haystack, $clean);
+            $tokenHits = 0;
+            foreach ($tokens as $tok) {
+                if (str_contains($haystack, $tok)) {
+                    $tokenHits++;
+                }
+            }
+
+            if ($fullMatched || $tokenHits >= max(1, count($tokens))) {
+                $matches[] = [
+                    'id' => (int) $other->id,
+                    'name' => (string) $other->name,
+                    'trigger_word' => (string) $other->trigger_word,
+                    'status' => (string) $other->status,
+                ];
+            }
+
+            if (count($matches) >= 2) {
+                break;
+            }
+        }
+
+        return $matches;
+    }
+
+    public function connectButtonToFlow(string $buttonPath, int $targetFormId): void
+    {
+        $target = WhatsAppInchatForm::query()->find($targetFormId);
+
+        if (! $target) {
+            return;
+        }
+
+        $path = trim($buttonPath, '.');
+        data_set($this->chatButtons, $path.'.action', 'jump_flow');
+        data_set($this->chatButtons, $path.'.target_form_id', $target->id);
+
+        Notification::make()
+            ->title('Connected to '.$target->name)
+            ->body('When a parent taps this button, they will jump straight into '.$target->name.'.')
+            ->success()
+            ->send();
     }
 
     public function simTapOption(string $path): void

@@ -600,7 +600,22 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Also trigger if message contains (comma-separated)</label>
                         <input type="text" maxlength="500" wire:model.blur="flowKeywords" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="neet, jee, fees, scholarship" />
+                        <p class="mt-1 text-[11px] text-slate-400">If a parent sends any of these words inside a sentence, this flow starts automatically.</p>
                     </div>
+                    @if (! empty($triggerConflicts))
+                        <div class="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                            <div class="font-bold">Already used in another flow:</div>
+                            @foreach ($triggerConflicts as $conflict)
+                                <div class="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px]">
+                                    <div class="min-w-0">
+                                        <span class="font-semibold">{{ $conflict['name'] }}</span>
+                                        <span class="text-slate-500">({{ $conflict['trigger_word'] }} · matched: {{ $conflict['matched_on'] }})</span>
+                                    </div>
+                                    <button type="button" wire:click="editFlow({{ $conflict['id'] }})" class="shrink-0 rounded bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700">Open flow</button>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                     <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
                         <input type="checkbox" wire:model.live="flowWelcomeFallback" class="rounded border-slate-300 text-amber-600" />
                         <span>Auto-send to brand-new contacts on their first message (24h cooldown)</span>
@@ -646,6 +661,7 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Tag Lead Stream</label>
                         <input type="text" wire:model.live.debounce.300ms="flowStream" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. JEE, NEET, Foundation" />
+                        <p class="mt-1 text-[11px] text-slate-400">Automatically tags new leads saved from this flow so counselors can filter by stream.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Auto-assign Counselor</label>
@@ -655,6 +671,7 @@
                                 <option value="{{ $uid }}">{{ $uname }}</option>
                             @endforeach
                         </select>
+                        <p class="mt-1 text-[11px] text-slate-400">Assigns completed leads from this flow straight to this staff member.</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                         <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -677,7 +694,24 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">Text on button (up to 20 chars)</label>
                         <input type="text" maxlength="20" wire:model.live.debounce.300ms="chatButtons.{{ $btnPath }}.title" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                        <p class="mt-1 text-[11px] text-slate-400">WhatsApp allows up to 20 characters on a button label.</p>
                     </div>
+
+                    @php($buttonFlowMatches = ($activeBtn['action'] ?? 'questions') !== 'jump_flow' ? $this->matchingFlowsForButton((string) ($activeBtn['title'] ?? '')) : [])
+                    @if ($buttonFlowMatches !== [])
+                        <div class="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950">
+                            <div class="font-semibold">Existing flow already handles this topic:</div>
+                            @foreach ($buttonFlowMatches as $bfMatch)
+                                <div class="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
+                                    <div class="min-w-0 truncate">
+                                        <span class="font-bold">{{ $bfMatch['name'] }}</span>
+                                        <span class="text-slate-500">({{ $bfMatch['trigger_word'] }})</span>
+                                    </div>
+                                    <button type="button" wire:click="connectButtonToFlow('{{ $btnPath }}', {{ $bfMatch['id'] }})" class="shrink-0 rounded-md bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-700">Connect flow</button>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700">When they tap it</label>
@@ -687,6 +721,14 @@
                             <option value="jump_flow">Jump to another Flow (connect workflows)</option>
                             <option value="handoff">Send a message (office handoff)</option>
                         </select>
+                        <p class="mt-1 text-[11px] text-slate-400">
+                            @switch($activeBtn['action'] ?? 'questions')
+                                @case('menu') Shows another set of buttons or list options when tapped. @break
+                                @case('jump_flow') Hands the parent straight into another flow instead of repeating questions here. @break
+                                @case('handoff') Sends one final message and stops the bot so your team can reply. @break
+                                @default Asks questions one-by-one on WhatsApp and saves a Lead in CRM.
+                            @endswitch
+                        </p>
                     </div>
 
                     @if (($activeBtn['action'] ?? 'questions') === 'jump_flow')

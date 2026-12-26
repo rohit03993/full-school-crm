@@ -226,4 +226,44 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         $this->assertSame('Merit batch unlocked!', end($messages)['text']);
         $this->assertSame(0, Enquiry::query()->count());
     }
+
+    public function test_guide_modal_trigger_conflict_detection_and_smart_button_flow_connect(): void
+    {
+        $this->configureMeta();
+        $user = $this->adminUser();
+        $this->actingAs($user);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $existing = app(WhatsAppInchatFormService::class)->saveChat([
+            'name' => 'JEE Foundation 2027',
+            'trigger_word' => 'jeefound2027',
+            'trigger_keywords' => 'iit jee, jee foundation',
+            'enabled' => true,
+            'welcome_message' => 'Welcome to JEE Foundation!',
+            'thanks_message' => 'Thanks!',
+            'fallback_message' => 'Tap an option.',
+            'buttons' => [['title' => 'Class 11 JEE', 'action' => 'handoff', 'handoff_message' => 'We will call you.']],
+        ], null, true)['form'];
+
+        $component = Livewire::test(ManageWhatsAppInchatForms::class)
+            ->call('startNewFlow')
+            ->call('openGuide')
+            ->assertSet('showGuideModal', true)
+            ->call('closeGuide')
+            ->assertSet('showGuideModal', false)
+            ->set('flowWord', 'jeefound2027')
+            ->set('flowKeywords', 'iit jee');
+
+        $conflicts = $component->instance()->findTriggerConflicts();
+        $this->assertCount(1, $conflicts);
+        $this->assertSame($existing->id, $conflicts[0]['id']);
+
+        $matches = $component->instance()->matchingFlowsForButton('IIT JEE');
+        $this->assertNotEmpty($matches);
+        $this->assertSame($existing->id, $matches[0]['id']);
+
+        $component->call('connectButtonToFlow', '0', $existing->id)
+            ->assertSet('chatButtons.0.action', 'jump_flow')
+            ->assertSet('chatButtons.0.target_form_id', $existing->id);
+    }
 }
