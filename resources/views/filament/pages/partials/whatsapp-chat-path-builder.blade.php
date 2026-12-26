@@ -126,6 +126,19 @@
                         @endforeach
                     </div>
                 @endif
+                @if (! empty($simChoices))
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; padding-top:4px;">
+                        @foreach ($simChoices as $choice)
+                            <button
+                                type="button"
+                                wire:click="simTapChoice({{ \Illuminate\Support\Js::from($choice) }})"
+                                style="border-radius:9999px; border:1px solid #6ee7b7; background:#ffffff; padding:6px 12px; font-size:11.5px; font-weight:600; color:#075e54; cursor:pointer;"
+                            >
+                                {{ $choice }}
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <form wire:submit="simSendText" style="display:flex; align-items:center; gap:8px; border-top:1px solid #e2e8f0; background:#ffffff; padding:10px 12px;">

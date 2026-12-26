@@ -385,5 +385,18 @@ class WhatsAppFlowPhaseFourTest extends TestCase
         $component->set('simInput', '9876543210')
             ->call('simSendText')
             ->assertSet('simQuestionIndex', 1);
+
+        // Verify + Add Option pre-fills "Option N" and simulator renders clickable choice pills
+        $component->call('addChatButton');
+        $this->assertSame('Option 2', $component->get('chatButtons.1.title'));
+
+        $component->set('chatButtons.0.buttons.1.questions.0.field_type', 'choices')
+            ->set('chatButtons.0.buttons.1.questions.0.choices', 'Yes, No')
+            ->call('openSimulator')
+            ->call('simTapOption', '0')
+            ->call('simTapOption', '0.buttons.1')
+            ->assertSet('simChoices', ['Yes', 'No'])
+            ->call('simTapChoice', 'Yes')
+            ->assertSet('simQuestionIndex', 1);
     }
 }

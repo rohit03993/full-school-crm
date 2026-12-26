@@ -159,6 +159,9 @@ class ManageWhatsAppInchatForms extends Page
     /** @var list<array{title: string, path: string}> */
     public array $simButtons = [];
 
+    /** @var list<string> */
+    public array $simChoices = [];
+
     /** @var list<array<string, mixed>> */
     public array $simFlowButtons = [];
 
@@ -283,7 +286,9 @@ class ManageWhatsAppInchatForms extends Page
             return;
         }
 
-        $this->chatButtons[] = $this->blankChatButton();
+        $button = $this->blankChatButton();
+        $button['title'] = 'Option '.(count($this->chatButtons) + 1);
+        $this->chatButtons[] = $button;
     }
 
     public function removeChatButton(int $index): void
@@ -361,7 +366,9 @@ class ManageWhatsAppInchatForms extends Page
             return;
         }
 
-        $buttons[] = $this->blankChatButton();
+        $button = $this->blankChatButton();
+        $button['title'] = 'Sub '.(count($buttons) + 1);
+        $buttons[] = $button;
         data_set($this->chatButtons, $path.'.buttons', array_values($buttons));
     }
 
@@ -983,6 +990,7 @@ class ManageWhatsAppInchatForms extends Page
                     'showSimulatorModal' => $this->showSimulatorModal,
                     'simMessages' => $this->simMessages,
                     'simButtons' => $this->simButtons,
+                    'simChoices' => $this->simChoices,
                     'simDone' => $this->simDone,
                     'simFlowName' => $this->simFlowName,
                     'simInput' => $this->simInput,
@@ -1677,6 +1685,7 @@ class ManageWhatsAppInchatForms extends Page
         $this->simActiveButtonPath = null;
         $this->simQuestionIndex = 0;
         $this->simDone = false;
+        $this->simChoices = [];
         $this->simFlowButtons = $this->chatButtons;
         $this->simFlowName = trim($this->flowName) !== '' ? $this->flowName : 'Draft Flow';
         $this->simFlowThanks = trim($this->chatThanks) !== '' ? $this->chatThanks : 'Thank you! Our team will reach out shortly.';
@@ -2025,6 +2034,12 @@ class ManageWhatsAppInchatForms extends Page
         $this->simAskCurrentQuestion();
     }
 
+    public function simTapChoice(string $choice): void
+    {
+        $this->simInput = $choice;
+        $this->simSendText();
+    }
+
     public function simSendText(): void
     {
         $text = trim($this->simInput);
@@ -2138,6 +2153,7 @@ class ManageWhatsAppInchatForms extends Page
             ];
         }
         $this->simButtons = $opts;
+        $this->simChoices = [];
         $modeBadge = count($opts) >= 4 ? ['Interactive List ('.count($opts).')'] : [];
         $this->simMessages[] = ['from' => 'bot', 'text' => $body, 'badges' => $modeBadge];
     }
@@ -2150,6 +2166,7 @@ class ManageWhatsAppInchatForms extends Page
         if (! is_array($q)) {
             $this->simMessages[] = ['from' => 'bot', 'text' => $this->simFlowThanks, 'badges' => ['Lead Saved']];
             $this->simActiveButtonPath = null;
+            $this->simChoices = [];
             $this->simDone = true;
 
             return;
@@ -2157,11 +2174,11 @@ class ManageWhatsAppInchatForms extends Page
 
         $label = trim((string) ($q['label'] ?? 'Question '.($this->simQuestionIndex + 1)));
         $prefix = 'Q'.($this->simQuestionIndex + 1).'/'.count($questions).': ';
-        $badges = [];
-        if (($q['field_type'] ?? '') === 'choice_list' && filled($q['choices'] ?? null)) {
-            $badges[] = 'Choices: '.str_replace("\n", ', ', trim((string) $q['choices']));
+        $this->simChoices = [];
+        if (($q['field_type'] ?? '') === 'choices' && filled($q['choices'] ?? null)) {
+            $this->simChoices = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) $q['choices']) ?: [])));
         }
-        $this->simMessages[] = ['from' => 'bot', 'text' => $prefix.$label, 'badges' => $badges];
+        $this->simMessages[] = ['from' => 'bot', 'text' => $prefix.$label, 'badges' => []];
     }
 
     /**
