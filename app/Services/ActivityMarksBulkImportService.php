@@ -51,6 +51,27 @@ class ActivityMarksBulkImportService
         array $subjectLabelsByColumn = [],
     ): array {
         $subjectLabels = $this->subjectLabels($headers, $mapping['subject_columns'] ?? [], $subjectLabelsByColumn);
+        $columnParts = [];
+        $baseSubjects = [];
+        $subjectPracticalMeta = [];
+
+        foreach ($mapping['subject_columns'] ?? [] as $colIdx) {
+            $rawLabel = $subjectLabels[$colIdx] ?? ($headers[$colIdx] ?? 'Subject');
+            $parsedPart = ExamSubjectCatalog::resolveLabelAndPart($rawLabel);
+            $base = $parsedPart['subject'];
+            $part = $parsedPart['part'];
+            $columnParts[$colIdx] = $parsedPart;
+            $baseSubjects[] = $base;
+
+            $rawColMax = $subjectMaxMarksByColumn[$colIdx] ?? $subjectMaxMarksByColumn[(string) $colIdx] ?? null;
+            $colMax = ($rawColMax !== null && $rawColMax !== '') ? (float) $rawColMax : $defaultMaxMarks;
+
+            if ($part === 'theory' || $part === 'practical') {
+                $subjectPracticalMeta[$base] ??= ['has_practical' => true, 'theory_max_marks' => null, 'practical_max_marks' => null];
+                $subjectPracticalMeta[$base][$part === 'theory' ? 'theory_max_marks' : 'practical_max_marks'] = $colMax;
+            }
+        }
+
         $subjectMaxMarks = $this->resolvedSubjectMaxMarks(
             $headers,
             $mapping['subject_columns'] ?? [],
@@ -58,7 +79,12 @@ class ActivityMarksBulkImportService
             $defaultMaxMarks,
             $subjectLabels,
         );
-        $subjects = array_values(array_unique($subjectLabels));
+
+        foreach ($subjectPracticalMeta as $base => $meta) {
+            $subjectMaxMarks[$base] = (float) (($meta['theory_max_marks'] ?? 0) + ($meta['practical_max_marks'] ?? 0));
+        }
+
+        $subjects = array_values(array_unique($baseSubjects));
         $seenRolls = [];
         $previewRows = [];
         $batchCounts = [];
@@ -106,11 +132,18 @@ class ActivityMarksBulkImportService
             }
 
             $subjectMarks = [];
+            $subjectParts = [];
             $subjectErrors = [];
 
             foreach ($mapping['subject_columns'] ?? [] as $columnIndex) {
-                $subject = $subjectLabels[$columnIndex] ?? 'Subject';
-                $maxMarks = $subjectMaxMarks[$subject] ?? $defaultMaxMarks;
+                $colInfo = $columnParts[$columnIndex] ?? ['subject' => ($subjectLabels[$columnIndex] ?? 'Subject'), 'part' => null];
+                $subject = $colInfo['subject'];
+                $part = $colInfo['part'];
+                $colLabel = $subjectLabels[$columnIndex] ?? 'Subject';
+                $rawColMax = $subjectMaxMarksByColumn[$columnIndex] ?? $subjectMaxMarksByColumn[(string) $columnIndex] ?? null;
+                $maxMarks = ($rawColMax !== null && $rawColMax !== '')
+                    ? (float) $rawColMax
+                    : ($subjectMaxMarks[$colLabel] ?? $subjectMaxMarks[$subject] ?? $defaultMaxMarks);
                 $rawMark = $this->cell($row, $columnIndex);
 
                 if ($rawMark === '') {
@@ -118,7 +151,7 @@ class ActivityMarksBulkImportService
                 }
 
                 if (! is_numeric($rawMark)) {
-                    $subjectErrors[] = "{$subject}: mark must be numeric.";
+                    $subjectErrors[] = "{$colLabel}: mark must be numeric.";
 
                     continue;
                 }
@@ -127,12 +160,19 @@ class ActivityMarksBulkImportService
                 $rangeError = StudentExamMarksMatrix::obtainedRangeError($mark, $maxMarks);
 
                 if ($rangeError !== null) {
-                    $subjectErrors[] = "{$subject}: mark {$rangeError}";
+                    $subjectErrors[] = "{$colLabel}: mark {$rangeError}";
 
                     continue;
                 }
 
-                $subjectMarks[$subject] = $mark;
+                if ($part === 'theory' || $part === 'practical') {
+                    $subjectParts[$subject] ??= ['theory_marks' => null, 'practical_marks' => null];
+                    $subjectParts[$subject][$part === 'theory' ? 'theory_marks' : 'practical_marks'] = $mark;
+                    $subjectMarks[$subject] = (float) (($subjectParts[$subject]['theory_marks'] ?? 0) + ($subjectParts[$subject]['practical_marks'] ?? 0));
+                    $subjectParts[$subject]['marks_obtained'] = $subjectMarks[$subject];
+                } else {
+                    $subjectMarks[$subject] = $mark;
+                }
             }
 
             if ($subjectMarks === [] && $errors === []) {
@@ -158,6 +198,7 @@ class ActivityMarksBulkImportService
                 'batch_id' => $batchStudent?->batch_id,
                 'batch_name' => $batchStudent?->batch?->name,
                 'subject_marks' => $subjectMarks,
+                'subject_parts' => $subjectParts,
                 'status' => $status,
                 'errors' => $errors,
             ];
@@ -180,6 +221,7 @@ class ActivityMarksBulkImportService
             'rows' => $previewRows,
             'subjects' => $subjects,
             'subject_max_marks' => $subjectMaxMarks,
+            'subject_practical_meta' => $subjectPracticalMeta,
             'batches' => $batches,
             'ready_count' => $readyCount,
             'error_count' => $errorCount,
@@ -207,6 +249,7 @@ class ActivityMarksBulkImportService
         array $previewRows,
         array $subjectMaxMarks = [],
         ?string $existingTestKey = null,
+        array $subjectPracticalMeta = [],
     ): array {
         if (! $activityType->supportsScoring()) {
             throw new \InvalidArgumentException('Selected activity type does not support marks.');
@@ -224,9 +267,12 @@ class ActivityMarksBulkImportService
         foreach ($readyRows as $row) {
             $batchId = (int) $row['batch_id'];
             $studentId = (int) $row['student_id'];
+            $partsMap = is_array($row['subject_parts'] ?? null) ? $row['subject_parts'] : [];
 
             foreach ($row['subject_marks'] as $subject => $mark) {
-                $batchSubjectScores[$batchId][$subject][$studentId] = (float) $mark;
+                $batchSubjectScores[$batchId][$subject][$studentId] = isset($partsMap[$subject])
+                    ? $partsMap[$subject]
+                    : (float) $mark;
             }
         }
 
@@ -248,6 +294,7 @@ class ActivityMarksBulkImportService
                         (float) ($subjectMaxMarks[$subject] ?? $defaultMaxMarks),
                         $staff,
                         $reuseExistingKey,
+                        $subjectPracticalMeta[$subject] ?? [],
                     );
 
                     if ($created) {
@@ -381,6 +428,7 @@ class ActivityMarksBulkImportService
         float $defaultMaxMarks,
         User $staff,
         bool $matchByTestKeyOnly = false,
+        array $practicalMeta = [],
     ): array {
         $canonicalSubject = ExamSubjectCatalog::canonicalDisplayName($subject);
         $existing = $this->findExistingSession(
@@ -392,11 +440,20 @@ class ActivityMarksBulkImportService
             $matchByTestKeyOnly,
         );
 
+        $extraMeta = ! empty($practicalMeta['has_practical']) ? [
+            'has_practical' => true,
+            'theory_max_marks' => $practicalMeta['theory_max_marks'] ?? null,
+            'practical_max_marks' => $practicalMeta['practical_max_marks'] ?? null,
+        ] : [];
+
         if ($existing) {
             $metadata = is_array($existing->metadata) ? $existing->metadata : [];
             $metadata['test_name'] = $testName;
             $metadata['subject'] = $canonicalSubject;
             $metadata['max_marks'] = $defaultMaxMarks;
+            foreach ($extraMeta as $k => $v) {
+                $metadata[$k] = $v;
+            }
             $existing->metadata = $metadata;
             $existing->title = "{$testName} — {$canonicalSubject}";
             $existing->save();
@@ -409,12 +466,12 @@ class ActivityMarksBulkImportService
             'title' => "{$testName} — {$canonicalSubject}",
             'session_date' => $sessionDate,
             'batch_id' => $batchId,
-            'metadata' => [
+            'metadata' => array_merge([
                 'test_key' => $testKey,
                 'test_name' => $testName,
                 'subject' => $canonicalSubject,
                 'max_marks' => $defaultMaxMarks,
-            ],
+            ], $extraMeta),
             'created_by_user_id' => $staff->id,
         ]);
 

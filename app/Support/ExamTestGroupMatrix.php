@@ -295,6 +295,19 @@ class ExamTestGroupMatrix
                 ? (float) $session->metadataValue('practical_max_marks')
                 : null;
 
+            if (! $hasPractical && filled($session->metadataValue('exam_window_id')) && filled($session->metadataValue('course_subject_id'))) {
+                $ews = \App\Models\ExamWindowSubject::query()
+                    ->where('exam_window_id', (int) $session->metadataValue('exam_window_id'))
+                    ->where('course_subject_id', (int) $session->metadataValue('course_subject_id'))
+                    ->first();
+                if ($ews && $ews->has_practical) {
+                    $hasPractical = true;
+                    $theoryMax = $ews->theory_max_marks !== null ? (float) $ews->theory_max_marks : null;
+                    $practicalMax = $ews->practical_max_marks !== null ? (float) $ews->practical_max_marks : null;
+                    $sessionMax = $ews->max_marks !== null ? (float) $ews->max_marks : $sessionMax;
+                }
+            }
+
             if (! array_key_exists($subject, $subjectMeta) || $hasPractical) {
                 $subjectMeta[$subject] = [
                     'has_practical' => $hasPractical,

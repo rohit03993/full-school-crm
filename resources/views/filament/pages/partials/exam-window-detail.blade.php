@@ -106,6 +106,9 @@
                             <p class="font-semibold text-gray-950 dark:text-white">{{ $row['name'] }}</p>
                             <p class="text-xs text-gray-500 dark:text-gray-400">
                                 Max {{ $row['max_marks'] }} marks
+                                @if (! empty($row['has_practical']))
+                                    (Th {{ $row['theory_max_marks'] }} + Pr {{ $row['practical_max_marks'] }})
+                                @endif
                                 @if ($row['entered'])
                                     · Entered by {{ $row['entered_by'] ?? 'staff' }}
                                 @else

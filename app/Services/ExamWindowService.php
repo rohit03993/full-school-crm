@@ -256,6 +256,9 @@ class ExamWindowService
             'id' => $row->id,
             'name' => $row->courseSubject?->name ?? 'Subject',
             'max_marks' => $row->max_marks,
+            'has_practical' => (bool) $row->has_practical,
+            'theory_max_marks' => $row->theory_max_marks,
+            'practical_max_marks' => $row->practical_max_marks,
             'entered' => $row->hasMarksEntered(),
             'entered_by' => $row->enteredBy?->name,
             'activity_session_id' => $row->activity_session_id,
@@ -486,6 +489,10 @@ class ExamWindowService
         if ($existing) {
             $existing->update([
                 'metadata' => array_merge($existing->metadata ?? [], [
+                    'max_marks' => $windowSubject->max_marks,
+                    'has_practical' => (bool) $windowSubject->has_practical,
+                    'theory_max_marks' => $windowSubject->theory_max_marks,
+                    'practical_max_marks' => $windowSubject->practical_max_marks,
                     'course_subject_id' => $subject->id,
                     'exam_window_id' => $window->id,
                 ]),

@@ -67,6 +67,34 @@ class ExamSubjectCatalog
         return self::canonicalDisplayName($header);
     }
 
+    /**
+     * Detect optional "(Th)"/"Theory" or "(Pr)"/"Practical" suffix on an Excel header.
+     *
+     * @return array{subject: string, part: ?string}
+     */
+    public static function resolveLabelAndPart(?string $header): array
+    {
+        $raw = trim((string) $header);
+
+        if ($raw === '') {
+            return ['subject' => 'Subject', 'part' => null];
+        }
+
+        if (preg_match('/^(.*?)\s*[\(\[]?\s*(theory|th)\s*[\)\]]?$/i', $raw, $m) === 1 && trim($m[1]) !== '') {
+            $base = trim($m[1], " \t\n\r\0\x0B-_:");
+
+            return ['subject' => self::canonicalDisplayName($base), 'part' => 'theory'];
+        }
+
+        if (preg_match('/^(.*?)\s*[\(\[]?\s*(practical|pract|pr)\s*[\)\]]?$/i', $raw, $m) === 1 && trim($m[1]) !== '') {
+            $base = trim($m[1], " \t\n\r\0\x0B-_:");
+
+            return ['subject' => self::canonicalDisplayName($base), 'part' => 'practical'];
+        }
+
+        return ['subject' => self::canonicalDisplayName($raw), 'part' => null];
+    }
+
     public static function canonicalDisplayName(?string $name): string
     {
         $name = trim((string) $name);

@@ -336,6 +336,7 @@ class BulkActivityMarksImportPage extends Page
                 $this->previewPayload['rows'],
                 $this->previewPayload['subject_max_marks'] ?? [],
                 $this->existingTestKey,
+                $this->previewPayload['subject_practical_meta'] ?? [],
             );
 
             $this->step = 4;
@@ -508,9 +509,14 @@ class BulkActivityMarksImportPage extends Page
 
         foreach ($activeColumns as $columnIndex) {
             $existing = trim((string) ($this->subjectLabels[$columnIndex] ?? $this->subjectLabels[(string) $columnIndex] ?? ''));
+            $resolved = ExamSubjectCatalog::resolveLabelAndPart($this->fileHeaders[$columnIndex] ?? null);
             $labels[$columnIndex] = $existing !== ''
                 ? $existing
-                : ExamSubjectCatalog::resolveLabel($this->fileHeaders[$columnIndex] ?? null);
+                : match ($resolved['part']) {
+                    'theory' => $resolved['subject'].' Theory',
+                    'practical' => $resolved['subject'].' Practical',
+                    default => $resolved['subject'],
+                };
         }
 
         $this->subjectLabels = $labels;

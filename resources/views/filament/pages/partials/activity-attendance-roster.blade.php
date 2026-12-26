@@ -198,18 +198,46 @@
 
                             <div x-show="isPresent({{ $student->id }})" x-cloak class="contents">
                                 <div>
-                                    <label class="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-500 lg:sr-only dark:text-gray-400">
-                                        Marks @if ($maxMarks)<span class="normal-case">(out of {{ (int) $maxMarks }})</span>@endif
-                                    </label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        @if ($maxMarks) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $maxMarks) }}" max="{{ $maxMarks }}" @endif
-                                        wire:model.live.debounce.300ms="scoreMarks.{{ $student->id }}.marks_obtained"
-                                        class="fi-crm-input block w-full text-center text-base font-bold tabular-nums lg:py-2"
-                                        placeholder="0"
-                                        inputmode="decimal"
-                                    >
+                                    @if ($hasPractical ?? false)
+                                        <label class="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-500 lg:sr-only dark:text-gray-400">
+                                            Theory / Practical @if ($maxMarks)<span class="normal-case">(out of {{ (int) $maxMarks }})</span>@endif
+                                        </label>
+                                        <div class="flex items-center gap-1.5">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if ($theoryMaxMarks) max="{{ $theoryMaxMarks }}" @endif
+                                                wire:model.live.debounce.300ms="scoreMarks.{{ $student->id }}.theory_marks"
+                                                class="fi-crm-input block w-full text-center text-sm font-bold tabular-nums lg:py-2"
+                                                placeholder="Th/{{ $theoryMaxMarks ? (int) $theoryMaxMarks : '' }}"
+                                                inputmode="decimal"
+                                            >
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                @if ($practicalMaxMarks) max="{{ $practicalMaxMarks }}" @endif
+                                                wire:model.live.debounce.300ms="scoreMarks.{{ $student->id }}.practical_marks"
+                                                class="fi-crm-input block w-full text-center text-sm font-bold tabular-nums lg:py-2"
+                                                placeholder="Pr/{{ $practicalMaxMarks ? (int) $practicalMaxMarks : '' }}"
+                                                inputmode="decimal"
+                                            >
+                                        </div>
+                                    @else
+                                        <label class="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-500 lg:sr-only dark:text-gray-400">
+                                            Marks @if ($maxMarks)<span class="normal-case">(out of {{ (int) $maxMarks }})</span>@endif
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            @if ($maxMarks) min="{{ \App\Support\StudentExamMarksMatrix::obtainedFloor((float) $maxMarks) }}" max="{{ $maxMarks }}" @endif
+                                            wire:model.live.debounce.300ms="scoreMarks.{{ $student->id }}.marks_obtained"
+                                            class="fi-crm-input block w-full text-center text-base font-bold tabular-nums lg:py-2"
+                                            placeholder="0"
+                                            inputmode="decimal"
+                                        >
+                                    @endif
                                 </div>
                                 <div>
                                     <label class="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-500 lg:sr-only dark:text-gray-400">Total</label>

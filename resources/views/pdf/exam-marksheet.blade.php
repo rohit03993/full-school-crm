@@ -106,8 +106,18 @@
                 @php($cell = $scores[$subject] ?? null)
                 <tr>
                     <td class="subject">{{ $subject }}</td>
-                    <td>{{ $cell['marks'] !== null ? rtrim(rtrim(number_format((float) $cell['marks'], 2), '0'), '.') : '—' }}</td>
-                    <td>{{ $cell['max'] !== null ? rtrim(rtrim(number_format((float) $cell['max'], 2), '0'), '.') : '—' }}</td>
+                    <td>
+                        {{ $cell['marks'] !== null ? rtrim(rtrim(number_format((float) $cell['marks'], 2), '0'), '.') : '—' }}
+                        @if (! empty($cell['has_practical']) && ($cell['theory_marks'] !== null || $cell['practical_marks'] !== null))
+                            <span style="font-size: 9px; color: #555;">(Th {{ rtrim(rtrim(number_format((float) ($cell['theory_marks'] ?? 0), 2), '0'), '.') }} + Pr {{ rtrim(rtrim(number_format((float) ($cell['practical_marks'] ?? 0), 2), '0'), '.') }})</span>
+                        @endif
+                    </td>
+                    <td>
+                        {{ $cell['max'] !== null ? rtrim(rtrim(number_format((float) $cell['max'], 2), '0'), '.') : '—' }}
+                        @if (! empty($cell['has_practical']) && $cell['theory_max'] !== null && $cell['practical_max'] !== null)
+                            <span style="font-size: 9px; color: #555;">({{ (int) $cell['theory_max'] }} + {{ (int) $cell['practical_max'] }})</span>
+                        @endif
+                    </td>
                     @if ($template['show_subject_remarks'] ?? false)
                         <td style="text-align: left; font-size: 10px;">{{ $subjectRemarks[$subject] ?? '—' }}</td>
                     @endif

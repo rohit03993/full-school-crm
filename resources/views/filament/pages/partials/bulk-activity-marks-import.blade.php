@@ -143,6 +143,7 @@
                     Roll number is mapped automatically when the file has a Roll No column
                     (S.No is ignored). Tick subject columns, then set <strong>Out of</strong> for this test
                     (100, 180, 50 — whatever the paper was). That value is saved with the exam.
+                    For practical subjects, name columns like <code>Physics Theory</code> (Out of 70) and <code>Physics Practical</code> (Out of 30) — they combine automatically.
                 </p>
             </div>
 

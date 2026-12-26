@@ -398,4 +398,52 @@ class ExamWindowServiceTest extends TestCase
         $this->assertStringContainsString('Science: 90/100 (Th 62/70 + Pr 28/30)', $summaries[$student->id]);
         $this->assertStringContainsString('Maths: 95/100', $summaries[$student->id]);
     }
+
+    public function test_create_exam_window_livewire_page_saves_practical_config(): void
+    {
+        [$admin, $batch] = $this->seedBatchWithSubjects();
+        $examType = ActivityType::query()->where('slug', 'exam')->firstOrFail();
+
+        $this->actingAs($admin);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+
+        $subjects = $batch->subjects()->ordered()->get();
+        $math = $subjects->firstWhere('name', 'Mathematics');
+        $science = $subjects->firstWhere('name', 'Science');
+
+        \Livewire\Livewire::test(\App\Filament\Pages\CreateExamWindowPage::class)
+            ->fillForm([
+                'batch_id' => $batch->id,
+                'activity_type_id' => $examType->id,
+                'test_name' => 'Livewire Practical Exam',
+                'session_date' => '2026-09-10',
+                'subject_configs' => [
+                    [
+                        'course_subject_id' => $math->id,
+                        'subject_name' => 'Mathematics',
+                        'has_practical' => false,
+                        'max_marks' => 100,
+                    ],
+                    [
+                        'course_subject_id' => $science->id,
+                        'subject_name' => 'Science',
+                        'has_practical' => true,
+                        'theory_max_marks' => 70,
+                        'practical_max_marks' => 30,
+                    ],
+                ],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $window = \App\Models\ExamWindow::query()->where('test_name', 'Livewire Practical Exam')->firstOrFail();
+        $scienceSub = $window->subjects()->where('course_subject_id', $science->id)->firstOrFail();
+        $this->assertTrue((bool) $scienceSub->has_practical);
+        $this->assertSame(70, $scienceSub->theory_max_marks);
+        $this->assertSame(30, $scienceSub->practical_max_marks);
+
+        $sheet = \App\Support\ExamTestGroupMatrix::markSheetForGroup($window->test_key);
+        $this->assertTrue((bool) ($sheet['subject_meta']['Science']['has_practical'] ?? false));
+        $this->assertFalse((bool) ($sheet['subject_meta']['Maths']['has_practical'] ?? false));
+    }
 }

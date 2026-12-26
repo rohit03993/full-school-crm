@@ -60,6 +60,12 @@ class ActivityAttendancePage extends Page
 
     public ?float $maxMarks = null;
 
+    public bool $hasPractical = false;
+
+    public ?float $theoryMaxMarks = null;
+
+    public ?float $practicalMaxMarks = null;
+
     public ?string $activityTitle = null;
 
     public ?string $examName = null;
@@ -133,6 +139,9 @@ class ActivityAttendancePage extends Page
         $this->supportsScoring = (bool) $activity->activityType?->supportsScoring();
         $maxMarks = $activity->metadataValue('max_marks');
         $this->maxMarks = filled($maxMarks) ? (float) $maxMarks : null;
+        $this->hasPractical = (bool) $activity->metadataValue('has_practical');
+        $this->theoryMaxMarks = filled($activity->metadataValue('theory_max_marks')) ? (float) $activity->metadataValue('theory_max_marks') : null;
+        $this->practicalMaxMarks = filled($activity->metadataValue('practical_max_marks')) ? (float) $activity->metadataValue('practical_max_marks') : null;
 
         $this->roster = BatchStudent::query()
             ->where('batch_students.batch_id', $activity->batch_id)
@@ -154,6 +163,8 @@ class ActivityAttendancePage extends Page
             $this->marks[$studentId] = (bool) ($existing[$studentId] ?? false);
             $this->scoreMarks[$studentId] = [
                 'marks_obtained' => $scores[$studentId]['marks_obtained'] ?? null,
+                'theory_marks' => $scores[$studentId]['theory_marks'] ?? null,
+                'practical_marks' => $scores[$studentId]['practical_marks'] ?? null,
                 'grade' => $scores[$studentId]['grade'] ?? null,
                 'remarks' => $scores[$studentId]['remarks'] ?? null,
             ];
@@ -273,6 +284,9 @@ class ActivityAttendancePage extends Page
                     'scoreMarks' => $this->scoreMarks,
                     'supportsScoring' => $this->supportsScoring,
                     'maxMarks' => $this->maxMarks,
+                    'hasPractical' => $this->hasPractical,
+                    'theoryMaxMarks' => $this->theoryMaxMarks,
+                    'practicalMaxMarks' => $this->practicalMaxMarks,
                     'examName' => $this->examName,
                     'subjectName' => $this->subjectName,
                     'batchLabel' => $this->batchLabel,

@@ -610,4 +610,81 @@ class ActivityMarksBulkImportServiceTest extends TestCase
             'marks_obtained' => 88,
         ]);
     }
+
+    public function test_excel_import_combines_theory_and_practical_columns_into_one_subject(): void
+    {
+        $staff = $this->createStaffUser();
+        $student = $this->createEnrolledStudent($staff, '26175000099', '9876543699');
+        $course = Course::query()->firstOrFail();
+
+        $batch = Batch::query()->create([
+            'name' => '11-SCI-PR',
+            'course_id' => $course->id,
+            'trainer_user_id' => $staff->id,
+            'start_date' => '2026-06-01',
+            'end_date' => '2026-12-31',
+            'status' => BatchStatus::Active,
+        ]);
+
+        app(BatchService::class)->assign($student, $batch, $staff);
+
+        $activityType = ActivityType::query()->create([
+            'name' => 'Unit Test Practical',
+            'field_schema' => [
+                ['key' => 'subject', 'label' => 'Subject', 'type' => 'text'],
+                ['key' => 'max_marks', 'label' => 'Max Marks', 'type' => 'number'],
+            ],
+            'is_enabled' => true,
+        ]);
+
+        $service = app(ActivityMarksBulkImportService::class);
+        $headers = ['Roll No', 'Physics Theory', 'Physics Practical', 'Maths'];
+        $rows = [['26175000099', '61', '27', '94']];
+
+        $preview = $service->buildPreview(
+            $headers,
+            $rows,
+            ['roll_column' => 0, 'subject_columns' => [1, 2, 3]],
+            null,
+            null,
+            100,
+            [1 => 70, 2 => 30, 3 => 100],
+        );
+
+        $this->assertSame(1, $preview['ready_count']);
+        $this->assertSame(['Physics', 'Maths'], $preview['subjects']);
+        $this->assertSame(100.0, $preview['subject_max_marks']['Physics']);
+        $this->assertTrue((bool) ($preview['subject_practical_meta']['Physics']['has_practical'] ?? false));
+
+        $result = $service->import(
+            $staff,
+            $activityType,
+            'Pre Board Practical',
+            '2026-12-26',
+            100,
+            $preview['rows'],
+            $preview['subject_max_marks'],
+            null,
+            $preview['subject_practical_meta'],
+        );
+
+        $this->assertSame(2, $result['marks_saved']);
+
+        $physicsSession = ActivitySession::query()
+            ->where('metadata->test_key', $result['test_key'])
+            ->where('metadata->subject', 'Physics')
+            ->firstOrFail();
+
+        $this->assertTrue((bool) $physicsSession->metadataValue('has_practical'));
+        $this->assertSame(70.0, (float) $physicsSession->metadataValue('theory_max_marks'));
+        $this->assertSame(30.0, (float) $physicsSession->metadataValue('practical_max_marks'));
+
+        $this->assertDatabaseHas('activity_attendances', [
+            'student_id' => $student->id,
+            'attendable_id' => $physicsSession->id,
+            'marks_obtained' => 88,
+            'theory_marks' => 61,
+            'practical_marks' => 27,
+        ]);
+    }
 }

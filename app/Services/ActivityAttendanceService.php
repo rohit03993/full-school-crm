@@ -42,17 +42,19 @@ class ActivityAttendanceService
     }
 
     /**
-     * @return array<int, array{marks_obtained: ?float, grade: ?string, remarks: ?string}>
+     * @return array<int, array{marks_obtained: ?float, theory_marks: ?float, practical_marks: ?float, grade: ?string, remarks: ?string}>
      */
     public function scoresFor(Model $attendable): array
     {
         return ActivityAttendance::query()
             ->where('attendable_type', $attendable->getMorphClass())
             ->where('attendable_id', $attendable->getKey())
-            ->get(['student_id', 'marks_obtained', 'grade', 'remarks'])
+            ->get(['student_id', 'marks_obtained', 'theory_marks', 'practical_marks', 'grade', 'remarks'])
             ->mapWithKeys(fn (ActivityAttendance $row): array => [
                 $row->student_id => [
                     'marks_obtained' => $row->marks_obtained !== null ? (float) $row->marks_obtained : null,
+                    'theory_marks' => $row->theory_marks !== null ? (float) $row->theory_marks : null,
+                    'practical_marks' => $row->practical_marks !== null ? (float) $row->practical_marks : null,
                     'grade' => $row->grade,
                     'remarks' => $row->remarks,
                 ],
@@ -108,6 +110,17 @@ class ActivityAttendanceService
                 }
 
                 $score = $this->normalizeScore($scores[$studentId] ?? null, $maxMarks);
+                if ((bool) $attendable->metadataValue('has_practical') && ($score['theory_marks'] !== null || $score['practical_marks'] !== null)) {
+                    $thMax = $attendable->metadataValue('theory_max_marks');
+                    $prMax = $attendable->metadataValue('practical_max_marks');
+                    if ($score['theory_marks'] !== null && ($score['theory_marks'] < 0 || ($thMax !== null && $score['theory_marks'] > (float) $thMax))) {
+                        throw ValidationException::withMessages(['marks_obtained' => 'Theory marks must be between 0 and '.($thMax ?? $maxMarks ?? 100).'.']);
+                    }
+                    if ($score['practical_marks'] !== null && ($score['practical_marks'] < 0 || ($prMax !== null && $score['practical_marks'] > (float) $prMax))) {
+                        throw ValidationException::withMessages(['marks_obtained' => 'Practical marks must be between 0 and '.($prMax ?? $maxMarks ?? 100).'.']);
+                    }
+                    $score['marks_obtained'] = ($score['theory_marks'] ?? 0.0) + ($score['practical_marks'] ?? 0.0);
+                }
                 $isPresent = filter_var($isPresent, FILTER_VALIDATE_BOOLEAN);
 
                 ActivityAttendance::query()->updateOrCreate(
@@ -239,7 +252,10 @@ class ActivityAttendanceService
 
         DB::transaction(function () use ($session, $studentScores, $staff, $maxMarks, $wasPublished, $groupKey, $oldScores, &$saved): void {
             foreach ($studentScores as $studentId => $rawMark) {
-                if (! filled($rawMark) && $rawMark !== 0 && $rawMark !== '0') {
+                $isArrayScore = is_array($rawMark);
+                $checkVal = $isArrayScore ? ($rawMark['marks_obtained'] ?? null) : $rawMark;
+
+                if (! filled($checkVal) && $checkVal !== 0 && $checkVal !== '0') {
                     continue;
                 }
 
@@ -249,7 +265,7 @@ class ActivityAttendanceService
                     continue;
                 }
 
-                $score = $this->normalizeScore(['marks_obtained' => $rawMark], $maxMarks);
+                $score = $this->normalizeScore($isArrayScore ? $rawMark : ['marks_obtained' => $rawMark], $maxMarks);
 
                 ActivityAttendance::query()->updateOrCreate(
                     [
@@ -260,6 +276,8 @@ class ActivityAttendanceService
                     [
                         'is_present' => true,
                         'marks_obtained' => $score['marks_obtained'],
+                        'theory_marks' => $score['theory_marks'],
+                        'practical_marks' => $score['practical_marks'],
                         'grade' => $score['grade'],
                         'remarks' => $score['remarks'],
                         'marked_by_user_id' => $staff->id,
