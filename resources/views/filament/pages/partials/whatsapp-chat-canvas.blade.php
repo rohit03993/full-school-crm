@@ -362,6 +362,10 @@
                 this.panScrollTop = this.$refs.viewport.scrollTop;
             },
             onMove(event) {
+                if ((this.draggingId || this.panning || this.wireFromId) && event.buttons === 0) {
+                    this.stopAll();
+                    return;
+                }
                 if (this.wireFromId) {
                     const rect = this.$refs.stage.getBoundingClientRect();
                     this.wireCursorX = (event.clientX - rect.left) / this.zoom;
@@ -440,6 +444,8 @@
         x-init="$nextTick(() => fitToScreen())"
         @pointermove.window="onMove($event)"
         @pointerup.window="stopAll()"
+        @pointercancel.window="stopAll()"
+        @blur.window="stopAll()"
     >
         {{-- Top + Add Block Palette --}}
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
@@ -521,7 +527,7 @@
                 <template x-for="node in nodes" :key="node.id">
                     <div
                         @pointerdown.stop="startDrag(node.id, $event)"
-                        @pointerup.stop="if (wireFromId) { dropWireOn(node.id); }"
+                        @pointerup="if (wireFromId) { dropWireOn(node.id); } stopAll();"
                         @click.stop="if (wasDragged) { wasDragged = false; return; } selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex, true);"
                         :style="`left: ${node.x}px; top: ${node.y}px; width: 236px;`"
                         :class="{
@@ -535,7 +541,7 @@
                             type="button"
                             title="Drop wire here to connect"
                             @pointerdown.stop
-                            @pointerup.stop="dropWireOn(node.id)"
+                            @pointerup="dropWireOn(node.id); stopAll();"
                             class="absolute -left-2.5 top-10 z-10 h-4 w-4 rounded-full border-2 border-white bg-slate-400 shadow hover:scale-125 hover:bg-emerald-500"
                         ></button>
 

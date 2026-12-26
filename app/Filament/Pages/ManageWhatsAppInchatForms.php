@@ -383,7 +383,9 @@ class ManageWhatsAppInchatForms extends Page
     public function addLeadQuestion(int|string $buttonPath, string $savesAs): void
     {
         $presets = [
+            'child_name' => ["Student's full name", 'short_text'],
             'father_name' => ["Father's name", 'short_text'],
+            'mobile' => ['10-digit mobile number', 'mobile'],
             'date_of_birth' => ['Date of birth', 'date'],
             'course' => ['Which course?', 'course_list'],
         ];
