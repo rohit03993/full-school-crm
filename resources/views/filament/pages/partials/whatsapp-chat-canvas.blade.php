@@ -60,7 +60,7 @@
         'id' => 'trigger',
         'kind' => 'trigger',
         'header' => '1. When Parent Sends',
-        'title' => trim((string) ($flowWord ?? '')) !== '' ? 'Word: '.$flowWord : 'Set trigger word',
+        'title' => trim((string) ($flowWord ?? '')) !== '' ? $flowWord : 'Set trigger word or phrase',
         'subtitle' => filled($flowKeywords ?? '') ? 'Or contains: '.\Illuminate\Support\Str::limit((string) $flowKeywords, 34) : 'Click to set trigger word & keywords',
         'items' => ! empty($flowWelcomeFallback) ? [['label' => 'Auto-welcome new contacts (24h)', 'nodeId' => 'trigger']] : [],
         'addAction' => null,
@@ -78,7 +78,7 @@
     $welcomeItems = [];
     foreach ($buttons as $bIdx => $btn) {
         $welcomeItems[] = [
-            'label' => trim((string) ($btn['title'] ?? '')) ?: 'Button '.($bIdx + 1),
+            'label' => trim((string) ($btn['title'] ?? '')) ?: 'Option '.($bIdx + 1),
             'nodeId' => 'btn_'.$bIdx,
             'buttonIndex' => (int) $bIdx,
         ];
@@ -89,21 +89,21 @@
         'id' => 'welcome',
         'kind' => 'welcome',
         'header' => '2. Bot Sends Message',
-        'title' => 'Welcome + Buttons',
+        'title' => 'Welcome + Options',
         'subtitle' => \Illuminate\Support\Str::limit(trim((string) ($chatWelcome ?? '')) ?: 'Type your welcome message…', 70),
         'items' => $welcomeItems,
         'addAction' => count($buttons) < 10 ? 'addChatButton' : null,
         'addLabel' => '+ Add Option ('.count($buttons).'/10)',
         'btnPath' => null,
         'canIn' => true,
-        'canOut' => false,
+        'canOut' => true,
         'meta' => count($buttons) > 3 ? ['Interactive List (4–10)'] : [],
         'x' => $welPos['x'],
         'y' => $welPos['y'],
         'buttonIndex' => null,
         'height' => 135 + (count($welcomeItems) * 32) + (count($buttons) < 10 ? 34 : 0),
     ];
-    $canvasEdges[] = ['id' => 'trigger->welcome', 'from' => 'trigger', 'to' => 'welcome', 'color' => '#f59e0b', 'removable' => false];
+    $canvasEdges[] = ['id' => 'trigger->welcome', 'from' => 'trigger', 'to' => 'welcome', 'color' => '#f59e0b'];
 
     $buildBranchItems = static function (array $node, string $nodeId): array {
         $action = (string) ($node['action'] ?? 'questions');
@@ -134,7 +134,7 @@
         $btnId = 'btn_'.$bIdx;
         $layout = $buttonLayouts[$bIdx];
         $bAction = (string) ($btn['action'] ?? 'questions');
-        $bTitle = trim((string) ($btn['title'] ?? '')) ?: 'Button '.($bIdx + 1);
+        $bTitle = trim((string) ($btn['title'] ?? '')) ?: 'Option '.($bIdx + 1);
         $bItems = $buildBranchItems($btn, $btnId);
 
         $header = match ($bAction) {
@@ -145,7 +145,7 @@
         $sub = match ($bAction) {
             'menu' => \Illuminate\Support\Str::limit(trim((string) ($btn['menu_message'] ?? '')) ?: 'Choose an option:', 42),
             'handoff' => \Illuminate\Support\Str::limit(trim((string) ($btn['handoff_message'] ?? '')) ?: 'Reply sent directly to parent', 46),
-            default => count($btn['questions'] ?? []) === 0 ? 'No questions yet — add below' : count($btn['questions'] ?? []).' '.(count($btn['questions'] ?? []) === 1 ? 'question' : 'questions').' → saves lead',
+            default => count($btn['questions'] ?? []) === 0 ? 'No questions yet — add below' : count($btn['questions'] ?? []).' '.(count($btn['questions'] ?? []) === 1 ? 'question' : 'questions'),
         };
 
         $addAct = null;
@@ -170,14 +170,14 @@
             'addLabel' => $addLbl,
             'btnPath' => (string) $bIdx,
             'canIn' => true,
-            'canOut' => true,
+            'canOut' => $bAction === 'menu',
             'meta' => $mediaTagsFor($btn),
             'x' => $btnPos['x'],
             'y' => $btnPos['y'],
             'buttonIndex' => (int) $bIdx,
             'height' => 118 + (count($bItems) * 30) + ($addAct ? 32 : 0),
         ];
-        $canvasEdges[] = ['id' => 'welcome->'.$btnId, 'from' => 'welcome', 'to' => $btnId, 'color' => '#3b82f6', 'removable' => false];
+        $canvasEdges[] = ['id' => 'welcome->'.$btnId, 'from' => 'welcome', 'to' => $btnId, 'color' => '#3b82f6'];
 
         if ($bAction === 'menu' && $layout['children'] !== []) {
             foreach ($layout['children'] as $cIdx => $child) {
@@ -212,14 +212,14 @@
                     'addLabel' => $cAddLbl,
                     'btnPath' => $cPath,
                     'canIn' => true,
-                    'canOut' => true,
+                    'canOut' => false,
                     'meta' => $mediaTagsFor($child),
                     'x' => $childPos['x'],
                     'y' => $childPos['y'],
                     'buttonIndex' => (int) $bIdx,
                     'height' => 112 + (count($cItems) * 28) + ($cAddAct ? 30 : 0),
                 ];
-                $canvasEdges[] = ['id' => $btnId.'->'.$childId, 'from' => $btnId, 'to' => $childId, 'color' => '#6366f1', 'removable' => false];
+                $canvasEdges[] = ['id' => $btnId.'->'.$childId, 'from' => $btnId, 'to' => $childId, 'color' => '#6366f1'];
             }
         }
     }
@@ -247,14 +247,14 @@
                 $parentNodeId = 'btn_'.$bIdx;
                 $btnPosIndex = $cIdx;
                 $activeBtn = $buttons[$bIdx]['buttons'][$cIdx];
-                $parentTitle = trim((string) ($buttons[$bIdx]['title'] ?? '')) ?: 'Button '.($bIdx + 1);
+                $parentTitle = trim((string) ($buttons[$bIdx]['title'] ?? '')) ?: 'Option '.($bIdx + 1);
                 $activeBtnLabel = $parentTitle.' → Sub-button '.($cIdx + 1);
             }
         } elseif (isset($buttons[$bIdx])) {
             $btnPath = (string) $bIdx;
             $btnPosIndex = $bIdx;
             $activeBtn = $buttons[$bIdx];
-            $activeBtnLabel = 'Button '.($bIdx + 1);
+            $activeBtnLabel = 'Option '.($bIdx + 1);
         }
     }
 @endphp
@@ -269,16 +269,11 @@
             stageHeight: {{ $stageHeight }},
             zoom: 0.85,
             draggingId: null,
-            wireFromId: null,
-            wireCursorX: 0,
-            wireCursorY: 0,
-            selectedEdge: null,
             panning: false,
             panStartX: 0,
             panStartY: 0,
             panScrollLeft: 0,
             panScrollTop: 0,
-            wasDragged: false,
             dragStartX: 0,
             dragStartY: 0,
             dragOffsetX: 0,
@@ -289,8 +284,7 @@
                 if (!vp || vp.clientWidth <= 0) return;
                 const zoomW = (vp.clientWidth - 36) / this.stageWidth;
                 const zoomH = (vp.clientHeight - 36) / this.stageHeight;
-                const fitted = Math.min(1, Math.max(0.55, +(Math.min(zoomW, zoomH)).toFixed(2)));
-                this.zoom = fitted;
+                this.zoom = Math.min(1, Math.max(0.55, +(Math.min(zoomW, zoomH)).toFixed(2)));
                 vp.scrollLeft = 0;
                 vp.scrollTop = 0;
             },
@@ -299,7 +293,6 @@
                 if (!vp || vp.clientWidth <= 0) return;
                 const zoomW = (vp.clientWidth - 36) / this.stageWidth;
                 const zoomH = (vp.clientHeight - 36) / this.stageHeight;
-                // Keep text readable (>= 0.78) on initial load/add, and scroll right to the active box!
                 this.zoom = Math.min(1, Math.max(0.78, +(Math.min(zoomW, zoomH)).toFixed(2)));
                 const target = this.nodes.find(n => n.id === this.selectedId);
                 if (!target) return;
@@ -310,33 +303,15 @@
             startDrag(id, event) {
                 const node = this.nodes.find(n => n.id === id);
                 if (!node) return;
-                this.selectedId = id;
                 this.draggingId = id;
-                this.wasDragged = false;
                 this.dragStartX = event.clientX;
                 this.dragStartY = event.clientY;
                 const rect = this.$refs.stage.getBoundingClientRect();
                 this.dragOffsetX = (event.clientX - rect.left) / this.zoom - node.x;
                 this.dragOffsetY = (event.clientY - rect.top) / this.zoom - node.y;
             },
-            startWireDrag(fromId, event) {
-                this.wireFromId = fromId;
-                const rect = this.$refs.stage.getBoundingClientRect();
-                this.wireCursorX = (event.clientX - rect.left) / this.zoom;
-                this.wireCursorY = (event.clientY - rect.top) / this.zoom;
-            },
-            dropWireOn(toId) {
-                if (!this.wireFromId || this.wireFromId === toId) {
-                    this.wireFromId = null;
-                    return;
-                }
-                const from = this.wireFromId;
-                this.wireFromId = null;
-                $wire.connectCanvasWire(from, toId);
-            },
             startPan(event) {
-                if (this.draggingId || this.wireFromId) return;
-                this.selectedEdge = null;
+                if (this.draggingId) return;
                 this.panning = true;
                 this.panStartX = event.clientX;
                 this.panStartY = event.clientY;
@@ -344,14 +319,8 @@
                 this.panScrollTop = this.$refs.viewport.scrollTop;
             },
             onMove(event) {
-                if ((this.draggingId || this.panning || this.wireFromId) && event.buttons === 0) {
+                if ((this.draggingId || this.panning) && event.buttons === 0) {
                     this.stopAll();
-                    return;
-                }
-                if (this.wireFromId) {
-                    const rect = this.$refs.stage.getBoundingClientRect();
-                    this.wireCursorX = (event.clientX - rect.left) / this.zoom;
-                    this.wireCursorY = (event.clientY - rect.top) / this.zoom;
                     return;
                 }
                 if (this.panning) {
@@ -360,9 +329,6 @@
                     return;
                 }
                 if (!this.draggingId) return;
-                if (Math.abs(event.clientX - this.dragStartX) > 4 || Math.abs(event.clientY - this.dragStartY) > 4) {
-                    this.wasDragged = true;
-                }
                 const node = this.nodes.find(n => n.id === this.draggingId);
                 if (!node) return;
                 const rect = this.$refs.stage.getBoundingClientRect();
@@ -370,14 +336,13 @@
                 node.y = Math.max(12, Math.round((event.clientY - rect.top) / this.zoom - this.dragOffsetY));
             },
             stopAll() {
-                if (this.draggingId && this.wasDragged) {
+                if (this.draggingId) {
                     const map = {};
                     this.nodes.forEach(n => { map[n.id] = { x: n.x, y: n.y }; });
                     $wire.updateCanvasPositions(map);
                 }
                 this.draggingId = null;
                 this.panning = false;
-                this.wireFromId = null;
             },
             triggerInlineAdd(node) {
                 if (node.addAction === 'addChatButton') {
@@ -394,7 +359,6 @@
                 if (kind === 'button_menu') return 'bg-indigo-600 text-white';
                 if (kind === 'button_handoff') return 'bg-amber-600 text-white';
                 if (kind === 'button_questions') return 'bg-teal-600 text-white';
-                if (kind === 'ending') return 'bg-emerald-600 text-white';
                 return 'bg-slate-700 text-white';
             },
             edgeD(edge) {
@@ -408,17 +372,6 @@
                 const dx = Math.max(42, Math.abs(x2 - x1) * 0.5);
                 return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
             },
-            wirePreviewPath() {
-                if (!this.wireFromId) return '';
-                const a = this.nodes.find(n => n.id === this.wireFromId);
-                if (!a) return '';
-                const x1 = a.x + 236;
-                const y1 = a.y + Math.min(72, Math.round((a.height || 130) * 0.45));
-                const x2 = this.wireCursorX;
-                const y2 = this.wireCursorY;
-                const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
-                return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-            },
             resetPositions() {
                 $wire.resetCanvasLayout();
             }
@@ -429,35 +382,30 @@
         @pointercancel.window="stopAll()"
         @blur.window="stopAll()"
     >
-        {{-- Top + Add Block Palette --}}
+        {{-- Clean Single Header Bar --}}
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
-            <div class="flex flex-wrap items-center gap-1.5">
-                <span class="mr-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">+ Add Block:</span>
-                <button type="button" wire:click="addCanvasBlock('questions')" class="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 hover:bg-teal-100">+ Ask Questions</button>
-                <button type="button" wire:click="addCanvasBlock('menu')" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100">+ Sub-Menu</button>
-                <button type="button" wire:click="addCanvasBlock('handoff')" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 hover:bg-amber-100">+ Office Reply</button>
-                <template x-if="selectedEdge && selectedEdge.removable">
-                    <button
-                        type="button"
-                        @click="$wire.disconnectCanvasWire(selectedEdge.from, selectedEdge.to); selectedEdge = null;"
-                        class="ml-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                    >
-                        Disconnect wire
-                    </button>
-                </template>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">How it works</span>
+                <span><strong>1.</strong> Click any card to edit</span>
+                <span class="text-slate-300">·</span>
+                <span><strong>2.</strong> Use <strong>+ Add</strong> inside cards to grow</span>
+                <span class="text-slate-300">·</span>
+                <span><strong>3.</strong> Drag <strong>⋮⋮</strong> to arrange</span>
             </div>
-            <div class="flex items-center gap-2 text-xs text-slate-500">
+            <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" wire:click="selectCanvasNode('ending', null, true)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100">
-                    ⚙ Lead &amp; Ending
+                    Lead &amp; Counselor Settings
                 </button>
-                <button type="button" wire:click="loadCoachingSample" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <button type="button" wire:click="loadCoachingSample" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">
                     Load Sample
                 </button>
-                @if (! $drawerOpen)
-                    <button type="button" wire:click="selectCanvasNode('{{ $selectedNode }}', null, true)" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                        Edit Selected
-                    </button>
-                @endif
+                <div class="ml-1 flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                    <button type="button" @click="fitToScreen()" class="rounded px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-white">Fit</button>
+                    <button type="button" @click="zoom = Math.max(0.5, +(zoom - 0.1).toFixed(2))" class="rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-white">−</button>
+                    <span class="min-w-9 text-center text-[11px] font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
+                    <button type="button" @click="zoom = Math.min(1.25, +(zoom + 0.1).toFixed(2))" class="rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 hover:bg-white">+</button>
+                    <button type="button" @click="resetPositions()" class="rounded px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-white">Reset</button>
+                </div>
             </div>
         </div>
 
@@ -466,7 +414,7 @@
             x-ref="viewport"
             @pointerdown="startPan($event)"
             class="relative w-full cursor-grab active:cursor-grabbing overflow-auto"
-            style="height: 680px; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 22px 22px;"
+            style="height: 660px; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 22px 22px;"
         >
             <div
                 x-ref="stage"
@@ -475,73 +423,39 @@
             >
                 <svg class="pointer-events-none absolute inset-0 h-full w-full">
                     @foreach ($canvasEdges as $edge)
-                        <g>
-                            <path
-                                d=""
-                                :d="edgeD(@js($edge))"
-                                fill="none"
-                                stroke="{{ $edge['color'] }}"
-                                :stroke="selectedEdge && selectedEdge.id === '{{ $edge['id'] }}' ? '#e11d48' : '{{ $edge['color'] }}'"
-                                :stroke-width="selectedEdge && selectedEdge.id === '{{ $edge['id'] }}' ? 4 : 2.5"
-                                stroke-linecap="round"
-                                opacity="0.88"
-                            />
-                            @if ($edge['removable'])
-                                <path
-                                    d=""
-                                    :d="edgeD(@js($edge))"
-                                    fill="none"
-                                    stroke="transparent"
-                                    stroke-width="14"
-                                    class="pointer-events-auto cursor-pointer"
-                                    @pointerdown.stop
-                                    @click.stop="selectedEdge = @js($edge)"
-                                />
-                            @endif
-                        </g>
+                        <path
+                            d=""
+                            :d="edgeD(@js($edge))"
+                            fill="none"
+                            stroke="{{ $edge['color'] }}"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                            opacity="0.88"
+                        />
                     @endforeach
-                    <path
-                        x-show="wireFromId"
-                        :d="wirePreviewPath()"
-                        fill="none"
-                        stroke="#f59e0b"
-                        stroke-width="3"
-                        stroke-dasharray="6 4"
-                        stroke-linecap="round"
-                    />
                 </svg>
 
                 <template x-for="node in nodes" :key="node.id">
                     <div
-                        @pointerdown.stop="startDrag(node.id, $event)"
-                        @pointerup="if (wireFromId) { dropWireOn(node.id); } stopAll();"
-                        @click.stop="if (wasDragged) { wasDragged = false; return; } selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex, true);"
+                        @click.stop="selectedId = node.id; $wire.selectCanvasNode(node.id, node.buttonIndex, true);"
                         :style="`left: ${node.x}px; top: ${node.y}px; width: 236px;`"
-                        :class="{
-                            'ring-2 ring-amber-500 shadow-lg border-amber-400': selectedId === node.id || (wireFromId && wireFromId !== node.id && node.canIn),
-                            'border-slate-200 shadow-sm hover:shadow-md': selectedId !== node.id,
-                        }"
-                        class="absolute cursor-grab active:cursor-grabbing select-none rounded-xl border bg-white text-slate-900 transition-shadow"
+                        :class="selectedId === node.id ? 'ring-2 ring-amber-500 shadow-lg border-amber-400' : 'border-slate-200 shadow-sm hover:shadow-md'"
+                        class="absolute cursor-pointer select-none rounded-xl border bg-white text-slate-900 transition-shadow"
                     >
-                        <button
-                            x-show="node.canIn"
-                            type="button"
-                            title="Drop wire here to connect"
-                            @pointerdown.stop
-                            @pointerup="dropWireOn(node.id); stopAll();"
-                            class="absolute -left-2.5 top-10 z-10 h-4 w-4 rounded-full border-2 border-white bg-slate-400 shadow hover:scale-125 hover:bg-emerald-500"
-                        ></button>
+                        {{-- Visual Connector Dots --}}
+                        <span x-show="node.canIn" class="pointer-events-none absolute -left-1.5 top-10 z-10 h-3 w-3 rounded-full border-2 border-white bg-slate-400 shadow"></span>
+                        <span x-show="node.canOut" class="pointer-events-none absolute -right-1.5 top-10 z-10 h-3 w-3 rounded-full border-2 border-white bg-amber-500 shadow"></span>
 
-                        <button
-                            x-show="node.canOut"
-                            type="button"
-                            title="Drag from here to connect or move wire"
-                            @pointerdown.stop="startWireDrag(node.id, $event)"
-                            class="absolute -right-2.5 top-10 z-10 h-4 w-4 cursor-crosshair rounded-full border-2 border-white bg-amber-500 shadow hover:scale-125 hover:bg-amber-600"
-                        ></button>
-
-                        <div class="flex items-center justify-between rounded-t-xl px-3 py-1.5" :class="headerClass(node.kind)">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider" x-text="node.header"></span>
+                        <div class="flex items-center justify-between rounded-t-xl px-2.5 py-1.5" :class="headerClass(node.kind)">
+                            <div class="flex items-center gap-1.5">
+                                <span
+                                    title="Drag to move card"
+                                    @pointerdown.stop="startDrag(node.id, $event)"
+                                    @click.stop
+                                    class="cursor-grab active:cursor-grabbing rounded px-1 py-0.5 text-[11px] font-bold opacity-80 hover:bg-white/20 hover:opacity-100"
+                                >⋮⋮</span>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider" x-text="node.header"></span>
+                            </div>
                             <span class="rounded bg-white/20 px-1.5 py-0.5 text-[9px] font-bold">Edit</span>
                         </div>
 
@@ -553,7 +467,6 @@
                                 <template x-for="(item, idx) in node.items" :key="idx">
                                     <button
                                         type="button"
-                                        @pointerdown.stop
                                         @click.stop="selectedId = item.nodeId; $wire.selectCanvasNode(item.nodeId, item.buttonIndex ?? node.buttonIndex, true);"
                                         class="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[11px] font-semibold text-slate-700 hover:border-amber-400 hover:bg-amber-50"
                                     >
@@ -572,7 +485,6 @@
                             <button
                                 x-show="node.addAction"
                                 type="button"
-                                @pointerdown.stop
                                 @click.stop="triggerInlineAdd(node)"
                                 class="mt-2.5 flex w-full items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50/70 px-2 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
                                 x-text="node.addLabel"
@@ -586,18 +498,9 @@
                 </template>
             </div>
         </div>
-
-        {{-- Floating Zoom / Fit Controls (Bottom-Left) --}}
-        <div class="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur">
-            <button type="button" @click="fitToScreen()" class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200">Fit</button>
-            <button type="button" @click="zoom = Math.max(0.42, +(zoom - 0.1).toFixed(2))" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">−</button>
-            <span class="min-w-10 text-center text-xs font-semibold tabular-nums text-slate-600" x-text="Math.round(zoom * 100) + '%'"></span>
-            <button type="button" @click="zoom = Math.min(1.3, +(zoom + 0.1).toFixed(2))" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">+</button>
-            <button type="button" @click="resetPositions()" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Reset</button>
-        </div>
     </div>
 
-    {{-- Slide-Over Node Editor Drawer (Opens ONLY when clicking a box) --}}
+    {{-- Slide-Over Node Editor Drawer --}}
     @if ($drawerOpen)
         <div
             wire:key="drawer-{{ $selectedNode }}-{{ count($buttons) }}-{{ count($activeBtn['buttons'] ?? []) }}"
@@ -614,9 +517,9 @@
                     </span>
                     <h3 class="text-sm font-bold text-slate-900">
                         @if ($selectedNode === 'trigger') When Parent Sends
-                        @elseif ($selectedNode === 'welcome') Welcome Message &amp; Buttons
-                        @elseif ($selectedNode === 'ending') Save Lead in CRM &amp; Ending
-                        @else {{ trim((string) ($activeBtn['title'] ?? '')) ?: 'Edit Button' }}
+                        @elseif ($selectedNode === 'welcome') Welcome Message &amp; Options
+                        @elseif ($selectedNode === 'ending') Lead &amp; Counselor Settings
+                        @else {{ trim((string) ($activeBtn['title'] ?? '')) ?: 'Edit Option' }}
                         @endif
                     </h3>
                 </div>
@@ -669,7 +572,7 @@
                         </div>
                         @foreach ($buttons as $bIdx => $b)
                             <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-                                <input type="text" maxlength="20" wire:model.live.debounce.300ms="chatButtons.{{ $bIdx }}.title" class="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium" placeholder="Button {{ $bIdx + 1 }}" />
+                                <input type="text" maxlength="20" wire:model.live.debounce.300ms="chatButtons.{{ $bIdx }}.title" class="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium" placeholder="Option {{ $bIdx + 1 }}" />
                                 <button type="button" wire:click="selectCanvasNode('btn_{{ $bIdx }}', {{ $bIdx }}, true)" class="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800">Edit →</button>
                                 @if (count($buttons) > 1)
                                     <button type="button" wire:click="removeChatButton({{ $bIdx }})" title="Delete option" class="rounded px-1.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">×</button>
@@ -816,7 +719,6 @@
                         </div>
                     @endif
 
-                    {{-- Attachments Section --}}
                     <div class="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
                         <span class="block font-bold text-slate-800">Attachments (sent when button is tapped)</span>
                         <div>
