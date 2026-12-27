@@ -208,7 +208,9 @@ class BulkLeadImportPage extends Page
     {
         $import = $this->currentImport();
 
-        if (! $import instanceof LeadImport) {
+        $staff = Auth::user();
+
+        if (! $import instanceof LeadImport || ! $staff) {
             $this->isImporting = false;
 
             return;
@@ -221,7 +223,7 @@ class BulkLeadImportPage extends Page
             $done = false;
 
             do {
-                $result = $imports->processNextChunk($import->fresh(), Auth::user());
+                $result = $imports->processNextChunk($import->fresh(), $staff);
                 $import->refresh();
                 $done = $result['done'] || $import->isFinished();
             } while (! $done && (microtime(true) - $started) < 20);

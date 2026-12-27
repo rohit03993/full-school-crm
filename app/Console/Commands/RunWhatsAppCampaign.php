@@ -83,6 +83,14 @@ class RunWhatsAppCampaign extends Command
         }
 
         $template = $campaign->template;
+
+        if (! $template) {
+            $error = 'WhatsApp template was deleted or is missing.';
+            $this->error($error);
+            $this->failPendingRecipients($campaign, $error);
+
+            return self::FAILURE;
+        }
         $template->ensureParamMappings();
         $sources = $template->paramSources();
         $sender = $campaign->shotBy ?? ($campaign->created_by ? User::find($campaign->created_by) : null);

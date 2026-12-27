@@ -6,6 +6,7 @@ use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Http\Controllers\Controller;
 use App\Models\StudentCertificate;
+use App\Services\BatchStaffAssignmentService;
 use App\Services\CertificateService;
 use App\Support\CrmAccess;
 use App\Support\FeatureGate;
@@ -16,7 +17,7 @@ class CertificateDownloadController extends Controller
 {
     public function preview(StudentCertificate $certificate): StreamedResponse
     {
-        $this->authorizeAccess();
+        $this->authorizeAccess($certificate);
         abort_unless($certificate->hasPdf(), 404);
         abort_unless(Storage::disk(CertificateService::DISK)->exists($certificate->pdf_path), 404);
 
@@ -34,7 +35,7 @@ class CertificateDownloadController extends Controller
 
     public function download(StudentCertificate $certificate): StreamedResponse
     {
-        $this->authorizeAccess();
+        $this->authorizeAccess($certificate);
         abort_unless($certificate->hasPdf(), 404);
         abort_unless(Storage::disk(CertificateService::DISK)->exists($certificate->pdf_path), 404);
 
@@ -44,11 +45,13 @@ class CertificateDownloadController extends Controller
         );
     }
 
-    protected function authorizeAccess(): void
+    protected function authorizeAccess(StudentCertificate $certificate): void
     {
-        abort_unless(auth()->check(), 403);
+        $user = auth()->user();
+        abort_unless($user, 403);
         abort_unless(FeatureGate::enabled(LicenseFeature::Certificates), 403);
-        abort_unless(CrmAccess::can(auth()->user(), CrmPermission::CertificatesView), 403);
+        abort_unless(CrmAccess::can($user, CrmPermission::CertificatesView), 403);
+        abort_unless(app(BatchStaffAssignmentService::class)->canViewStudent($user, (int) $certificate->student_id), 403);
     }
 
     protected function filename(StudentCertificate $certificate): string

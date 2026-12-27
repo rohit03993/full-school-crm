@@ -2287,7 +2287,11 @@ class ManageWhatsAppInchatForms extends Page
 
             if (! in_array($extension, $extensions, true) || (int) $upload->getSize() > $maxBytes) {
                 Notification::make()
-                    ->title($kind === 'image' ? 'Use a JPG or PNG up to 5 MB' : 'Use a PDF up to 12 MB')
+                    ->title(match ($kind) {
+                        'image' => 'Use a JPG or PNG up to 5 MB',
+                        'video' => 'Use an MP4 video up to 16 MB',
+                        default => 'Use a PDF up to 12 MB',
+                    })
                     ->body($title)
                     ->warning()
                     ->send();

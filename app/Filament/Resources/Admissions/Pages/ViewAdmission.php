@@ -43,9 +43,10 @@ class ViewAdmission extends ViewRecord
     public function getAdmissionNetFeeProperty(): string
     {
         $courseFee = (float) ($this->record->course_fee ?? 0);
+        $miscTotal = (float) $this->record->miscFeesTotal();
         $discount = max(0, (float) ($this->discountAmount ?? 0));
 
-        return number_format(max(0, $courseFee - $discount), 2);
+        return number_format(max(0, $courseFee + $miscTotal - $discount), 2);
     }
 
     protected function getHeaderActions(): array

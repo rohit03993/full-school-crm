@@ -48,6 +48,7 @@ class PublicHomeworkController extends Controller
         $studentLink = $this->studentLinkForToken($token);
 
         if ($studentLink) {
+            abort_unless($studentLink->assignment && $studentLink->student, 404);
             $studentLink->recordOpen();
             app(HomeworkAssignmentService::class)->recordView($studentLink->assignment, $studentLink->student);
 

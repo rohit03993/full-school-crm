@@ -145,10 +145,15 @@ class InstituteVisitsService
 
         $term = trim($search);
 
-        $query->where(function (Builder $inner) use ($term): void {
-            $inner->whereHas('student', function (Builder $studentQuery) use ($term): void {
-                $studentQuery->where('name', 'like', '%'.$term.'%')
-                    ->orWhere('mobile', 'like', '%'.preg_replace('/\D/', '', $term).'%');
+        $digits = preg_replace('/\D/', '', $term) ?? '';
+
+        $query->where(function (Builder $inner) use ($term, $digits): void {
+            $inner->whereHas('student', function (Builder $studentQuery) use ($term, $digits): void {
+                $studentQuery->where('name', 'like', '%'.$term.'%');
+
+                if ($digits !== '') {
+                    $studentQuery->orWhere('mobile', 'like', '%'.$digits.'%');
+                }
             })->orWhereHas('enquiry', function (Builder $enquiryQuery) use ($term): void {
                 $enquiryQuery->where('enquiry_number', 'like', '%'.strtoupper($term).'%');
             })->orWhereHas('staff', function (Builder $staffQuery) use ($term): void {

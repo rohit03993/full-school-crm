@@ -175,14 +175,22 @@ class Payment extends Model
 
     public function isProofImage(): bool
     {
-        $extension = strtolower(pathinfo($this->proof_image_path, PATHINFO_EXTENSION));
+        if (! filled($this->proof_image_path)) {
+            return false;
+        }
+
+        $extension = strtolower(pathinfo((string) $this->proof_image_path, PATHINFO_EXTENSION));
 
         return in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
     }
 
     public function isProofPdf(): bool
     {
-        return str_ends_with(strtolower($this->proof_image_path), '.pdf');
+        if (! filled($this->proof_image_path)) {
+            return false;
+        }
+
+        return str_ends_with(strtolower((string) $this->proof_image_path), '.pdf');
     }
 
     public function isProofPreviewable(): bool

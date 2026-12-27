@@ -187,7 +187,10 @@ class AttendanceHubPage extends Page
     public function confirmHubPresent(): void
     {
         $user = Auth::user();
-        if (! $user || $this->classDrillBatchId === null || $this->classDrillBucket !== 'absent' || $this->presentStudentId === null) {
+        if (! $user || ! AttendancePage::canAccess() || $this->classDrillBatchId === null || $this->classDrillBucket !== 'absent' || $this->presentStudentId === null) {
+            return;
+        }
+        if (! app(\App\Services\BatchStaffAssignmentService::class)->canAccessClass($user, (int) $this->classDrillBatchId)) {
             return;
         }
 
@@ -240,7 +243,10 @@ class AttendanceHubPage extends Page
     public function confirmHubLeave(): void
     {
         $user = Auth::user();
-        if (! $user || $this->classDrillBatchId === null || $this->classDrillBucket !== 'absent' || $this->leaveStudentId === null) {
+        if (! $user || ! AttendancePage::canAccess() || $this->classDrillBatchId === null || $this->classDrillBucket !== 'absent' || $this->leaveStudentId === null) {
+            return;
+        }
+        if (! app(\App\Services\BatchStaffAssignmentService::class)->canAccessClass($user, (int) $this->classDrillBatchId)) {
             return;
         }
 

@@ -120,6 +120,11 @@ class ActivityMarksBulkImportService
                     $batchStudent = BatchStudent::query()
                         ->where('student_id', $enrollment->student_id)
                         ->where('is_active', true)
+                        ->when($batchId !== null, fn ($q) => $q->where('batch_id', $batchId))
+                        ->when(
+                            $academicSessionId !== null,
+                            fn ($q) => $q->whereHas('batch', fn ($b) => $b->where('academic_session_id', $academicSessionId)),
+                        )
                         ->with('batch')
                         ->first();
 

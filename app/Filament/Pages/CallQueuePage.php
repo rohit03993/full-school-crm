@@ -262,7 +262,14 @@ class CallQueuePage extends Page
             return;
         }
 
-        $student = Student::query()->findOrFail($this->currentStudentId);
+        $student = Student::query()->find($this->currentStudentId);
+
+        if (! $student) {
+            Notification::make()->title('Lead not found')->warning()->send();
+            $this->refreshQueue($queue);
+
+            return;
+        }
 
         if (! $this->persistLogCall($student, $callLog)) {
             return;

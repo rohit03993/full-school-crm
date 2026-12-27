@@ -34,6 +34,10 @@ class RunWhatsAppCampaignJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(): void
     {
-        Artisan::call('whatsapp:run-campaign', ['campaign' => $this->campaignId]);
+        $exitCode = Artisan::call('whatsapp:run-campaign', ['campaign' => $this->campaignId]);
+
+        if ($exitCode !== 0) {
+            throw new \RuntimeException('WhatsApp campaign #'.$this->campaignId.' failed with exit code '.$exitCode.'.');
+        }
     }
 }

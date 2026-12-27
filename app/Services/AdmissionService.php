@@ -184,7 +184,7 @@ class AdmissionService
     {
         $admission->loadMissing(['miscFees', 'installmentPlans']);
 
-        return $this->updateFeePlan($admission, [
+        $payload = [
             'discount_amount' => $discountAmount,
             'use_installment_plan' => $admission->use_installment_plan,
             'misc_fees' => $admission->miscFees->map(fn ($row) => [
@@ -196,7 +196,14 @@ class AdmissionService
                 'amount' => $row->amount,
                 'due_date' => $row->due_date?->toDateString(),
             ])->all(),
-        ], $staff);
+        ];
+
+        if ($admission->planned_cash_amount !== null && $admission->planned_online_amount !== null) {
+            $payload['planned_cash_amount'] = $admission->planned_cash_amount;
+            $payload['planned_online_amount'] = $admission->planned_online_amount;
+        }
+
+        return $this->updateFeePlan($admission, $payload, $staff);
     }
 
     /**

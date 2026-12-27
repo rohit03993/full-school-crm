@@ -511,7 +511,7 @@ class PaymentService
 
     public function proofDownloadPath(Payment $payment): ?string
     {
-        if (! Storage::disk(self::DISK)->exists($payment->proof_image_path)) {
+        if (! filled($payment->proof_image_path) || ! Storage::disk(self::DISK)->exists($payment->proof_image_path)) {
             return null;
         }
 

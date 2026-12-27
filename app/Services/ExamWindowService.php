@@ -188,10 +188,11 @@ class ExamWindowService
         return $window->fresh();
     }
 
-    public function findForGroupKey(string $groupKey): ?ExamWindow
+    public function findForGroupKey(string $groupKey, ?int $batchId = null): ?ExamWindow
     {
         return ExamWindow::query()
             ->where('test_key', $groupKey)
+            ->when($batchId !== null, fn ($q) => $q->where('batch_id', $batchId))
             ->with(['batch', 'subjects.courseSubject'])
             ->first();
     }

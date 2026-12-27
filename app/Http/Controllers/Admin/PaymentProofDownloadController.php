@@ -29,6 +29,7 @@ class PaymentProofDownloadController extends Controller
     public function download(Payment $payment, BatchStaffAssignmentService $assignments): StreamedResponse
     {
         $this->authorizeAccess($payment, $assignments);
+        abort_unless(filled($payment->proof_image_path), 404);
         abort_unless(Storage::disk(PaymentService::DISK)->exists($payment->proof_image_path), 404);
 
         return Storage::disk(PaymentService::DISK)->download(
