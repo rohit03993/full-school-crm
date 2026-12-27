@@ -142,7 +142,7 @@ class WhatsAppInboxThread extends Component
             $saved = app(WhatsAppInboxViewService::class)->recordOpen($phone, (int) $userId);
 
             if ($saved) {
-                $this->dispatch('whatsapp-inbox-refresh-list');
+                $this->dispatch('whatsapp-inbox-mark-seen', phone: $phone);
             }
         } catch (\Throwable $exception) {
             report($exception);

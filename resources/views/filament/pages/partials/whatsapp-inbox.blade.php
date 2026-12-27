@@ -3,7 +3,7 @@
 @endphp
 
 <div
-    x-data="{ chatOpen: @js($chatOpen), activePhone: @js($selectedPhone ?? '') }"
+    x-data="{ chatOpen: @js($chatOpen), activePhone: @js($selectedPhone ?? ''), instantSearch: @js($search ?? '') }"
     x-on:whatsapp-chat-opened="chatOpen = true; activePhone = ($event.detail.phone || '')"
     x-on:whatsapp-chat-closed="chatOpen = false; activePhone = ''"
     :class="{ 'crm-wa-global-inbox--chat-open': chatOpen }"
@@ -128,7 +128,8 @@
                 <x-filament::icon icon="heroicon-m-magnifying-glass" class="crm-wa-global-inbox__search-icon" />
                 <input
                     type="search"
-                    wire:model.live.debounce.300ms="search"
+                    x-model="instantSearch"
+                    wire:model.live.debounce.350ms="search"
                     placeholder="Search name or mobile…"
                     class="crm-wa-global-inbox__search-input"
                 />
@@ -193,8 +194,14 @@
                                 default => '',
                             };
                         @endphp
+                        @php
+                            $rowSearchHaystack = strtolower(trim(
+                                ($conversation['student_name'] ?? '').' '.($conversation['phone'] ?? '').' '.($conversation['preview'] ?? '')
+                            ));
+                        @endphp
                         <button
                             type="button"
+                            x-show="instantSearch.trim() === '' || {{ \Illuminate\Support\Js::from($rowSearchHaystack) }}.includes(instantSearch.trim().toLowerCase())"
                             x-on:click="activePhone = {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }}; chatOpen = true; window.dispatchEvent(new CustomEvent('wa-switching-chat', { detail: { name: {{ \Illuminate\Support\Js::from((string) ($conversation['student_name'] ?? 'chat')) }}, phone: {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }} } })); Livewire.dispatch('open-whatsapp-chat', {{ \Illuminate\Support\Js::from(['phone' => (string) ($conversation['phone'] ?? ''), 'studentId' => $conversation['student_id'] ?? null]) }})"
                             wire:key="wa-conversation-{{ $conversation['phone'] }}"
                             class="crm-wa-global-inbox__item"

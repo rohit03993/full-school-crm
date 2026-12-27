@@ -138,6 +138,13 @@ trait InteractsWithStudentWhatsAppInbox
         $this->updatedSendWhatsAppTemplateId();
     }
 
+    public function clearWhatsAppTemplate(): void
+    {
+        $this->sendWhatsAppTemplateId = null;
+        $this->refreshWhatsAppTemplateComposer();
+        $this->afterWhatsAppComposerChanged();
+    }
+
     protected function refreshWhatsAppTemplatePreview(): void
     {
         if (! $this->sendWhatsAppTemplateId) {

@@ -234,6 +234,15 @@
                                 </div>
                             @endif
 
+                            @php
+                                $selectedTemplateObj = $sendWhatsAppTemplateId
+                                    ? $waTemplates->firstWhere('id', (int) $sendWhatsAppTemplateId)
+                                    : null;
+                                $selectedTemplateLabel = $selectedTemplateObj
+                                    ? (method_exists($selectedTemplateObj, 'displayLabel') ? $selectedTemplateObj->displayLabel() : ($selectedTemplateObj->crm_label ?? $selectedTemplateObj->name))
+                                    : null;
+                            @endphp
+
                             <div
                                 class="space-y-2"
                                 x-data="{ templateSearch: '', pickerOpen: false }"
@@ -242,34 +251,41 @@
                                 <div class="crm-wa-inbox__template-row">
                                     <div class="crm-wa-inbox__field crm-wa-inbox__field--template relative">
                                         <label class="crm-wa-inbox__label sr-only" for="{{ $templateFieldId }}">Template</label>
-                                        <div class="flex items-center gap-2">
-                                            <div class="relative flex-1">
+                                        @if ($selectedTemplateLabel)
+                                            <div class="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100">
+                                                <button
+                                                    type="button"
+                                                    x-on:click="pickerOpen = ! pickerOpen"
+                                                    class="min-w-0 flex-1 truncate text-left"
+                                                    title="Click to switch template"
+                                                >
+                                                    {{ $selectedTemplateLabel }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    wire:click="clearWhatsAppTemplate"
+                                                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-amber-700 hover:bg-amber-200/70 hover:text-amber-950 dark:text-amber-300 dark:hover:bg-amber-500/30"
+                                                    title="Clear selected template"
+                                                    aria-label="Clear selected template"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        @else
+                                            <div class="relative">
                                                 <input
+                                                    id="{{ $templateFieldId }}"
                                                     type="search"
                                                     x-model="templateSearch"
                                                     x-on:focus="pickerOpen = true"
                                                     x-on:input="pickerOpen = true"
-                                                    placeholder="Search approved templates by name…"
-                                                    class="crm-wa-inbox__input w-full pe-8"
+                                                    placeholder="Choose or search approved template…"
+                                                    class="crm-wa-inbox__input w-full pe-16"
+                                                    autocomplete="off"
                                                 />
-                                                <span wire:loading wire:target="selectQuickPickTemplate,sendWhatsAppTemplateId" class="absolute end-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-amber-600">Loading…</span>
+                                                <span wire:loading wire:target="selectQuickPickTemplate,sendWhatsAppTemplateId,clearWhatsAppTemplate" class="absolute end-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-amber-600">Loading…</span>
                                             </div>
-                                            <x-crm.select
-                                                id="{{ $templateFieldId }}"
-                                                wire:model.live="sendWhatsAppTemplateId"
-                                                class="max-w-[15rem]"
-                                            >
-                                                <option value="">Choose template…</option>
-                                                @foreach ($waTemplates as $template)
-                                                    <option value="{{ $template->id }}">
-                                                        {{ method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name) }}
-                                                        @if ((int) $template->param_count > 0)
-                                                            — {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'variable' : 'variables' }}
-                                                        @endif
-                                                    </option>
-                                                @endforeach
-                                            </x-crm.select>
-                                        </div>
+                                        @endif
 
                                         <div
                                             x-show="pickerOpen"
@@ -315,6 +331,7 @@
                             </div>
 
                             @if ($sendWhatsAppTemplateId)
+                                <div class="max-h-52 space-y-2 overflow-y-auto pe-1">
                                 @if (in_array($sendWhatsAppTemplateHeaderFormat ?? null, ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
                                     <div class="crm-wa-inbox__field">
                                         <label class="crm-wa-inbox__label" for="wa-header-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}">
@@ -376,6 +393,7 @@
                                         <p class="crm-wa-inbox__preview-body">{{ $sendWhatsAppTemplatePreview }}</p>
                                     </div>
                                 @endif
+                                </div>
                             @endif
                         </div>
                     </details>

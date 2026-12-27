@@ -371,6 +371,40 @@ class WhatsAppInboxPage extends Page
         $this->loadInbox();
     }
 
+    #[On('whatsapp-inbox-mark-seen')]
+    public function markConversationSeenInList(string $phone = ''): void
+    {
+        if ($phone === '') {
+            $this->skipRender();
+
+            return;
+        }
+
+        $userName = trim((string) (auth()->user()?->name ?? ''));
+        $label = $userName !== '' ? 'Seen by '.$userName.' · '.now()->format('d M, g:i A') : '';
+
+        $this->conversations = array_map(function (array $conversation) use ($phone, $label): array {
+            if (($conversation['phone'] ?? '') !== $phone) {
+                return $conversation;
+            }
+
+            $conversation['needs_reply'] = false;
+
+            if ($label !== '') {
+                $seenBy = is_array($conversation['seen_by'] ?? null) ? $conversation['seen_by'] : [];
+                $userPrefix = explode(' · ', $label)[0];
+                $seenBy = array_values(array_filter(
+                    $seenBy,
+                    fn (array $entry): bool => ! str_starts_with((string) ($entry['label'] ?? ''), $userPrefix),
+                ));
+                array_unshift($seenBy, ['label' => $label]);
+                $conversation['seen_by'] = $seenBy;
+            }
+
+            return $conversation;
+        }, $this->conversations);
+    }
+
     protected function conversationIsAllowed(string $phone, ?int $studentId): bool
     {
         $kind = $this->contactKind();
