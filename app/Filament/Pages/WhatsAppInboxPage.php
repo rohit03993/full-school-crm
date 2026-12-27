@@ -140,11 +140,14 @@ class WhatsAppInboxPage extends Page
 
     public function setListFilter(string $filter): void
     {
-        $this->listFilter = match ($filter) {
+        $next = match ($filter) {
             'pending' => 'pending',
             'failed' => 'failed',
             default => 'all',
         };
+
+        $this->listFilter = ($next !== 'all' && $this->listFilter === $next) ? 'all' : $next;
+        $this->leadStatusFilter = '';
     }
 
     /**
@@ -202,8 +205,10 @@ class WhatsAppInboxPage extends Page
     public function setLeadStatusFilter(string $filter): void
     {
         $allowed = array_column(VisitStatus::cases(), 'value');
+        $next = in_array($filter, $allowed, true) ? $filter : '';
 
-        $this->leadStatusFilter = in_array($filter, $allowed, true) ? $filter : '';
+        $this->leadStatusFilter = ($next !== '' && $this->leadStatusFilter === $next) ? '' : $next;
+        $this->listFilter = 'all';
     }
 
     /**
