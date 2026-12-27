@@ -1,10 +1,28 @@
 <section
     class="crm-wa-global-inbox__chat"
     aria-label="Selected conversation"
-    x-data="{ showContactInfo: false }"
+    x-data="{ showContactInfo: false, switching: false, switchingName: '' }"
+    x-on:wa-switching-chat.window="switching = true; switchingName = ($event.detail?.name || 'chat'); showContactInfo = false"
+    x-on:whatsapp-chat-opened.window="switching = false"
+    x-on:whatsapp-chat-closed.window="switching = false"
     @if ($chatOpen) wire:poll.10s.visible="pollThread" @endif
 >
-    <div wire:loading.flex wire:target="openChatFromList,openChat" class="flex min-h-0 flex-1 flex-col bg-[#f4f6f9] dark:bg-slate-950">
+    <div x-show="switching" x-cloak class="flex min-h-0 flex-1 flex-col bg-[#f4f6f9] dark:bg-slate-950">
+        <div class="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-3 dark:border-white/10 dark:bg-slate-900">
+            <div class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-emerald-100 dark:bg-emerald-500/20"></div>
+            <div class="flex-1 space-y-1">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white" x-text="'Opening ' + switchingName + '…'">Opening chat…</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Loading messages…</p>
+            </div>
+        </div>
+        <div class="flex-1 space-y-3 p-5">
+            <div class="crm-skeleton h-14 w-3/5 rounded-2xl"></div>
+            <div class="crm-skeleton ms-auto h-12 w-1/2 rounded-2xl"></div>
+            <div class="crm-skeleton h-16 w-2/3 rounded-2xl"></div>
+        </div>
+    </div>
+
+    <div wire:loading.flex wire:target="openChatFromList,openChat" x-show="! switching" class="flex min-h-0 flex-1 flex-col bg-[#f4f6f9] dark:bg-slate-950">
         <div class="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-3 dark:border-white/10 dark:bg-slate-900">
             <div class="crm-skeleton h-10 w-10 shrink-0 rounded-full"></div>
             <div class="flex-1 space-y-2">
@@ -20,7 +38,7 @@
     </div>
 
     @if (! $chatOpen)
-        <div wire:loading.remove wire:target="openChatFromList,openChat" class="crm-wa-global-inbox__placeholder crm-wa-global-inbox__placeholder--desktop">
+        <div wire:loading.remove wire:target="openChatFromList,openChat" x-show="! switching" class="crm-wa-global-inbox__placeholder crm-wa-global-inbox__placeholder--desktop">
             <div class="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/25 dark:text-emerald-300">
                 <x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="h-8 w-8" />
             </div>
@@ -38,7 +56,7 @@
                 $headerTags = $chatContact->tagLabels();
                 $headerInitial = strtoupper(substr($headerName, 0, 1));
             @endphp
-            <div wire:loading.remove wire:target="openChatFromList,openChat" class="crm-wa-global-inbox__chat-head">
+            <div wire:loading.remove wire:target="openChatFromList,openChat" x-show="! switching" class="crm-wa-global-inbox__chat-head">
                 <button
                     type="button"
                     wire:click="clearConversation"
@@ -166,9 +184,11 @@
             @endif
 
             @if ($messagesViewData)
-                @include('filament.pages.partials.student-profile-messages', $messagesViewData)
+                <div x-show="! switching" class="flex min-h-0 flex-1 flex-col">
+                    @include('filament.pages.partials.student-profile-messages', $messagesViewData)
+                </div>
             @else
-                <div wire:loading.remove wire:target="openChatFromList,openChat" class="crm-wa-global-inbox__placeholder">
+                <div wire:loading.remove wire:target="openChatFromList,openChat" x-show="! switching" class="crm-wa-global-inbox__placeholder">
                     <p class="text-sm text-gray-500 dark:text-gray-400">Loading conversation…</p>
                 </div>
             @endif

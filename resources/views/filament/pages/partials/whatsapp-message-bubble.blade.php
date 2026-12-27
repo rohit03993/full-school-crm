@@ -106,18 +106,39 @@
         <span>{{ $body !== '' ? $body : '📍 Location' }}</span>
     </a>
 @elseif ($messageType === 'reaction')
-    <p class="crm-wa-bubble__reaction">{{ $body }}</p>
+    @php
+        $reactionEmoji = trim((string) preg_replace('/\breaction\b/i', '', $body));
+    @endphp
+    <div class="inline-flex items-center gap-1.5 rounded-full bg-slate-100/90 px-3 py-1 dark:bg-white/10">
+        <span class="text-lg leading-none">{{ $reactionEmoji !== '' ? $reactionEmoji : '👍' }}</span>
+        <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Reacted</span>
+    </div>
 @endif
 
 @php
     $linkifyBody = static function (string $text): string {
         $escaped = e($text);
+        $parts = preg_split('/(https?:\/\/[^\s<>"\']+)/i', $escaped, -1, PREG_SPLIT_DELIM_CAPTURE);
 
-        return preg_replace(
-            '/(https?:\/\/[^\s<>"\']+)/i',
-            '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-600/60 underline-offset-2 text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-200 break-all">$1</a>',
-            $escaped,
-        ) ?? $escaped;
+        if ($parts === false) {
+            return $escaped;
+        }
+
+        $formatted = '';
+
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 1) {
+                $formatted .= '<a href="'.$part.'" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-600/60 underline-offset-2 text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-200 break-all">'.$part.'</a>';
+                continue;
+            }
+
+            $segment = preg_replace('/\*([^*\n]+)\*/', '<strong>$1</strong>', $part) ?? $part;
+            $segment = preg_replace('/(?<!\w)_([^_\n]+)_(?!\w)/', '<em>$1</em>', $segment) ?? $segment;
+            $segment = preg_replace('/~([^~\n]+)~/', '<del>$1</del>', $segment) ?? $segment;
+            $formatted .= $segment;
+        }
+
+        return $formatted;
     };
 @endphp
 

@@ -195,7 +195,7 @@
                         @endphp
                         <button
                             type="button"
-                            x-on:click="activePhone = {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }}; chatOpen = true; Livewire.dispatch('open-whatsapp-chat', {{ \Illuminate\Support\Js::from(['phone' => (string) ($conversation['phone'] ?? ''), 'studentId' => $conversation['student_id'] ?? null]) }})"
+                            x-on:click="activePhone = {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }}; chatOpen = true; window.dispatchEvent(new CustomEvent('wa-switching-chat', { detail: { name: {{ \Illuminate\Support\Js::from((string) ($conversation['student_name'] ?? 'chat')) }}, phone: {{ \Illuminate\Support\Js::from((string) ($conversation['phone'] ?? '')) }} } })); Livewire.dispatch('open-whatsapp-chat', {{ \Illuminate\Support\Js::from(['phone' => (string) ($conversation['phone'] ?? ''), 'studentId' => $conversation['student_id'] ?? null]) }})"
                             wire:key="wa-conversation-{{ $conversation['phone'] }}"
                             class="crm-wa-global-inbox__item"
                             @if (($leadsOnly ?? false) && $leadTone !== '') style="box-shadow: inset 4px 0 0 {{ $leadTone }}" @endif

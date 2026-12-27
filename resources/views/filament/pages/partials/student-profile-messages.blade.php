@@ -234,37 +234,84 @@
                                 </div>
                             @endif
 
-                            <div class="crm-wa-inbox__template-row">
-                                <div class="crm-wa-inbox__field crm-wa-inbox__field--template">
-                                    <label class="crm-wa-inbox__label sr-only" for="{{ $templateFieldId }}">Template</label>
-                                    <x-crm.select
-                                        id="{{ $templateFieldId }}"
-                                        wire:model.live="sendWhatsAppTemplateId"
-                                    >
-                                        <option value="">Choose template…</option>
-                                        @foreach ($waTemplates as $template)
-                                            <option value="{{ $template->id }}">
-                                                {{ method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name) }}
-                                                @if ((int) $template->param_count > 0)
-                                                    — {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'variable' : 'variables' }}
-                                                @endif
-                                            </option>
-                                        @endforeach
-                                    </x-crm.select>
-                                </div>
+                            <div
+                                class="space-y-2"
+                                x-data="{ templateSearch: '', pickerOpen: false }"
+                                x-on:click.outside="pickerOpen = false"
+                            >
+                                <div class="crm-wa-inbox__template-row">
+                                    <div class="crm-wa-inbox__field crm-wa-inbox__field--template relative">
+                                        <label class="crm-wa-inbox__label sr-only" for="{{ $templateFieldId }}">Template</label>
+                                        <div class="flex items-center gap-2">
+                                            <div class="relative flex-1">
+                                                <input
+                                                    type="search"
+                                                    x-model="templateSearch"
+                                                    x-on:focus="pickerOpen = true"
+                                                    x-on:input="pickerOpen = true"
+                                                    placeholder="Search approved templates by name…"
+                                                    class="crm-wa-inbox__input w-full pe-8"
+                                                />
+                                                <span wire:loading wire:target="selectQuickPickTemplate,sendWhatsAppTemplateId" class="absolute end-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-amber-600">Loading…</span>
+                                            </div>
+                                            <x-crm.select
+                                                id="{{ $templateFieldId }}"
+                                                wire:model.live="sendWhatsAppTemplateId"
+                                                class="max-w-[15rem]"
+                                            >
+                                                <option value="">Choose template…</option>
+                                                @foreach ($waTemplates as $template)
+                                                    <option value="{{ $template->id }}">
+                                                        {{ method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name) }}
+                                                        @if ((int) $template->param_count > 0)
+                                                            — {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'variable' : 'variables' }}
+                                                        @endif
+                                                    </option>
+                                                @endforeach
+                                            </x-crm.select>
+                                        </div>
 
-                                @if ($sendWhatsAppTemplateId)
-                                    <button
-                                        type="button"
-                                        wire:click="sendWhatsAppMessage"
-                                        wire:loading.attr="disabled"
-                                        wire:target="sendWhatsAppMessage,sendWhatsAppHeaderFile"
-                                        class="crm-wa-inbox__send-btn crm-wa-inbox__send-btn--template"
-                                    >
-                                        <span wire:loading.remove wire:target="sendWhatsAppMessage">Send template</span>
-                                        <span wire:loading wire:target="sendWhatsAppMessage">Queuing… opening send progress</span>
-                                    </button>
-                                @endif
+                                        <div
+                                            x-show="pickerOpen"
+                                            x-transition
+                                            class="absolute bottom-full start-0 z-30 mb-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-slate-900"
+                                        >
+                                            @foreach ($waTemplates as $template)
+                                                @php
+                                                    $tplLabel = method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name);
+                                                    $tplSearchText = strtolower($tplLabel.' '.$template->name);
+                                                    $isSelectedTpl = (int) $sendWhatsAppTemplateId === (int) $template->id;
+                                                @endphp
+                                                <button
+                                                    type="button"
+                                                    x-show="templateSearch.trim() === '' || {{ \Illuminate\Support\Js::from($tplSearchText) }}.includes(templateSearch.trim().toLowerCase())"
+                                                    x-on:click="pickerOpen = false; templateSearch = ''; $wire.selectQuickPickTemplate({{ (int) $template->id }})"
+                                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition {{ $isSelectedTpl ? 'bg-amber-50 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/5' }}"
+                                                >
+                                                    <span class="truncate">{{ $tplLabel }}</span>
+                                                    @if ((int) $template->param_count > 0)
+                                                        <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                                                            {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'var' : 'vars' }}
+                                                        </span>
+                                                    @endif
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    </div>
+
+                                    @if ($sendWhatsAppTemplateId)
+                                        <button
+                                            type="button"
+                                            wire:click="sendWhatsAppMessage"
+                                            wire:loading.attr="disabled"
+                                            wire:target="sendWhatsAppMessage,sendWhatsAppHeaderFile"
+                                            class="crm-wa-inbox__send-btn crm-wa-inbox__send-btn--template"
+                                        >
+                                            <span wire:loading.remove wire:target="sendWhatsAppMessage">Send template</span>
+                                            <span wire:loading wire:target="sendWhatsAppMessage">Queuing… opening send progress</span>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
 
                             @if ($sendWhatsAppTemplateId)
