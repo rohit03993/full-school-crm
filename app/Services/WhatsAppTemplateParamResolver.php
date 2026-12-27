@@ -17,7 +17,8 @@ class WhatsAppTemplateParamResolver
     public static function sourceOptions(): array
     {
         return [
-            'student.name' => 'Student name',
+            'manual' => 'Manual text (enter when sending)',
+            'student.name' => 'Student / Lead name',
             'student.father_name' => 'Father name',
             'student.mobile' => 'Student mobile',
             'student.enrollment_number' => 'Roll No.',

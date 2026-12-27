@@ -240,4 +240,65 @@ class WhatsAppTemplateButtonClickTest extends TestCase
             'button_text' => 'Yes, I am interested',
         ]);
     }
+
+    public function test_manual_and_crm_mapped_template_parameters_work_together(): void
+    {
+        $options = \App\Services\WhatsAppTemplateParamResolver::sourceOptions();
+        $this->assertArrayHasKey('manual', $options);
+        $this->assertArrayHasKey('student.name', $options);
+
+        $template = \App\Models\WhatsAppTemplate::query()->create([
+            'name' => 'motion_utility_notice',
+            'param_count' => 10,
+            'param_mappings' => [
+                'student.name',
+                'manual', 'manual', 'manual', 'manual', 'manual',
+                'manual', 'manual', 'manual', 'manual',
+            ],
+            'body' => 'Hello {{1}}, details for {{2}} in {{3}}',
+            'is_active' => true,
+        ]);
+
+        $fields = \App\Support\WhatsAppCampaignFormHelper::messageDetailFields($template->id);
+        // 1 summary placeholder (for {{1}} student.name) + 9 manual TextInput fields (for {{2}}..{{10}})
+        $this->assertCount(10, $fields);
+
+        $student = Student::query()->create(['name' => 'Aarav Sharma', 'mobile' => '9876543210']);
+        $campaign = new WhatsAppCampaign([
+            'campaign_variables' => [
+                '_manual' => [
+                    1 => 'Motion Open Test',
+                    2 => 'Agra',
+                    3 => '30 Dec 2026',
+                    4 => '02 Jan 2027, 10 AM',
+                    5 => '05 Jan 2027',
+                    6 => 'Offline',
+                    7 => 'Civil Lines, Agra',
+                    8 => 'https://motion.taskbook.co.in',
+                    9 => '9876500000',
+                ],
+            ],
+        ]);
+
+        $resolved = app(\App\Services\WhatsAppTemplateParamResolver::class)->resolveAll(
+            $template->paramSources(),
+            $student,
+            null,
+            null,
+            $campaign,
+        );
+
+        $this->assertSame([
+            'Aarav Sharma',
+            'Motion Open Test',
+            'Agra',
+            '30 Dec 2026',
+            '02 Jan 2027, 10 AM',
+            '05 Jan 2027',
+            'Offline',
+            'Civil Lines, Agra',
+            'https://motion.taskbook.co.in',
+            '9876500000',
+        ], $resolved);
+    }
 }
