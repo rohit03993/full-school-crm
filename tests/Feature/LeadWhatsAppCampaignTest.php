@@ -443,4 +443,42 @@ class LeadWhatsAppCampaignTest extends TestCase
             'lead_class_tag_id' => $classTagId,
         ])->fresh(['student']);
     }
+
+    public function test_excel_source_filter_and_active_lead_sources_with_counts_work(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $excelLead = $this->createLead('Exam Excel Lead', '9876508001');
+        $excelLead->update([
+            'lead_source' => LeadSource::SchoolList,
+            'excel_source_name' => 'One Nation One Exam Data',
+        ]);
+
+        $webLead = $this->createLead('Web Lead', '9876508002');
+        $webLead->update([
+            'lead_source' => LeadSource::Website,
+            'excel_source_name' => null,
+        ]);
+
+        $service = app(WhatsAppCampaignService::class);
+        $this->assertSame(1, $service->estimateAudienceCount([
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'lead_excel_source' => ['One Nation One Exam Data'],
+        ]));
+
+        $page = Livewire::test(LeadWhatsAppCampaignsPage::class);
+        $flatFields = $page->instance()->getSchema('form')->getFlatFields(withHidden: true);
+
+        $sourceOptions = $flatFields['lead_source']->getOptions();
+        $this->assertArrayHasKey(LeadSource::SchoolList->value, $sourceOptions);
+        $this->assertArrayHasKey(LeadSource::Website->value, $sourceOptions);
+        $this->assertArrayNotHasKey(LeadSource::Instagram->value, $sourceOptions);
+
+        $excelOptions = $flatFields['lead_excel_source']->getOptions();
+        $this->assertSame([
+            'One Nation One Exam Data' => 'One Nation One Exam Data (1)',
+        ], $excelOptions);
+    }
 }

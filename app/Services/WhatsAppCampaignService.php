@@ -444,6 +444,16 @@ class WhatsAppCampaignService
             }
         }
 
+        $rawExcelSources = $data['lead_excel_source'] ?? null;
+        $excelSources = array_values(array_filter(array_map(
+            fn (mixed $v): string => trim((string) $v),
+            is_array($rawExcelSources) ? $rawExcelSources : (filled($rawExcelSources) ? [$rawExcelSources] : []),
+        )));
+
+        if ($excelSources !== []) {
+            $query->whereIn('excel_source_name', $excelSources);
+        }
+
         if (filled($data['lead_stream'] ?? null)) {
             EnquiryResource::whereJsonFieldEquals($query, 'stream', (string) $data['lead_stream']);
         }
@@ -531,6 +541,12 @@ class WhatsAppCampaignService
         )));
         $variables['_lead_class'] = $classes === [] ? null : $classes;
         $variables['_lead_source'] = filled($data['lead_source'] ?? null) ? (string) $data['lead_source'] : null;
+        $rawExcelSources = $data['lead_excel_source'] ?? null;
+        $excelSources = array_values(array_filter(array_map(
+            fn (mixed $v): string => trim((string) $v),
+            is_array($rawExcelSources) ? $rawExcelSources : (filled($rawExcelSources) ? [$rawExcelSources] : []),
+        )));
+        $variables['_lead_excel_source'] = $excelSources === [] ? null : $excelSources;
         $variables['_lead_stream'] = filled($data['lead_stream'] ?? null) ? (string) $data['lead_stream'] : null;
         $variables['_lead_city'] = filled($data['lead_city'] ?? null) ? (string) $data['lead_city'] : null;
         $variables['_lead_visit_status'] = filled($data['lead_visit_status'] ?? null) ? (string) $data['lead_visit_status'] : null;
@@ -578,6 +594,7 @@ class WhatsAppCampaignService
             'lead_school_tag_id' => $campaign->campaignVariable('_lead_school_tag_id', null),
             'lead_class' => $campaign->campaignVariable('_lead_class', null),
             'lead_source' => $campaign->campaignVariable('_lead_source', null),
+            'lead_excel_source' => $campaign->campaignVariable('_lead_excel_source', null),
             'lead_stream' => $campaign->campaignVariable('_lead_stream', null),
             'lead_city' => $campaign->campaignVariable('_lead_city', null),
             'lead_visit_status' => $campaign->campaignVariable('_lead_visit_status', null),

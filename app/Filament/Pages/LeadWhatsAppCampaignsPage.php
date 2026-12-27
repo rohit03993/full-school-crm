@@ -189,13 +189,18 @@ class LeadWhatsAppCampaignsPage extends Page
                 ->schema([
                     Select::make('lead_source')
                         ->label('Lead source')
-                        ->options(fn (): array => collect(LeadSource::cases())
-                            ->reject(fn (LeadSource $s): bool => $s->isSystemEnrollment())
-                            ->mapWithKeys(fn (LeadSource $s): array => [$s->value => $s->label()])
-                            ->all())
+                        ->options(fn (): array => $this->activeLeadSourceOptionsWithCounts())
                         ->searchable()
                         ->native(false)
-                        ->placeholder('All sources')
+                        ->placeholder('All active sources')
+                        ->live(),
+                    Select::make('lead_excel_source')
+                        ->label('Excel source')
+                        ->options(fn (): array => $this->excelSourceOptionsWithCounts())
+                        ->multiple()
+                        ->searchable()
+                        ->preload()
+                        ->placeholder('All uploaded Excels')
                         ->live(),
                     Select::make('lead_stream')
                         ->label('Stream')
@@ -530,6 +535,52 @@ class LeadWhatsAppCampaignsPage extends Page
             ->all();
     }
 
+    /**
+     * @return array<string, string>
+     */
+    protected function activeLeadSourceOptionsWithCounts(): array
+    {
+        $counts = $this->visibleLeadQuery()
+            ->whereNotNull('lead_source')
+            ->selectRaw('lead_source, COUNT(*) as lead_count')
+            ->groupBy('lead_source')
+            ->pluck('lead_count', 'lead_source')
+            ->all();
+
+        $options = [];
+
+        foreach (LeadSource::cases() as $source) {
+            if ($source->isSystemEnrollment()) {
+                continue;
+            }
+
+            $count = (int) ($counts[$source->value] ?? 0);
+            if ($count > 0) {
+                $options[$source->value] = $source->label().' ('.$count.')';
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function excelSourceOptionsWithCounts(): array
+    {
+        return $this->visibleLeadQuery()
+            ->whereNotNull('excel_source_name')
+            ->where('excel_source_name', '!=', '')
+            ->selectRaw('excel_source_name, COUNT(*) as lead_count')
+            ->groupBy('excel_source_name')
+            ->orderBy('excel_source_name')
+            ->get()
+            ->mapWithKeys(fn ($row): array => [
+                (string) $row->excel_source_name => (string) $row->excel_source_name.' ('.(int) $row->lead_count.')',
+            ])
+            ->all();
+    }
+
     protected function visibleLeadQuery(?Get $get = null)
     {
         $query = Enquiry::query()->openPipelineLeads();
@@ -550,6 +601,15 @@ class LeadWhatsAppCampaignsPage extends Page
                 } else {
                     $query->where('lead_source', $sourceVal);
                 }
+            }
+
+            $excelSources = array_values(array_filter(array_map(
+                fn (mixed $v): string => trim((string) $v),
+                is_array($get('lead_excel_source')) ? $get('lead_excel_source') : (filled($get('lead_excel_source')) ? [$get('lead_excel_source')] : []),
+            )));
+
+            if ($excelSources !== []) {
+                $query->whereIn('excel_source_name', $excelSources);
             }
 
             if (filled($get('lead_stream'))) {
@@ -606,6 +666,7 @@ class LeadWhatsAppCampaignsPage extends Page
         $count = app(WhatsAppCampaignService::class)->estimateAudienceCount($this->campaignPayload([
             'whatsapp_template_id' => $get('whatsapp_template_id') ?: 0,
             'lead_source' => $get('lead_source'),
+            'lead_excel_source' => $get('lead_excel_source'),
             'lead_stream' => $get('lead_stream'),
             'lead_city' => $get('lead_city'),
             'lead_visit_status' => $get('lead_visit_status'),
@@ -672,6 +733,7 @@ class LeadWhatsAppCampaignsPage extends Page
             'audience_type' => WhatsAppAudienceType::Leads->value,
             'lead_scope' => $scope,
             'lead_source' => $data['lead_source'] ?? null,
+            'lead_excel_source' => $data['lead_excel_source'] ?? null,
             'lead_stream' => $data['lead_stream'] ?? null,
             'lead_city' => $data['lead_city'] ?? null,
             'lead_visit_status' => $data['lead_visit_status'] ?? null,
