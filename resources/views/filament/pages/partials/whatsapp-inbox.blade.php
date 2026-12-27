@@ -3,7 +3,15 @@
 @endphp
 
 <div
-    x-data="{ chatOpen: @js($chatOpen), activePhone: @js($selectedPhone ?? ''), instantSearch: @js($search ?? '') }"
+    x-data="{ chatOpen: @js($chatOpen), activePhone: @js($selectedPhone ?? ''), instantSearch: @js($search ?? ''), baseTitle: document.title.replace(/^\(\d+\)\s*/, '') }"
+    x-init="
+        const unread = {{ (int) ($pendingReplyCount ?? 0) }};
+        document.title = unread > 0 ? '(' + unread + ') ' + baseTitle : baseTitle;
+    "
+    x-effect="
+        const unread = {{ (int) ($pendingReplyCount ?? 0) }};
+        document.title = unread > 0 ? '(' + unread + ') ' + baseTitle : baseTitle;
+    "
     x-on:whatsapp-chat-opened="chatOpen = true; activePhone = ($event.detail.phone || '')"
     x-on:whatsapp-chat-closed="chatOpen = false; activePhone = ''"
     :class="{ 'crm-wa-global-inbox--chat-open': chatOpen }"

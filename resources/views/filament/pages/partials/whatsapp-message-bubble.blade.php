@@ -3,6 +3,7 @@
     $mediaUrl = $message['mediaUrl'] ?? null;
     $caption = trim((string) ($message['caption'] ?? ''));
     $body = trim((string) ($message['body'] ?? ''));
+    $replyTo = is_array($message['replyTo'] ?? null) ? $message['replyTo'] : null;
     $showBody = $body !== '' && ! in_array($messageType, ['reaction'], true);
     $showCaption = $caption !== '' && $caption !== $body && in_array($messageType, ['image', 'video', 'document'], true);
     $downloadName = $message['mediaFilename']
@@ -13,6 +14,13 @@
             default => 'whatsapp-file',
         };
 @endphp
+
+@if ($replyTo && filled($replyTo['body'] ?? null))
+    <div class="mb-1.5 rounded-lg border-s-4 border-emerald-500 bg-black/5 px-2.5 py-1.5 text-xs dark:bg-white/10">
+        <p class="font-semibold text-emerald-700 dark:text-emerald-300">{{ $replyTo['sender'] ?? 'Message' }}</p>
+        <p class="line-clamp-2 text-slate-600 dark:text-slate-300">{{ $replyTo['body'] }}</p>
+    </div>
+@endif
 
 @if ($messageType === 'image' || $messageType === 'sticker')
     @if ($mediaUrl)

@@ -30,6 +30,9 @@ trait InteractsWithStudentWhatsAppInbox
 
     public string $metaReplyText = '';
 
+    /** @var array{wamid: string, sender: string, body: string}|null */
+    public ?array $replyingToMessage = null;
+
     public ?string $sendInchatFormId = null;
 
     public ?TemporaryUploadedFile $metaReplyAttachment = null;
@@ -67,9 +70,30 @@ trait InteractsWithStudentWhatsAppInbox
         return null;
     }
 
+    public function setReplyToMessage(string $wamid, string $sender, string $body): void
+    {
+        $wamid = trim($wamid);
+
+        if ($wamid === '') {
+            return;
+        }
+
+        $this->replyingToMessage = [
+            'wamid' => $wamid,
+            'sender' => trim($sender) !== '' ? trim($sender) : 'Message',
+            'body' => \Illuminate\Support\Str::limit(trim($body), 140),
+        ];
+    }
+
+    public function clearReplyToMessage(): void
+    {
+        $this->replyingToMessage = null;
+    }
+
     protected function initializeWhatsAppInboxState(): void
     {
         $this->messageThread = [];
+        $this->replyingToMessage = null;
     }
 
     public function updatedMetaReplyText(): void
@@ -323,6 +347,7 @@ trait InteractsWithStudentWhatsAppInbox
         $this->messagesTabLoaded = false;
         $this->messageThread = [];
         $this->metaReplyText = '';
+        $this->replyingToMessage = null;
         $this->metaReplyAttachment = null;
         $this->showMetaReplyAttachment = false;
         $this->sendWhatsAppTemplateId = null;
@@ -347,8 +372,8 @@ trait InteractsWithStudentWhatsAppInbox
 
         $inbox = app(MetaWhatsAppInboxService::class);
         $result = $student
-            ? $inbox->sendReply($student, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox)
-            : $inbox->sendReplyToPhone((string) $phone, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox);
+            ? $inbox->sendReply($student, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox, $this->replyingToMessage)
+            : $inbox->sendReplyToPhone((string) $phone, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox, null, $this->replyingToMessage);
 
         if ($result['status'] !== 'success') {
             Notification::make()
@@ -501,8 +526,8 @@ trait InteractsWithStudentWhatsAppInbox
 
         $inbox = app(MetaWhatsAppInboxService::class);
         $result = $student
-            ? $inbox->sendMedia($student, $this->metaReplyAttachment, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox)
-            : $inbox->sendMediaToPhone((string) $phone, $this->metaReplyAttachment, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox);
+            ? $inbox->sendMedia($student, $this->metaReplyAttachment, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox, $this->replyingToMessage)
+            : $inbox->sendMediaToPhone((string) $phone, $this->metaReplyAttachment, $this->metaReplyText, Auth::user(), WhatsAppMessageSource::Inbox, null, $this->replyingToMessage);
 
         if ($result['status'] !== 'success') {
             Notification::make()
@@ -515,6 +540,7 @@ trait InteractsWithStudentWhatsAppInbox
         }
 
         $this->metaReplyText = '';
+        $this->replyingToMessage = null;
         $this->metaReplyAttachment = null;
         $this->resetMessagesTab();
         $this->loadMessagesTab();

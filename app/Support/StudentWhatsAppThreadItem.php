@@ -26,6 +26,9 @@ readonly class StudentWhatsAppThreadItem
         public bool $mediaPending = false,
         public ?int $metaMessageId = null,
         public ?string $senderLabel = null,
+        public ?string $wamid = null,
+        /** @var array{wamid?: string, sender?: string, body?: string}|null */
+        public ?array $replyTo = null,
     ) {}
 
     public function isInbound(): bool
@@ -64,6 +67,8 @@ readonly class StudentWhatsAppThreadItem
             'mediaPending' => $this->mediaPending,
             'metaMessageId' => $this->metaMessageId,
             'senderLabel' => $this->senderLabel,
+            'wamid' => $this->wamid,
+            'replyTo' => $this->replyTo,
         ];
     }
 }

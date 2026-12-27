@@ -317,6 +317,16 @@ class StudentWhatsAppThreadService
                         $senderLabel = $row->senderLabel();
                     }
 
+                    $replyTo = null;
+                    $rawReplyTo = data_get($row->payload, 'crm_reply_to');
+                    if (is_array($rawReplyTo) && filled($rawReplyTo['body'] ?? null)) {
+                        $replyTo = [
+                            'wamid' => (string) ($rawReplyTo['wamid'] ?? ''),
+                            'sender' => (string) ($rawReplyTo['sender'] ?? 'Message'),
+                            'body' => (string) ($rawReplyTo['body'] ?? ''),
+                        ];
+                    }
+
                     return new StudentWhatsAppThreadItem(
                         key: 'meta-'.$row->id,
                         source: 'meta',
@@ -336,6 +346,8 @@ class StudentWhatsAppThreadService
                         mediaPending: $mediaPending,
                         metaMessageId: $row->id,
                         senderLabel: $senderLabel,
+                        wamid: filled($row->wamid) ? (string) $row->wamid : null,
+                        replyTo: $replyTo,
                     );
                 } catch (\Throwable $exception) {
                     report($exception);

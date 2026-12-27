@@ -115,6 +115,15 @@
                     <div class="flex shrink-0 items-center gap-1.5">
                         <button
                             type="button"
+                            x-on:click="window.dispatchEvent(new CustomEvent('wa-toggle-thread-search'))"
+                            class="crm-wa-global-inbox__profile-link crm-wa-global-inbox__profile-link--muted"
+                            title="Search in this chat"
+                            aria-label="Search in this chat"
+                        >
+                            🔍
+                        </button>
+                        <button
+                            type="button"
                             x-on:click="showContactInfo = ! showContactInfo"
                             class="crm-wa-global-inbox__profile-link crm-wa-global-inbox__profile-link--muted"
                             title="Quick contact details"

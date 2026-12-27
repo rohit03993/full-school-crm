@@ -97,6 +97,8 @@
                     class="crm-wa-chat relative"
                     x-data="{
                         showScrollDown: false,
+                        showThreadSearch: false,
+                        threadSearch: '',
                         checkScroll() {
                             this.showScrollDown = (this.$el.scrollHeight - this.$el.scrollTop - this.$el.clientHeight) > 140;
                         },
@@ -104,9 +106,29 @@
                             this.$el.scrollTo({ top: this.$el.scrollHeight, behavior: 'smooth' });
                         }
                     }"
+                    x-on:wa-toggle-thread-search.window="showThreadSearch = ! showThreadSearch; if (! showThreadSearch) { threadSearch = ''; } else { $nextTick(() => $refs.threadSearchInput?.focus()); }"
                     x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight; checkScroll(); })"
                     x-on:scroll.passive="checkScroll()"
                 >
+                    <div
+                        x-show="showThreadSearch"
+                        x-cloak
+                        class="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-xs dark:border-white/10 dark:bg-slate-900/95"
+                    >
+                        <x-filament::icon icon="heroicon-m-magnifying-glass" class="h-4 w-4 text-slate-400" />
+                        <input
+                            x-ref="threadSearchInput"
+                            type="search"
+                            x-model="threadSearch"
+                            placeholder="Search messages in this chat…"
+                            class="w-full border-0 bg-transparent p-0 text-xs text-slate-800 placeholder-slate-400 focus:ring-0 dark:text-slate-100"
+                        />
+                        <button
+                            type="button"
+                            x-on:click="showThreadSearch = false; threadSearch = ''"
+                            class="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                        >✕</button>
+                    </div>
                     @php
                         $lastDateGroup = null;
                     @endphp
@@ -131,12 +153,33 @@
                                 </span>
                             </div>
                         @endif
-                        <div @class([
-                            'crm-wa-bubble',
-                            'crm-wa-bubble--in' => ($message['direction'] ?? '') === 'inbound',
-                            'crm-wa-bubble--out' => $isOutbound,
-                            'crm-wa-bubble--failed' => $msgStatus === 'failed',
-                        ])>
+                        @php
+                            $msgSearchHaystack = strtolower(trim(($message['body'] ?? '').' '.($message['caption'] ?? '')));
+                            $replyWamid = (string) ($message['wamid'] ?? '');
+                            $replySender = $message['senderLabel'] ?? ($isOutbound ? 'You' : 'Parent');
+                            $replySnippet = trim((string) ($message['caption'] ?: ($message['body'] ?? '')));
+                        @endphp
+                        <div
+                            x-show="threadSearch.trim() === '' || {{ \Illuminate\Support\Js::from($msgSearchHaystack) }}.includes(threadSearch.trim().toLowerCase())"
+                            @class([
+                                'crm-wa-bubble group relative',
+                                'crm-wa-bubble--in' => ($message['direction'] ?? '') === 'inbound',
+                                'crm-wa-bubble--out' => $isOutbound,
+                                'crm-wa-bubble--failed' => $msgStatus === 'failed',
+                            ])
+                        >
+                            @if ($canComposeReply && $replyWamid !== '')
+                                <button
+                                    type="button"
+                                    wire:click="setReplyToMessage({{ \Illuminate\Support\Js::from($replyWamid) }}, {{ \Illuminate\Support\Js::from($replySender) }}, {{ \Illuminate\Support\Js::from($replySnippet !== '' ? $replySnippet : 'Media message') }})"
+                                    x-on:click="$nextTick(() => document.getElementById('{{ $replyFieldId }}')?.focus())"
+                                    class="absolute top-1.5 {{ $isOutbound ? '-start-8' : '-end-8' }} hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-600 shadow-xs transition hover:bg-slate-50 group-hover:inline-flex dark:border-white/10 dark:bg-slate-800 dark:text-slate-300"
+                                    title="Reply to this message"
+                                    aria-label="Reply to this message"
+                                >
+                                    ↩
+                                </button>
+                            @endif
                             @if ($isOutbound && filled($message['senderLabel'] ?? null) && ($message['senderLabel'] ?? '') !== 'You')
                                 <div class="crm-wa-bubble__meta">
                                     <span>{{ $message['senderLabel'] }}</span>
@@ -489,6 +532,26 @@
                             : null;
                     @endphp
                     <section class="crm-wa-inbox__composer crm-wa-inbox__composer--reply" aria-label="Quick reply">
+                        @if (filled($replyingToMessage ?? null))
+                            <div class="mb-2 flex items-center justify-between gap-2 rounded-xl border-s-4 border-emerald-500 bg-emerald-50/80 px-3 py-2 text-xs dark:bg-emerald-950/40">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-emerald-800 dark:text-emerald-300">
+                                        Replying to {{ $replyingToMessage['sender'] ?? 'Message' }}
+                                    </p>
+                                    <p class="truncate text-slate-600 dark:text-slate-300">{{ $replyingToMessage['body'] ?? '' }}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    wire:click="clearReplyToMessage"
+                                    class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-black/5 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-white/10"
+                                    title="Cancel reply"
+                                    aria-label="Cancel reply"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        @endif
+
                         @if ($hasAttachment)
                             <div class="crm-wa-inbox__attach-chip">
                                 <x-filament::icon icon="heroicon-o-paper-clip" class="h-4 w-4 shrink-0" />

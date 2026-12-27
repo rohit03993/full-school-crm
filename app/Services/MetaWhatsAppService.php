@@ -1294,7 +1294,7 @@ class MetaWhatsAppService
     /**
      * @return array{status: string, response?: mixed, error?: string, message_id?: string}
      */
-    public function sendText(string $phone, string $text): array
+    public function sendText(string $phone, string $text, ?string $replyToWamid = null): array
     {
         if (! $this->isConfigured()) {
             return ['status' => 'failed', 'error' => 'WhatsApp is not configured. Open '.CrmNavigation::whatsAppMenu('Connection & Setup').' and save credentials.'];
@@ -1321,6 +1321,10 @@ class MetaWhatsAppService
                 'body' => mb_substr($text, 0, 4096),
             ],
         ];
+
+        if (filled($replyToWamid)) {
+            $payload['context'] = ['message_id' => trim((string) $replyToWamid)];
+        }
 
         $url = $this->graphUrl($this->phoneNumberId().'/messages');
 
@@ -1611,6 +1615,7 @@ class MetaWhatsAppService
         string $mediaId,
         ?string $caption = null,
         ?string $filename = null,
+        ?string $replyToWamid = null,
     ): array {
         if (! $this->isConfigured()) {
             return ['status' => 'failed', 'error' => 'WhatsApp is not configured. Open '.CrmNavigation::whatsAppMenu('Connection & Setup').' and save credentials.'];
@@ -1643,6 +1648,10 @@ class MetaWhatsAppService
             'type' => $messageType,
             $messageType => $mediaPayload,
         ];
+
+        if (filled($replyToWamid)) {
+            $payload['context'] = ['message_id' => trim((string) $replyToWamid)];
+        }
 
         $url = $this->graphUrl($this->phoneNumberId().'/messages');
 

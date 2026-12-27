@@ -21,6 +21,7 @@ class MetaWhatsAppInboxService
     ) {}
 
     /**
+     * @param  array{wamid?: string, sender?: string, body?: string}|null  $replyTo
      * @return array{status: string, error?: string, message_id?: string}
      */
     public function sendReply(
@@ -28,6 +29,7 @@ class MetaWhatsAppInboxService
         string $text,
         ?User $sender = null,
         WhatsAppMessageSource $source = WhatsAppMessageSource::Profile,
+        ?array $replyTo = null,
     ): array {
         $locked = app(StudentRecordGuard::class)->denialMessage($student);
 
@@ -45,10 +47,12 @@ class MetaWhatsAppInboxService
             $sender,
             $source,
             $student->id,
+            $replyTo,
         );
     }
 
     /**
+     * @param  array{wamid?: string, sender?: string, body?: string}|null  $replyTo
      * @return array{status: string, error?: string, message_id?: string}
      */
     public function sendReplyToPhone(
@@ -57,6 +61,7 @@ class MetaWhatsAppInboxService
         ?User $sender = null,
         WhatsAppMessageSource $source = WhatsAppMessageSource::Inbox,
         ?int $studentId = null,
+        ?array $replyTo = null,
     ): array {
         if (! $this->resolver->isMetaActive()) {
             return ['status' => 'failed', 'error' => 'WhatsApp is not enabled. Open Connection & Setup and turn on WhatsApp.'];
@@ -80,16 +85,26 @@ class MetaWhatsAppInboxService
             ];
         }
 
-        $result = $this->meta->sendText($phone, $text);
+        $replyToWamid = filled($replyTo['wamid'] ?? null) ? (string) $replyTo['wamid'] : null;
+        $result = $this->meta->sendText($phone, $text, $replyToWamid);
 
         if ($result['status'] === 'success') {
+            $logPayload = is_array($result['response'] ?? null) ? $result['response'] : [];
+            if ($replyToWamid !== null) {
+                $logPayload['crm_reply_to'] = [
+                    'wamid' => $replyToWamid,
+                    'sender' => (string) ($replyTo['sender'] ?? 'Message'),
+                    'body' => (string) ($replyTo['body'] ?? ''),
+                ];
+            }
+
             $this->logger->recordOutboundText(
                 $phone,
                 $result['message_id'] ?? null,
                 $text,
                 MetaWhatsAppMessageStatus::Sent,
                 $sender?->name ? 'Reply by '.$sender->name : 'Session reply',
-                is_array($result['response'] ?? null) ? $result['response'] : null,
+                $logPayload !== [] ? $logPayload : null,
                 $studentId,
                 $this->staffLogContext($source, $sender),
             );
@@ -99,6 +114,7 @@ class MetaWhatsAppInboxService
     }
 
     /**
+     * @param  array{wamid?: string, sender?: string, body?: string}|null  $replyTo
      * @return array{status: string, error?: string, message_id?: string}
      */
     public function sendMedia(
@@ -107,6 +123,7 @@ class MetaWhatsAppInboxService
         ?string $caption = null,
         ?User $sender = null,
         WhatsAppMessageSource $source = WhatsAppMessageSource::Profile,
+        ?array $replyTo = null,
     ): array {
         if (blank($student->mobile)) {
             return ['status' => 'failed', 'error' => 'Student has no mobile number.'];
@@ -119,10 +136,12 @@ class MetaWhatsAppInboxService
             $sender,
             $source,
             $student->id,
+            $replyTo,
         );
     }
 
     /**
+     * @param  array{wamid?: string, sender?: string, body?: string}|null  $replyTo
      * @return array{status: string, error?: string, message_id?: string}
      */
     public function sendMediaToPhone(
@@ -132,6 +151,7 @@ class MetaWhatsAppInboxService
         ?User $sender = null,
         WhatsAppMessageSource $source = WhatsAppMessageSource::Inbox,
         ?int $studentId = null,
+        ?array $replyTo = null,
     ): array {
         if (! $this->resolver->isMetaActive()) {
             return ['status' => 'failed', 'error' => 'WhatsApp is not enabled. Open Connection & Setup and turn on WhatsApp.'];
@@ -160,12 +180,15 @@ class MetaWhatsAppInboxService
         $caption = trim((string) $caption);
         $filename = $file->getClientOriginalName();
 
+        $replyToWamid = filled($replyTo['wamid'] ?? null) ? (string) $replyTo['wamid'] : null;
+
         $result = $this->meta->sendMedia(
             $phone,
             $messageType,
             (string) $upload['media_id'],
             $caption !== '' ? $caption : null,
             $messageType === 'document' ? $filename : null,
+            $replyToWamid,
         );
 
         if ($result['status'] !== 'success') {
@@ -177,6 +200,15 @@ class MetaWhatsAppInboxService
             null,
             $caption !== '' ? $caption : null,
         );
+
+        $logPayload = is_array($result['response'] ?? null) ? $result['response'] : [];
+        if ($replyToWamid !== null) {
+            $logPayload['crm_reply_to'] = [
+                'wamid' => $replyToWamid,
+                'sender' => (string) ($replyTo['sender'] ?? 'Message'),
+                'body' => (string) ($replyTo['body'] ?? ''),
+            ];
+        }
 
         $logged = $this->logger->recordOutboundMedia(
             $phone,
@@ -191,7 +223,7 @@ class MetaWhatsAppInboxService
             ],
             MetaWhatsAppMessageStatus::Sent,
             $sender?->name ? 'Media by '.$sender->name : 'Session media reply',
-            is_array($result['response'] ?? null) ? $result['response'] : null,
+            $logPayload !== [] ? $logPayload : null,
             $studentId,
             $this->staffLogContext($source, $sender),
         );
