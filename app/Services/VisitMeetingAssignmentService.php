@@ -96,6 +96,12 @@ class VisitMeetingAssignmentService
         return DB::transaction(function () use ($assignment, $closedBy, $notes, $visitStatus, $campusOutcome, $remarks): VisitMeetingAssignment {
             $assignment->loadMissing(['student.activeEnrollment', 'enquiry']);
 
+            if (! $assignment->student) {
+                throw ValidationException::withMessages([
+                    'meeting_notes' => 'Linked student record no longer exists.',
+                ]);
+            }
+
             $enquiry = $assignment->enquiry ?? $assignment->student->enquiries()->latest()->first();
             $isEnrolled = $assignment->student->activeEnrollment !== null;
 

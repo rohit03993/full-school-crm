@@ -60,7 +60,18 @@ class MiscChargeAdjustmentRequestsPage extends Page
 
     public function approveRequest(int $requestId, ?string $reviewNotes = null): void
     {
-        $request = FeeMiscChargeAdjustmentRequest::query()->findOrFail($requestId);
+        $request = FeeMiscChargeAdjustmentRequest::query()->find($requestId);
+
+        if (! $request) {
+            Notification::make()
+                ->title('Request not found')
+                ->body('This adjustment request was already processed or removed.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         app(FeeMiscChargeAdjustmentService::class)->approve($request, Auth::user(), $reviewNotes);
 
         Notification::make()
@@ -72,7 +83,18 @@ class MiscChargeAdjustmentRequestsPage extends Page
 
     public function rejectRequest(int $requestId, ?string $reviewNotes = null): void
     {
-        $request = FeeMiscChargeAdjustmentRequest::query()->findOrFail($requestId);
+        $request = FeeMiscChargeAdjustmentRequest::query()->find($requestId);
+
+        if (! $request) {
+            Notification::make()
+                ->title('Request not found')
+                ->body('This adjustment request was already processed or removed.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         app(FeeMiscChargeAdjustmentService::class)->reject($request, Auth::user(), $reviewNotes);
 
         Notification::make()

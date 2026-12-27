@@ -35,20 +35,27 @@ class ProcessPendingWhatsAppCampaignsCommand extends Command
             return self::SUCCESS;
         }
 
+        $lastFailure = null;
+
         foreach ($campaignIds as $campaignId) {
-            $exitCode = Artisan::call('whatsapp:run-campaign', ['campaign' => $campaignId]);
+            try {
+                $exitCode = Artisan::call('whatsapp:run-campaign', ['campaign' => $campaignId]);
 
-            $output = trim(Artisan::output());
+                $output = trim(Artisan::output());
 
-            if ($output !== '') {
-                $this->line($output);
-            }
+                if ($output !== '') {
+                    $this->line($output);
+                }
 
-            if ($exitCode !== self::SUCCESS) {
-                return $exitCode;
+                if ($exitCode !== self::SUCCESS) {
+                    $lastFailure = $exitCode;
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+                $lastFailure = self::FAILURE;
             }
         }
 
-        return self::SUCCESS;
+        return $lastFailure ?? self::SUCCESS;
     }
 }

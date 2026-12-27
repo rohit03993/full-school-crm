@@ -494,7 +494,19 @@ class ResultDeclarationService
                 ->lockForUpdate()
                 ->first();
 
-            $next = ((int) ($row->last_value ?? 0)) + 1;
+            if ($row === null) {
+                $maxExisting = (int) DB::table('student_marksheets')->max('marksheet_serial');
+                $next = $maxExisting + 1;
+
+                DB::table('marksheet_serial_sequences')->insert([
+                    'id' => 1,
+                    'last_value' => $next,
+                ]);
+
+                return $next;
+            }
+
+            $next = ((int) $row->last_value) + 1;
 
             DB::table('marksheet_serial_sequences')
                 ->where('id', 1)

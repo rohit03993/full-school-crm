@@ -110,7 +110,17 @@ class ClassSectionsPage extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $course = Course::query()->findOrFail($courseId);
+        $course = Course::query()->find($courseId);
+
+        if (! $course) {
+            Notification::make()
+                ->title('Class not found')
+                ->body('This class was already deleted.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         try {
             $lifecycle->deleteProgrammeWithAllSections($course);

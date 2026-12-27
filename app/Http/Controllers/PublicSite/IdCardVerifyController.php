@@ -16,6 +16,8 @@ class IdCardVerifyController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
+        abort_if($record->student === null, 404);
+
         return view('public.id-card-verify', [
             'enrollment' => $record,
             'student' => $record->student,

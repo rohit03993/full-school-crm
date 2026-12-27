@@ -239,7 +239,17 @@ class BulkActivityMarksImportPage extends Page
 
         $this->validate($rules);
 
-        $activityType = ActivityType::query()->findOrFail($this->activityTypeId);
+        $activityType = ActivityType::query()->find($this->activityTypeId);
+
+        if (! $activityType) {
+            Notification::make()
+                ->title('Exam type not found')
+                ->body('The selected exam type is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         if (! $activityType->supportsScoring()) {
             Notification::make()
@@ -325,7 +335,17 @@ class BulkActivityMarksImportPage extends Page
         }
 
         try {
-            $activityType = ActivityType::query()->findOrFail($this->activityTypeId);
+            $activityType = ActivityType::query()->find($this->activityTypeId);
+
+            if (! $activityType) {
+                Notification::make()
+                    ->title('Exam type not found')
+                    ->body('The selected exam type is no longer available.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
 
             $this->importResult = $importService->import(
                 Auth::user(),

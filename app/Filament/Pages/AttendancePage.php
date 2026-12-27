@@ -377,8 +377,21 @@ class AttendancePage extends Page
 
         $this->assertSelectedClassAllowed();
 
+        $batch = Batch::query()->find($batchId);
+
+        if (! $batch) {
+            Notification::make()
+                ->title('Batch not found')
+                ->body('The selected batch is no longer available.')
+                ->warning()
+                ->send();
+
+            $this->rosterLoaded = false;
+
+            return;
+        }
+
         $this->rosterLoaded = true;
-        $batch = Batch::query()->findOrFail($batchId);
 
         $this->roster = BatchStudent::query()
             ->where('batch_students.batch_id', $batch->id)
@@ -521,7 +534,17 @@ class AttendancePage extends Page
 
         $this->assertSelectedClassAllowed();
 
-        $batch = Batch::query()->findOrFail($batchId);
+        $batch = Batch::query()->find($batchId);
+
+        if (! $batch) {
+            Notification::make()
+                ->title('Batch not found')
+                ->body('The selected batch is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         try {
             $stats = $manualBatch->save($batch, $date, $this->marks, Auth::user());

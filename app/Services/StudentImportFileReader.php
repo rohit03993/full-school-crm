@@ -76,10 +76,17 @@ class StudentImportFileReader
      */
     protected function parseSpreadsheet(string $absolutePath, bool $detectMarksHeaderRow = false): array
     {
-        $reader = IOFactory::createReaderForFile($absolutePath);
-        $reader->setReadDataOnly(true);
+        try {
+            $reader = IOFactory::createReaderForFile($absolutePath);
+            $reader->setReadDataOnly(true);
 
-        $sheet = $reader->load($absolutePath)->getActiveSheet();
+            $sheet = $reader->load($absolutePath)->getActiveSheet();
+        } catch (\Throwable) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'file' => 'Could not read this file. Please upload a valid .xlsx, .xls, or .csv spreadsheet.',
+            ]);
+        }
+
         $highestRow = $sheet->getHighestDataRow();
         $highestColumnIndex = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
 

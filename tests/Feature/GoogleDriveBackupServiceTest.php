@@ -72,11 +72,19 @@ class GoogleDriveBackupServiceTest extends TestCase
         Setting::flushValueCache();
 
         Http::fake([
-            'https://www.googleapis.com/upload/drive/v3/files*' => Http::response([
-                'id' => 'drive-file-1',
-                'name' => 'school-crm-full-backup-test.zip',
-                'webViewLink' => 'https://drive.google.com/file/d/drive-file-1/view',
-            ], 200),
+            'https://www.googleapis.com/upload/drive/v3/files*' => function ($request) {
+                if ($request->method() === 'POST') {
+                    return Http::response([], 200, [
+                        'Location' => 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=session-1',
+                    ]);
+                }
+
+                return Http::response([
+                    'id' => 'drive-file-1',
+                    'name' => 'school-crm-full-backup-test.zip',
+                    'webViewLink' => 'https://drive.google.com/file/d/drive-file-1/view',
+                ], 200);
+            },
             'https://www.googleapis.com/drive/v3/files*' => Http::response([
                 'files' => [],
             ], 200),

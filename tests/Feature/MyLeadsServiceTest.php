@@ -138,8 +138,9 @@ class MyLeadsServiceTest extends TestCase
 
         $service = app(MyLeadsService::class);
 
-        $this->assertSame(1, $service->stats($staff)['total']);
-        $this->assertCount(1, $service->leads($staff));
+        $this->assertSame(0, $service->stats($staff)['total']);
+        $this->assertSame(1, $service->stats($staff)['closed']);
+        $this->assertCount(1, $service->leads($staff, calledFilter: 'closed'));
     }
 
     protected function createStaffUser(string $name = 'Staff User'): User

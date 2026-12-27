@@ -932,7 +932,18 @@ class EnquiryResource extends Resource
                             ->helperText('Required when reassigning to another staff member.'),
                     ])
                     ->action(function (Enquiry $record, array $data, LeadAssignmentService $assignments): void {
-                        $staff = User::query()->findOrFail($data['staff_user_id']);
+                        $staff = User::query()->find($data['staff_user_id']);
+
+                        if (! $staff) {
+                            Notification::make()
+                                ->title('Staff member not found')
+                                ->body('The selected staff member is no longer available.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
                         $assignments->assignForCalling(
                             $record,
                             $staff,
@@ -1216,6 +1227,8 @@ class EnquiryResource extends Resource
 
         (clone $leadQuery)
             ->whereNotNull('leadsquared_meta')
+            ->select('leadsquared_meta')
+            ->limit(1000)
             ->pluck('leadsquared_meta')
             ->each(function ($meta) use (&$options): void {
                 if (! is_array($meta) || blank($meta['current_class'] ?? null)) {

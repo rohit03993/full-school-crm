@@ -181,27 +181,25 @@ class WhatsAppInboxContactResolver
         $wanted = array_fill_keys($tenDigits, true);
         $map = [];
 
-        Student::query()
-            ->where(function ($query): void {
-                $query->where(function ($query): void {
-                    $query->whereNotNull('mobile')->where('mobile', '!=', '');
-                })->orWhere(function ($query): void {
-                    $query->whereNotNull('alternate_mobile')->where('alternate_mobile', '!=', '');
-                });
-            })
-            ->orderBy('name')
-            ->get(['id', 'name', 'mobile', 'alternate_mobile', 'status'])
-            ->each(function (Student $student) use (&$map, $wanted): void {
-                foreach ([$student->mobile, $student->alternate_mobile] as $value) {
-                    $ten = $this->tenDigit((string) $value);
+        foreach (array_chunk(array_keys($wanted), 50) as $chunk) {
+            Student::query()
+                ->where(function ($query) use ($chunk): void {
+                    $this->applyTenDigitSqlFilter($query, ['mobile', 'alternate_mobile'], $chunk);
+                })
+                ->orderBy('name')
+                ->get(['id', 'name', 'mobile', 'alternate_mobile', 'status'])
+                ->each(function (Student $student) use (&$map, $wanted): void {
+                    foreach ([$student->mobile, $student->alternate_mobile] as $value) {
+                        $ten = $this->tenDigit((string) $value);
 
-                    if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten][$student->id])) {
-                        continue;
+                        if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten][$student->id])) {
+                            continue;
+                        }
+
+                        $map[$ten][$student->id] = $student;
                     }
-
-                    $map[$ten][$student->id] = $student;
-                }
-            });
+                });
+        }
 
         return array_map(
             fn (array $students): array => array_values($students),
@@ -224,45 +222,71 @@ class WhatsAppInboxContactResolver
         $wanted = array_fill_keys($tenDigits, true);
         $map = [];
 
-        User::query()
-            ->where('is_active', true)
-            ->whereNotNull('mobile')
-            ->where('mobile', '!=', '')
-            ->orderByDesc('id')
-            ->get(['id', 'name', 'mobile'])
-            ->each(function (User $user) use (&$map, $wanted): void {
-                $ten = $this->tenDigit((string) $user->mobile);
+        foreach (array_chunk(array_keys($wanted), 50) as $chunk) {
+            User::query()
+                ->where('is_active', true)
+                ->whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->where(function ($query) use ($chunk): void {
+                    $this->applyTenDigitSqlFilter($query, ['mobile'], $chunk);
+                })
+                ->orderByDesc('id')
+                ->get(['id', 'name', 'mobile'])
+                ->each(function (User $user) use (&$map, $wanted): void {
+                    $ten = $this->tenDigit((string) $user->mobile);
 
-                if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten])) {
-                    return;
-                }
+                    if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten])) {
+                        return;
+                    }
 
-                $map[$ten] = $user;
-            });
+                    $map[$ten] = $user;
+                });
 
-        StaffProfile::query()
-            ->with(['user:id,name,mobile,is_active'])
-            ->whereNotNull('mobile')
-            ->where('mobile', '!=', '')
-            ->orderByDesc('id')
-            ->get()
-            ->each(function (StaffProfile $profile) use (&$map, $wanted): void {
-                $user = $profile->user;
+            StaffProfile::query()
+                ->with(['user:id,name,mobile,is_active'])
+                ->whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->where(function ($query) use ($chunk): void {
+                    $this->applyTenDigitSqlFilter($query, ['mobile'], $chunk);
+                })
+                ->orderByDesc('id')
+                ->get()
+                ->each(function (StaffProfile $profile) use (&$map, $wanted): void {
+                    $user = $profile->user;
 
-                if (! $user || ! $user->is_active) {
-                    return;
-                }
+                    if (! $user || ! $user->is_active) {
+                        return;
+                    }
 
-                $ten = $this->tenDigit((string) $profile->mobile);
+                    $ten = $this->tenDigit((string) $profile->mobile);
 
-                if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten])) {
-                    return;
-                }
+                    if ($ten === '' || ! isset($wanted[$ten]) || isset($map[$ten])) {
+                        return;
+                    }
 
-                $map[$ten] = $user;
-            });
+                    $map[$ten] = $user;
+                });
+        }
 
         return $map;
+    }
+
+    /**
+     * Pre-filter rows in SQL by trailing 10-digit suffix (or last-4 digit fallback for formatted numbers)
+     * so large tables never hydrate unrelated rows into memory.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
+     * @param  list<string>  $columns
+     * @param  list<string>  $tenDigits
+     */
+    protected function applyTenDigitSqlFilter($query, array $columns, array $tenDigits): void
+    {
+        foreach ($columns as $column) {
+            foreach ($tenDigits as $ten) {
+                $suffix = strlen($ten) >= 4 ? substr($ten, -4) : $ten;
+                $query->orWhere($column, 'like', '%'.$suffix);
+            }
+        }
     }
 
     protected function tenDigit(string $phone): string

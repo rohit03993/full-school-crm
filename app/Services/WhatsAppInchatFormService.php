@@ -538,7 +538,14 @@ class WhatsAppInchatFormService
 
     protected function displayAnswer(WhatsAppInchatFormField $field, mixed $raw): string
     {
-        $value = trim((string) $raw);
+        if (is_array($raw)) {
+            $raw = implode(', ', array_filter(array_map(
+                fn (mixed $item): string => is_scalar($item) ? trim((string) $item) : '',
+                $raw,
+            ), fn (string $item): bool => $item !== ''));
+        }
+
+        $value = is_scalar($raw) ? trim((string) $raw) : '';
 
         if ($value === '') {
             return '';

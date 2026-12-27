@@ -503,7 +503,9 @@ class FeeMiscChargeService
             ->whereHas('feeStructure')
             ->with('feeStructure:id,enrollment_id')
             ->get()
-            ->map(fn (Enrollment $enrollment): int => (int) $enrollment->feeStructure->id)
+            ->map(fn (Enrollment $enrollment): ?int => $enrollment->feeStructure?->id)
+            ->filter()
+            ->values()
             ->all();
     }
 
@@ -524,7 +526,9 @@ class FeeMiscChargeService
         return $query
             ->with('feeStructure:id,enrollment_id')
             ->get()
-            ->map(fn (Enrollment $enrollment): int => (int) $enrollment->feeStructure->id)
+            ->map(fn (Enrollment $enrollment): ?int => $enrollment->feeStructure?->id)
+            ->filter()
+            ->values()
             ->all();
     }
 

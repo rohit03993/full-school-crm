@@ -304,11 +304,30 @@ class PaymentService
         $this->validateModeFields($mode, $data);
 
         return DB::transaction(function () use ($feeStructure, $student, $charge, $data, $proof, $staff, $amount, $mode): Payment {
+            $lockedCharge = FeeMiscCharge::query()
+                ->whereKey($charge->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedCharge) {
+                throw ValidationException::withMessages([
+                    'fee_misc_charge_id' => 'This charge no longer exists.',
+                ]);
+            }
+
+            $lockedPending = round($lockedCharge->pendingAmount(), 2);
+
+            if ($amount > $lockedPending + 0.01) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Amount cannot exceed the pending balance of ₹'.number_format($lockedPending, 2).'.',
+                ]);
+            }
+
             $receiptNumber = $this->numberGenerator->generate(NumberSequenceType::Receipt);
 
             $payment = Payment::query()->create(array_merge([
                 'fee_structure_id' => $feeStructure->id,
-                'fee_misc_charge_id' => $charge->id,
+                'fee_misc_charge_id' => $lockedCharge->id,
                 'student_id' => $student->id,
                 'payment_date' => $data['payment_date'],
                 'amount' => $amount,
@@ -323,7 +342,7 @@ class PaymentService
                 'added_by_user_id' => $staff->id,
             ], $this->chequeAttributes($mode, $data)));
 
-            $this->miscCharges->applyPayment($charge->fresh(), $amount);
+            $this->miscCharges->applyPayment($lockedCharge, $amount);
 
             $staff->loadMissing('staffProfile');
 

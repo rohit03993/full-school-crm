@@ -38,9 +38,9 @@ class WhatsAppCampaignFormHelperTest extends TestCase
 
         $fields = WhatsAppCampaignFormHelper::messageDetailFields($template->id);
 
-        $this->assertCount(5, $fields);
+        $this->assertCount(2, $fields);
         $this->assertInstanceOf(Placeholder::class, $fields[0]);
-        $this->assertInstanceOf(TextInput::class, $fields[1]);
+        $this->assertInstanceOf(\Filament\Schemas\Components\Grid::class, $fields[1]);
     }
 
     public function test_template_preview_card_includes_body_and_auto_badges(): void

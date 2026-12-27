@@ -402,7 +402,22 @@ class ListEnquiries extends ListRecords
                         $leadsQuery->limit($maxTotal);
                     }
 
-                    $enquiries = $leadsQuery->get();
+                    $leadIds = $leadsQuery->pluck('enquiries.id')->all();
+
+                    $enquiries = \Illuminate\Support\LazyCollection::make(function () use ($leadIds): \Generator {
+                        foreach (array_chunk($leadIds, 500) as $idChunk) {
+                            $rows = \App\Models\Enquiry::query()
+                                ->whereIn('id', $idChunk)
+                                ->get()
+                                ->keyBy('id');
+
+                            foreach ($idChunk as $id) {
+                                if ($rows->has($id)) {
+                                    yield $rows->get($id);
+                                }
+                            }
+                        }
+                    });
 
                     $result = app(LeadAssignmentService::class)->distributeRoundRobin(
                         $enquiries,
@@ -453,12 +468,23 @@ class ListEnquiries extends ListRecords
                         return;
                     }
 
-                    $ids = (clone $query)->reorder()->select('enquiries.id')->pluck('enquiries.id')->all();
-                    $result = app(UncalledExcelLeadDeleteService::class)->deleteLeadIds(
-                        $actor,
-                        $ids,
-                        'All leads list',
-                    );
+                    $removed = 0;
+                    $kept = 0;
+
+                    (clone $query)
+                        ->reorder()
+                        ->select('enquiries.id')
+                        ->chunkById(500, function ($chunk) use ($actor, &$removed, &$kept): void {
+                            $chunkResult = app(UncalledExcelLeadDeleteService::class)->deleteLeadIds(
+                                $actor,
+                                $chunk->pluck('id')->all(),
+                                'All leads list',
+                            );
+                            $removed += $chunkResult['removed'];
+                            $kept += $chunkResult['kept'];
+                        }, 'enquiries.id', 'id');
+
+                    $result = ['removed' => $removed, 'kept' => $kept];
 
                     if ($result['removed'] > 0) {
                         self::flushTabCountsCache();

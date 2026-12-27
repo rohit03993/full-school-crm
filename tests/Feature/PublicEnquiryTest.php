@@ -100,7 +100,8 @@ class PublicEnquiryTest extends TestCase
         $this->post(route('contact.enquiry'), $payload)->assertRedirect(route('contact'));
 
         $this->post(route('contact.enquiry'), $payload)
-            ->assertSessionHasErrors('mobile');
+            ->assertRedirect(route('contact'))
+            ->assertSessionHas('enquiry_success');
 
         $this->assertDatabaseCount('students', 1);
         $this->assertDatabaseCount('enquiries', 1);

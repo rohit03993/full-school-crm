@@ -47,6 +47,9 @@ class StudentProfileDeleteActionTest extends TestCase
         $admin = $this->createSuperAdmin();
         $staff = $this->createCounsellor();
         $student = $this->createEnquiryStudent($admin);
+        $enquiry = $student->enquiries()->latest()->firstOrFail();
+
+        app(\App\Services\LeadAssignmentService::class)->assignForCalling($enquiry, $staff, $admin);
 
         $this->actingAs($staff);
 

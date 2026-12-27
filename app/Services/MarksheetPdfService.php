@@ -26,7 +26,12 @@ class MarksheetPdfService
         ]);
 
         $student = $marksheet->student;
-        $enrollment = $student?->activeEnrollment;
+
+        if (! $student) {
+            throw new \RuntimeException('Student record for marksheet #'.$marksheet->id.' was not found.');
+        }
+
+        $enrollment = $student->activeEnrollment;
         $relativePath = "marksheets/{$student->id}/{$declaration->id}-{$marksheet->id}.pdf";
 
         $this->storage->replaceStoredFile($marksheet->pdf_path, $relativePath);

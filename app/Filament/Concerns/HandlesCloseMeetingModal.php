@@ -237,16 +237,26 @@ trait HandlesCloseMeetingModal
         \App\Models\VisitMeetingAssignment $assignment,
         ?VisitStatus $visitStatus,
     ): void {
-        $enquiry = $assignment->enquiry ?? $assignment->student->enquiries()->latest()->first();
+        $enquiry = $assignment->enquiry ?? $assignment->student?->enquiries()->latest()->first();
 
         if (! $enquiry) {
             return;
         }
 
         $staff = match ($this->closeMeetingCallingMode) {
-            'staff' => User::query()->findOrFail((int) $this->closeMeetingCallingStaffId),
+            'staff' => User::query()->find((int) $this->closeMeetingCallingStaffId),
             default => Auth::user(),
         };
+
+        if (! $staff instanceof User) {
+            Notification::make()
+                ->title('Staff member not found')
+                ->body('The selected caller is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         $handoffNote = filled($this->closeMeetingCallingHandoffNote)
             ? trim($this->closeMeetingCallingHandoffNote)
@@ -309,7 +319,17 @@ trait HandlesCloseMeetingModal
             ? trim($this->closeMeetingCaseTitle)
             : \Illuminate\Support\Str::limit(trim($this->closeMeetingNotes), 80, '…');
 
-        $assignee = User::query()->findOrFail((int) $this->closeMeetingCaseAssigneeId);
+        $assignee = User::query()->find((int) $this->closeMeetingCaseAssigneeId);
+
+        if (! $assignee instanceof User || ! $assignment->student) {
+            Notification::make()
+                ->title('Could not open case')
+                ->body('The selected staff member or student record is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         app(StudentCaseService::class)->open(
             $assignment->student,

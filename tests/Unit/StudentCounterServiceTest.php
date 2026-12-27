@@ -74,9 +74,12 @@ class StudentCounterServiceTest extends TestCase
             'latest_visit_status' => 'interested',
         ]);
 
+        $staff = User::factory()->create(['is_active' => true]);
+
         \App\Models\Visit::query()->create([
             'student_id' => $student->id,
             'enquiry_id' => $enquiry->id,
+            'staff_user_id' => $staff->id,
             'visit_date' => today(),
             'discussion_summary' => 'First walk-in.',
             'status' => 'interested',
@@ -85,6 +88,7 @@ class StudentCounterServiceTest extends TestCase
         \App\Models\Visit::query()->create([
             'student_id' => $student->id,
             'enquiry_id' => $enquiry->id,
+            'staff_user_id' => $staff->id,
             'visit_date' => today(),
             'discussion_summary' => 'Second walk-in.',
             'status' => 'interested',
@@ -98,8 +102,6 @@ class StudentCounterServiceTest extends TestCase
             'remarks' => 'Outgoing call',
             'status' => 'interested',
         ]);
-
-        $staff = User::factory()->create(['is_active' => true]);
 
         \App\Models\StudentCall::query()->create([
             'student_id' => $student->id,

@@ -251,7 +251,7 @@ class AdmissionService
                 'staff_remarks' => null,
             ]);
 
-            $admission->student->update(['status' => StudentStatus::VerificationPending]);
+            $admission->student?->update(['status' => StudentStatus::VerificationPending]);
 
             $this->audit->log(
                 action: 'Admission Form Submitted',
@@ -329,10 +329,24 @@ class AdmissionService
                 ->where('is_active', true)
                 ->update(['is_active' => false]);
 
+            $courseId = $locked->enquiry?->course_id;
+
+            if (! $courseId) {
+                throw ValidationException::withMessages([
+                    'admission' => 'Linked enquiry or course record no longer exists.',
+                ]);
+            }
+
+            if (! $locked->student) {
+                throw ValidationException::withMessages([
+                    'admission' => 'Linked student record no longer exists.',
+                ]);
+            }
+
             $enrollment = Enrollment::query()->create([
                 'student_id' => $locked->student_id,
                 'admission_id' => $locked->id,
-                'course_id' => $locked->enquiry->course_id,
+                'course_id' => $courseId,
                 'academic_session_id' => AcademicSession::current()?->id,
                 'enrollment_number' => $this->numberGenerator->generate(NumberSequenceType::Enrollment),
                 'enrolled_at' => now(),
@@ -351,7 +365,7 @@ class AdmissionService
             $this->feeStructures->createFromAdmission($enrollment, $locked, $staff);
 
             $section = $this->batches->soleActiveSectionForCourse(
-                (int) $locked->enquiry->course_id,
+                (int) $courseId,
                 $enrollment->academic_session_id,
             );
 
@@ -397,7 +411,7 @@ class AdmissionService
                 'submitted_at' => null,
             ]);
 
-            $admission->student->update(['status' => StudentStatus::AdmissionSubmitted]);
+            $admission->student?->update(['status' => StudentStatus::AdmissionSubmitted]);
 
             $this->audit->log(
                 action: 'Admission Returned for Correction',

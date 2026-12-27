@@ -43,7 +43,13 @@ class RunWhatsAppCampaign extends Command
                 'course',
                 'shotBy',
             ])
-            ->findOrFail((int) $this->argument('campaign'));
+            ->find((int) $this->argument('campaign'));
+
+        if (! $campaign) {
+            $this->warn('Campaign was deleted or not found.');
+
+            return self::SUCCESS;
+        }
 
         $batchSize = (int) ($this->option('batch')
             ?: Setting::getValue('whatsapp.campaign_batch_size', config('whatsapp.batch_size', 10)));
@@ -95,115 +101,124 @@ class RunWhatsAppCampaign extends Command
         $sources = $template->paramSources();
         $sender = $campaign->shotBy ?? ($campaign->created_by ? User::find($campaign->created_by) : null);
         $claimedIds = $this->claimBatchRecipientIds($campaign->id, $batchSize);
-        $recipients = WhatsAppCampaignRecipient::query()->whereIn('id', $claimedIds)->cursor();
+        $recipients = WhatsAppCampaignRecipient::query()->whereIn('id', $claimedIds)->get();
 
         $sent = 0;
         $failed = 0;
         $processed = 0;
 
         foreach ($recipients as $recipient) {
-            $recipient->load([
-                'student.enquiries.course',
-                'student.activeEnrollment.course',
-                'student.enrollments',
-                'student.activeBatchStudent.batch',
-            ]);
-            $student = $recipient->student;
-
-            if (! $student) {
-                $recipient->update([
-                    'status' => WhatsAppRecipientStatus::Failed,
-                    'error_message' => 'Student not found.',
+            try {
+                $recipient->load([
+                    'student.enquiries.course',
+                    'student.activeEnrollment.course',
+                    'student.enrollments',
+                    'student.activeBatchStudent.batch',
                 ]);
-                $failed++;
+                $student = $recipient->student;
 
-                continue;
-            }
+                if (! $student) {
+                    $recipient->update([
+                        'status' => WhatsAppRecipientStatus::Failed,
+                        'error_message' => 'Student not found.',
+                    ]);
+                    $failed++;
 
-            $templateParams = $paramResolver->resolveAll(
-                $sources,
-                $student,
-                $sender,
-                $student->enquiries->first(),
-                $campaign,
-            );
-
-            $expectedParamCount = $this->expectedTemplateParamCount($template, $campaign);
-
-            $templateParams = MetaWhatsAppService::normalizeBodyParams(
-                $templateParams,
-                $expectedParamCount,
-            );
-
-            if ($expectedParamCount > 0 && ! $paramResolver->hasResolvableParams($templateParams, $campaign)) {
-                $recipient->update([
-                    'status' => WhatsAppRecipientStatus::Failed,
-                    'template_params' => $templateParams,
-                    'error_message' => 'Fill in the template fields before sending.',
-                ]);
-                $failed++;
-
-                continue;
-            }
-
-            $languageCode = data_get($template->provider_meta, 'meta_language');
-            $languageCode = is_string($languageCode) && $languageCode !== '' ? $languageCode : null;
-            $headerMedia = data_get($campaign->campaign_variables, '_header');
-
-            $result = $whatsapp->send(
-                $recipient->phone,
-                $templateParams,
-                $template->name,
-                (string) ($student->name ?? 'User'),
-                $expectedParamCount,
-                $languageCode,
-                $this->outboundLogContext($campaign, $recipient, $sender),
-                is_array($headerMedia) ? $headerMedia : null,
-            );
-
-            $recipient->template_params = $templateParams;
-            $bodyVariables = data_get($template->provider_meta, 'body_variables');
-            $recipient->message_sent = $paramResolver->buildPreview(
-                $template->body,
-                $templateParams,
-                is_array($bodyVariables) ? array_values($bodyVariables) : null,
-            );
-            $recipient->provider_response = [
-                'provider' => $result['provider'] ?? 'meta',
-                'response' => $result['response'] ?? null,
-            ];
-
-            if ($result['status'] === 'success') {
-                $recipient->status = WhatsAppRecipientStatus::Sent;
-                $recipient->error_message = null;
-
-                if (filled($result['message_id'] ?? null)) {
-                    $metaMessage = MetaWhatsAppMessage::query()
-                        ->where('wamid', (string) $result['message_id'])
-                        ->first();
-
-                    if ($metaMessage) {
-                        $recipient->wamid = (string) $result['message_id'];
-                        $recipient->meta_whatsapp_message_id = $metaMessage->id;
-                        $recipient->estimated_cost_inr = $metaMessage->estimated_cost_inr;
-
-                        // Keep inbox preview in sync with the filled campaign text.
-                        if (filled($recipient->message_sent) && ! str_contains((string) $recipient->message_sent, '{{')) {
-                            $metaMessage->forceFill([
-                                'body_preview' => WhatsAppInboxBodyPreview::clip((string) $recipient->message_sent),
-                            ])->save();
-                        }
-                    }
+                    continue;
                 }
 
-                $sent++;
-            } else {
-                $recipient->status = WhatsAppRecipientStatus::Failed;
-                $recipient->error_message = $result['error'] ?? 'Unknown error';
+                $templateParams = $paramResolver->resolveAll(
+                    $sources,
+                    $student,
+                    $sender,
+                    $student->enquiries->first(),
+                    $campaign,
+                );
+
+                $expectedParamCount = $this->expectedTemplateParamCount($template, $campaign);
+
+                $templateParams = MetaWhatsAppService::normalizeBodyParams(
+                    $templateParams,
+                    $expectedParamCount,
+                );
+
+                if ($expectedParamCount > 0 && ! $paramResolver->hasResolvableParams($templateParams, $campaign)) {
+                    $recipient->update([
+                        'status' => WhatsAppRecipientStatus::Failed,
+                        'template_params' => $templateParams,
+                        'error_message' => 'Fill in the template fields before sending.',
+                    ]);
+                    $failed++;
+
+                    continue;
+                }
+
+                $languageCode = data_get($template->provider_meta, 'meta_language');
+                $languageCode = is_string($languageCode) && $languageCode !== '' ? $languageCode : null;
+                $headerMedia = data_get($campaign->campaign_variables, '_header');
+
+                $result = $whatsapp->send(
+                    $recipient->phone,
+                    $templateParams,
+                    $template->name,
+                    (string) ($student->name ?? 'User'),
+                    $expectedParamCount,
+                    $languageCode,
+                    $this->outboundLogContext($campaign, $recipient, $sender),
+                    is_array($headerMedia) ? $headerMedia : null,
+                );
+
+                $recipient->template_params = $templateParams;
+                $bodyVariables = data_get($template->provider_meta, 'body_variables');
+                $recipient->message_sent = $paramResolver->buildPreview(
+                    $template->body,
+                    $templateParams,
+                    is_array($bodyVariables) ? array_values($bodyVariables) : null,
+                );
+                $recipient->provider_response = [
+                    'provider' => $result['provider'] ?? 'meta',
+                    'response' => $result['response'] ?? null,
+                ];
+
+                if ($result['status'] === 'success') {
+                    $recipient->status = WhatsAppRecipientStatus::Sent;
+                    $recipient->error_message = null;
+
+                    if (filled($result['message_id'] ?? null)) {
+                        $metaMessage = MetaWhatsAppMessage::query()
+                            ->where('wamid', (string) $result['message_id'])
+                            ->first();
+
+                        if ($metaMessage) {
+                            $recipient->wamid = (string) $result['message_id'];
+                            $recipient->meta_whatsapp_message_id = $metaMessage->id;
+                            $recipient->estimated_cost_inr = $metaMessage->estimated_cost_inr;
+
+                            // Keep inbox preview in sync with the filled campaign text.
+                            if (filled($recipient->message_sent) && ! str_contains((string) $recipient->message_sent, '{{')) {
+                                $metaMessage->forceFill([
+                                    'body_preview' => WhatsAppInboxBodyPreview::clip((string) $recipient->message_sent),
+                                ])->save();
+                            }
+                        }
+                    }
+
+                    $sent++;
+                } else {
+                    $recipient->status = WhatsAppRecipientStatus::Failed;
+                    $recipient->error_message = $result['error'] ?? 'Unknown error';
+                    $failed++;
+                }
+
+                $recipient->save();
+            } catch (\Throwable $exception) {
+                report($exception);
+                $recipient->update([
+                    'status' => WhatsAppRecipientStatus::Failed,
+                    'error_message' => mb_substr($exception->getMessage() ?: 'Unexpected send error.', 0, 500),
+                ]);
                 $failed++;
             }
-
-            $recipient->save();
 
             if ($recipient->student_call_id) {
                 StudentCall::query()

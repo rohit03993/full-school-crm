@@ -25,14 +25,18 @@ class SendPushFollowUpDigestCommand extends Command
         $staff = User::query()->where('is_active', true)->where('is_platform_operator', false)->get();
 
         foreach ($staff as $user) {
-            $due = $followUps->dueCount($user) + $followUps->dueCallFollowUpCount($user);
+            try {
+                $due = $followUps->dueCount($user) + $followUps->dueCallFollowUpCount($user);
 
-            if ($due < 1) {
-                continue;
+                if ($due < 1) {
+                    continue;
+                }
+
+                $result = $push->notifyStaffFollowUpDigest($user, $due);
+                $sent += $result['sent'];
+            } catch (\Throwable $exception) {
+                report($exception);
             }
-
-            $result = $push->notifyStaffFollowUpDigest($user, $due);
-            $sent += $result['sent'];
         }
 
         $this->info("Sent {$sent} follow-up digest push notification(s).");

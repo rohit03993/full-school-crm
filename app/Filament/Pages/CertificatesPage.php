@@ -138,7 +138,17 @@ class CertificatesPage extends Page
             'issueStudentId.required' => 'Select an enrolled student.',
         ]);
 
-        $student = Student::query()->findOrFail($this->issueStudentId);
+        $student = Student::query()->find($this->issueStudentId);
+
+        if (! $student) {
+            Notification::make()
+                ->title('Student not found')
+                ->body('The selected student record is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         try {
             $certificate = $certificates->issue(

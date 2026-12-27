@@ -92,7 +92,13 @@ class ListStudents extends ListRecords
                 ))
                 ->form(fn (): array => AddStudentFormSchema::fields())
                 ->action(function (array $data, StudentBulkImportService $imports): void {
-                    $batch = Batch::query()->findOrFail((int) $data['batch_id']);
+                    $batch = Batch::query()->find((int) $data['batch_id']);
+
+                    if (! $batch) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'batch_id' => 'Selected batch is no longer available.',
+                        ]);
+                    }
 
                     if ((int) $batch->academic_session_id !== (int) ($data['academic_session_id'] ?? 0)) {
                         throw \Illuminate\Validation\ValidationException::withMessages([

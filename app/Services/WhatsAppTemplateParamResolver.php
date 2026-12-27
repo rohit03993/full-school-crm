@@ -158,8 +158,15 @@ class WhatsAppTemplateParamResolver
         }
 
         foreach ($manual as $index => $value) {
+            if (is_array($value)) {
+                $value = implode(', ', array_filter(array_map(
+                    fn (mixed $item): string => is_scalar($item) ? trim((string) $item) : '',
+                    $value,
+                ), fn (string $item): bool => $item !== ''));
+            }
+
             if (filled($value)) {
-                $params[(int) $index] = (string) $value;
+                $params[(int) $index] = is_scalar($value) ? (string) $value : '';
             }
         }
 
@@ -203,7 +210,7 @@ class WhatsAppTemplateParamResolver
                 'staff.designation' => (string) ($staffMember->staffProfile?->designation ?? ''),
                 'institute.name' => (string) ($institute['name'] ?? ''),
                 'institute.phone' => (string) ($institute['phone'] ?? ''),
-                'attendance.date' => Carbon::parse($date)->format('d M Y'),
+                'attendance.date' => $this->safeFormatDate($date, 'd M Y'),
                 'attendance.time', 'campaign.time' => $time,
                 'attendance.status' => $state === 'IN' ? 'Present' : 'Checked out',
                 'caller.mobile' => (string) ($sender?->mobile ?? ''),
@@ -285,7 +292,7 @@ class WhatsAppTemplateParamResolver
         $attendanceDate = $campaign?->campaignVariable('attendance_date');
 
         if (filled($attendanceDate)) {
-            return Carbon::parse((string) $attendanceDate)->format('Y-m-d');
+            return $this->safeFormatDate($attendanceDate, 'Y-m-d');
         }
 
         return '';
@@ -304,7 +311,22 @@ class WhatsAppTemplateParamResolver
             return '';
         }
 
-        return Carbon::parse((string) $attendanceDate)->format('d M Y');
+        return $this->safeFormatDate($attendanceDate, 'd M Y');
+    }
+
+    protected function safeFormatDate(mixed $value, string $format): string
+    {
+        $raw = is_scalar($value) ? trim((string) $value) : '';
+
+        if ($raw === '') {
+            return '';
+        }
+
+        try {
+            return Carbon::parse($raw)->format($format);
+        } catch (\Throwable) {
+            return $raw;
+        }
     }
 
     protected function resolveEnrollmentNumber(Student $student, ?WhatsAppCampaign $campaign): string

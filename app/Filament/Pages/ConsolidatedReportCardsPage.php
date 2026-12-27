@@ -73,7 +73,17 @@ class ConsolidatedReportCardsPage extends Page
             'issueDate' => 'required|date',
         ]);
 
-        $batch = Batch::query()->findOrFail($this->batchId);
+        $batch = Batch::query()->find($this->batchId);
+
+        if (! $batch) {
+            Notification::make()
+                ->title('Batch not found')
+                ->body('The selected batch is no longer available.')
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         try {
             $this->generatedReports = $pdf->generateForBatch(

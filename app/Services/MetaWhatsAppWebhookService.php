@@ -112,7 +112,11 @@ class MetaWhatsAppWebhookService
                 ? MetaWhatsAppFailureReason::fromWebhookStatus($statusRow)
                 : null;
 
-            $this->logger->applyWebhookStatus($wamid, $status, $detail, $statusRow);
+            try {
+                $this->logger->applyWebhookStatus($wamid, $status, $detail, $statusRow);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
     }
 

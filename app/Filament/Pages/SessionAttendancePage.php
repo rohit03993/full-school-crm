@@ -146,7 +146,22 @@ class SessionAttendancePage extends Page
             return;
         }
 
-        $batch = Batch::query()->findOrFail((int) $this->filters['batch_id']);
+        $batch = Batch::query()->find((int) $this->filters['batch_id']);
+
+        if (! $batch) {
+            Notification::make()
+                ->title('Batch not found')
+                ->body('The selected batch is no longer available.')
+                ->warning()
+                ->send();
+
+            $this->rosterLoaded = false;
+            $this->roster = new Collection;
+            $this->marks = [];
+
+            return;
+        }
+
         $this->rosterLoaded = true;
 
         $this->roster = BatchStudent::query()

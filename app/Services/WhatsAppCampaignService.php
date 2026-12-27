@@ -46,7 +46,8 @@ class WhatsAppCampaignService
         $template = WhatsAppTemplate::query()->findOrFail($data['whatsapp_template_id']);
         $audienceType = WhatsAppAudienceType::tryFrom((string) ($data['audience_type'] ?? ''))
             ?? WhatsAppAudienceType::Batch;
-        $students = $this->audienceStudents($data, $audienceType);
+        $studentsQuery = $this->audienceStudentsQuery($data, $audienceType);
+        $totalRecipients = $studentsQuery ? (int) (clone $studentsQuery)->count('students.id') : 0;
         $data['campaign_variables'] = $this->withLeadAudienceVariables($data, $audienceType);
 
         $campaign = WhatsAppCampaign::query()->create([
@@ -59,22 +60,28 @@ class WhatsAppCampaignService
             'status' => WhatsAppCampaignStatus::Draft,
             'visit_status_filter' => $data['visit_status_filter'] ?? null,
             'campaign_variables' => $this->normalizeCampaignVariables($data['campaign_variables'] ?? null),
-            'total_recipients' => $students->count(),
+            'total_recipients' => $totalRecipients,
             'created_by' => $creator->id,
         ]);
 
-        foreach ($students->chunk(500) as $chunk) {
-            $now = now();
-            $rows = $chunk->map(fn (Student $student): array => [
-                'whatsapp_campaign_id' => $campaign->id,
-                'student_id' => $student->id,
-                'phone' => (string) $student->mobile,
-                'status' => WhatsAppRecipientStatus::Pending->value,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ])->all();
+        if ($studentsQuery !== null) {
+            (clone $studentsQuery)
+                ->select(['students.id', 'students.mobile'])
+                ->chunkById(500, function (Collection $chunk) use ($campaign): void {
+                    $now = now();
+                    $rows = $chunk->map(fn (Student $student): array => [
+                        'whatsapp_campaign_id' => $campaign->id,
+                        'student_id' => $student->id,
+                        'phone' => (string) $student->mobile,
+                        'status' => WhatsAppRecipientStatus::Pending->value,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ])->all();
 
-            WhatsAppCampaignRecipient::query()->insert($rows);
+                    if ($rows !== []) {
+                        WhatsAppCampaignRecipient::query()->insert($rows);
+                    }
+                }, 'students.id', 'id');
         }
 
         return $campaign->loadCount(['recipients']);
@@ -88,7 +95,7 @@ class WhatsAppCampaignService
         $audienceType = WhatsAppAudienceType::tryFrom((string) ($data['audience_type'] ?? ''))
             ?? WhatsAppAudienceType::Batch;
 
-        if ($audienceType === WhatsAppAudienceType::Leads) {
+        if ($audienceType === WhatsAppAudienceType::Leads && empty($data['student_ids'])) {
             return (int) $this->leadAudienceBaseQuery($data)
                 ->whereHas('student', function (Builder $student): void {
                     $student->where('status', '!=', StudentStatus::Dropped->value)
@@ -100,7 +107,9 @@ class WhatsAppCampaignService
                 ->count('student_id');
         }
 
-        return $this->audienceStudents($data, $audienceType)->count();
+        $query = $this->audienceStudentsQuery($data, $audienceType);
+
+        return $query ? (int) $query->count('students.id') : 0;
     }
 
     public function queueCampaign(WhatsAppCampaign $campaign, User $sender, bool $wait = true): WhatsAppCampaign
@@ -257,23 +266,33 @@ class WhatsAppCampaignService
 
     /**
      * @param  array<string, mixed>  $data
-     * @return Collection<int, Student>
+     * @return Builder<Student>|null
      */
-    protected function audienceStudents(array $data, WhatsAppAudienceType $audienceType): Collection
+    protected function audienceStudentsQuery(array $data, WhatsAppAudienceType $audienceType): ?Builder
     {
         if (! empty($data['student_ids'])) {
             return $this->exceptDropped(Student::query())
                 ->whereIn('id', $data['student_ids'])
                 ->whereNotNull('mobile')
-                ->where('mobile', '!=', '')
-                ->get();
+                ->where('mobile', '!=', '');
         }
 
         return match ($audienceType) {
-            WhatsAppAudienceType::Batch => $this->batchAudienceStudents($data),
-            WhatsAppAudienceType::Course => $this->courseAudienceStudents($data),
-            WhatsAppAudienceType::Leads => $this->leadAudienceStudents($data),
+            WhatsAppAudienceType::Batch => $this->batchAudienceStudentsQuery($data),
+            WhatsAppAudienceType::Course => $this->courseAudienceStudentsQuery($data),
+            WhatsAppAudienceType::Leads => $this->leadAudienceStudentsQuery($data),
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return Collection<int, Student>
+     */
+    protected function audienceStudents(array $data, WhatsAppAudienceType $audienceType): Collection
+    {
+        $query = $this->audienceStudentsQuery($data, $audienceType);
+
+        return $query ? $query->get() : collect();
     }
 
     /**
@@ -322,12 +341,16 @@ class WhatsAppCampaignService
         return filled($data['batch_id'] ?? null) ? [(int) $data['batch_id']] : [];
     }
 
-    protected function batchAudienceStudents(array $data): Collection
+    /**
+     * @param  array<string, mixed>  $data
+     * @return Builder<Student>|null
+     */
+    protected function batchAudienceStudentsQuery(array $data): ?Builder
     {
         $batchIds = $this->batchIds($data);
 
         if ($batchIds === []) {
-            return collect();
+            return null;
         }
 
         return $this->exceptDropped(Student::query())
@@ -337,21 +360,19 @@ class WhatsAppCampaignService
                 $batchStudentQuery
                     ->where('is_active', true)
                     ->whereIn('batch_id', $batchIds);
-            })
-            ->distinct()
-            ->get();
+            });
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return Collection<int, Student>
+     * @return Builder<Student>|null
      */
-    protected function courseAudienceStudents(array $data): Collection
+    protected function courseAudienceStudentsQuery(array $data): ?Builder
     {
         $courseIds = $this->courseIds($data);
 
         if ($courseIds === []) {
-            return collect();
+            return null;
         }
 
         return $this->exceptDropped(Student::query())
@@ -366,34 +387,22 @@ class WhatsAppCampaignService
                 if (! empty($data['academic_session_id'])) {
                     $enrollmentQuery->where('academic_session_id', $data['academic_session_id']);
                 }
-            })
-            ->distinct()
-            ->get();
+            });
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return Collection<int, Student>
+     * @return Builder<Student>|null
      */
-    protected function leadAudienceStudents(array $data): Collection
+    protected function leadAudienceStudentsQuery(array $data): ?Builder
     {
-        $studentIds = $this->leadAudienceBaseQuery($data)
-            ->pluck('student_id')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($studentIds === []) {
-            return collect();
-        }
+        $baseQuery = $this->leadAudienceBaseQuery($data);
 
         return $this->exceptDropped(Student::query())
-            ->whereIn('id', $studentIds)
+            ->whereIn('id', $baseQuery->select('student_id')->whereNotNull('student_id'))
             ->whereNotNull('mobile')
             ->where('mobile', '!=', '')
-            ->where('is_call_blocked', false)
-            ->get();
+            ->where('is_call_blocked', false);
     }
 
     /**

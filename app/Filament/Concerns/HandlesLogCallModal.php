@@ -652,7 +652,18 @@ trait HandlesLogCallModal
 
         try {
             if ($this->logCallStudentCaseId) {
-                $case = \App\Models\StudentCase::query()->findOrFail($this->logCallStudentCaseId);
+                $case = \App\Models\StudentCase::query()->find($this->logCallStudentCaseId);
+
+                if (! $case) {
+                    Notification::make()
+                        ->title('Case not found')
+                        ->body('This case was removed or is no longer available.')
+                        ->warning()
+                        ->send();
+
+                    return false;
+                }
+
                 $callLog->logForCase($case, Auth::user(), $this->logCallForm);
             } elseif ($callLog->isEnrolledCallContext($student)) {
                 $callLog->logForEnrolledStudent($student, Auth::user(), $this->logCallForm);

@@ -302,7 +302,18 @@ class StudentResource extends Resource
                             ->helperText('Only students in the same class and session as this section are updated. Others are skipped.'),
                     ])
                     ->action(function (Collection $records, array $data, BatchService $batches): void {
-                        $batch = Batch::query()->findOrFail((int) $data['batch_id']);
+                        $batch = Batch::query()->find((int) $data['batch_id']);
+
+                        if (! $batch) {
+                            Notification::make()
+                                ->title('Section not found')
+                                ->body('The selected class & section is no longer available.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
                         $result = $batches->bulkAssignSkippingMismatches(
                             $batch,
                             $records->pluck('id')->map(fn ($id): int => (int) $id)->all(),

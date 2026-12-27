@@ -238,10 +238,32 @@ class BulkMiscChargePage extends Page
         $dueDate = filled($data['due_date'] ?? null) ? (string) $data['due_date'] : null;
 
         if (($data['scope'] ?? 'batch') === 'batch') {
-            $batch = Batch::query()->findOrFail((int) $data['batch_id']);
+            $batch = Batch::query()->find((int) $data['batch_id']);
+
+            if (! $batch) {
+                Notification::make()
+                    ->title('Batch not found')
+                    ->body('The selected batch is no longer available.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
             $created = $miscCharges->bulkAddForBatch($batch, $label, $amount, $dueDate, Auth::user());
         } else {
-            $course = Course::query()->findOrFail((int) $data['course_id']);
+            $course = Course::query()->find((int) $data['course_id']);
+
+            if (! $course) {
+                Notification::make()
+                    ->title('Class not found')
+                    ->body('The selected class is no longer available.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
             $sessionId = filled($data['academic_session_id'] ?? null) ? (int) $data['academic_session_id'] : null;
             $created = $miscCharges->bulkAddForCourse($course, $label, $amount, $dueDate, Auth::user(), $sessionId);
         }

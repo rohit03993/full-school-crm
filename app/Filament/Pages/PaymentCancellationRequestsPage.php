@@ -57,7 +57,18 @@ class PaymentCancellationRequestsPage extends Page
 
     public function approveRequest(int $requestId, ?string $reviewNotes = null): void
     {
-        $request = PaymentCancellationRequest::query()->findOrFail($requestId);
+        $request = PaymentCancellationRequest::query()->find($requestId);
+
+        if (! $request) {
+            Notification::make()
+                ->title('Request not found')
+                ->body('This cancellation request was already processed or removed.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         app(PaymentCancellationService::class)->approve($request, Auth::user(), $reviewNotes);
 
         Notification::make()
@@ -69,7 +80,18 @@ class PaymentCancellationRequestsPage extends Page
 
     public function rejectRequest(int $requestId, ?string $reviewNotes = null): void
     {
-        $request = PaymentCancellationRequest::query()->findOrFail($requestId);
+        $request = PaymentCancellationRequest::query()->find($requestId);
+
+        if (! $request) {
+            Notification::make()
+                ->title('Request not found')
+                ->body('This cancellation request was already processed or removed.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         app(PaymentCancellationService::class)->reject($request, Auth::user(), $reviewNotes);
 
         Notification::make()
