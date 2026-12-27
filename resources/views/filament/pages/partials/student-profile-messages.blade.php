@@ -168,18 +168,6 @@
                                 'crm-wa-bubble--failed' => $msgStatus === 'failed',
                             ])
                         >
-                            @if ($canComposeReply && $replyWamid !== '')
-                                <button
-                                    type="button"
-                                    wire:click="setReplyToMessage({{ \Illuminate\Support\Js::from($replyWamid) }}, {{ \Illuminate\Support\Js::from($replySender) }}, {{ \Illuminate\Support\Js::from($replySnippet !== '' ? $replySnippet : 'Media message') }})"
-                                    x-on:click="$nextTick(() => document.getElementById('{{ $replyFieldId }}')?.focus())"
-                                    class="absolute top-1.5 {{ $isOutbound ? '-start-8' : '-end-8' }} hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-600 shadow-xs transition hover:bg-slate-50 group-hover:inline-flex dark:border-white/10 dark:bg-slate-800 dark:text-slate-300"
-                                    title="Reply to this message"
-                                    aria-label="Reply to this message"
-                                >
-                                    ↩
-                                </button>
-                            @endif
                             @if ($isOutbound && filled($message['senderLabel'] ?? null) && ($message['senderLabel'] ?? '') !== 'You')
                                 <div class="crm-wa-bubble__meta">
                                     <span>{{ $message['senderLabel'] }}</span>
@@ -190,6 +178,19 @@
                                 <p class="crm-wa-bubble__error">{{ $message['errorMessage'] }}</p>
                             @endif
                             <div class="crm-wa-bubble__footer flex items-center justify-end gap-1.5">
+                                @if ($canComposeReply && $replyWamid !== '')
+                                    <button
+                                        type="button"
+                                        wire:click="setReplyToMessage({{ \Illuminate\Support\Js::from($replyWamid) }}, {{ \Illuminate\Support\Js::from($replySender) }}, {{ \Illuminate\Support\Js::from($replySnippet !== '' ? $replySnippet : 'Media message') }})"
+                                        x-on:click="$nextTick(() => document.getElementById('{{ $replyFieldId }}')?.focus())"
+                                        class="me-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-black/5 hover:text-emerald-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-emerald-300"
+                                        title="Reply to this message"
+                                        aria-label="Reply to this message"
+                                    >
+                                        <span>↩</span>
+                                        <span>Reply</span>
+                                    </button>
+                                @endif
                                 <span class="text-[10px] text-slate-500 dark:text-slate-400">{{ $msgTimeLabel }}</span>
                                 @if ($isOutbound)
                                     <span

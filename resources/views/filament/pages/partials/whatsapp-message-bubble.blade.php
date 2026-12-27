@@ -49,18 +49,44 @@
     @endif
 @elseif ($messageType === 'video')
     @if ($mediaUrl)
-        <div class="crm-wa-bubble__media">
+        <div class="crm-wa-bubble__media" x-data="{ videoModalOpen: false }">
             <video src="{{ $mediaUrl }}" class="crm-wa-bubble__video" controls playsinline preload="metadata"></video>
-            <a
-                href="{{ $mediaUrl }}"
-                download="{{ $downloadName }}"
-                target="_blank"
-                rel="noopener"
-                class="crm-wa-bubble__download"
+            <div class="flex flex-wrap items-center gap-3">
+                <button
+                    type="button"
+                    x-on:click="videoModalOpen = true"
+                    class="crm-wa-bubble__download"
+                >
+                    <x-filament::icon icon="heroicon-o-play-circle" class="h-3.5 w-3.5" />
+                    View larger
+                </button>
+                <a
+                    href="{{ $mediaUrl }}"
+                    download="{{ $downloadName }}"
+                    target="_blank"
+                    rel="noopener"
+                    class="crm-wa-bubble__download"
+                >
+                    <x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-3.5 w-3.5" />
+                    Download
+                </a>
+            </div>
+            <div
+                x-show="videoModalOpen"
+                x-cloak
+                x-on:keydown.escape.window="videoModalOpen = false"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
             >
-                <x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-3.5 w-3.5" />
-                Download video
-            </a>
+                <div x-on:click.outside="videoModalOpen = false" class="relative w-full max-w-3xl overflow-hidden rounded-2xl bg-black shadow-2xl">
+                    <button
+                        type="button"
+                        x-on:click="videoModalOpen = false"
+                        class="absolute end-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black"
+                        aria-label="Close video"
+                    >✕</button>
+                    <video src="{{ $mediaUrl }}" class="max-h-[82vh] w-full" controls playsinline preload="metadata"></video>
+                </div>
+            </div>
         </div>
     @elseif ($message['mediaPending'] ?? false)
         <div class="crm-wa-bubble__media-pending">
@@ -95,11 +121,23 @@
     @endif
 @elseif ($messageType === 'document')
     @if ($mediaUrl)
-        <a href="{{ $mediaUrl }}" target="_blank" rel="noopener" download="{{ $downloadName }}" class="crm-wa-bubble__document">
-            <x-filament::icon icon="heroicon-o-document-arrow-down" class="crm-wa-bubble__document-icon" />
-            <span class="crm-wa-bubble__document-name">{{ $message['mediaFilename'] ?? 'Document' }}</span>
-            <span class="crm-wa-bubble__document-action">Open / download</span>
-        </a>
+        <div class="crm-wa-bubble__media">
+            <a href="{{ $mediaUrl }}" target="_blank" rel="noopener" class="crm-wa-bubble__document">
+                <x-filament::icon icon="heroicon-o-document-text" class="crm-wa-bubble__document-icon" />
+                <span class="crm-wa-bubble__document-name">{{ $message['mediaFilename'] ?? 'Document' }}</span>
+                <span class="crm-wa-bubble__document-action">View in browser</span>
+            </a>
+            <a
+                href="{{ $mediaUrl }}"
+                download="{{ $downloadName }}"
+                target="_blank"
+                rel="noopener"
+                class="crm-wa-bubble__download"
+            >
+                <x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-3.5 w-3.5" />
+                Download
+            </a>
+        </div>
     @elseif ($message['mediaPending'] ?? false)
         <div class="crm-wa-bubble__media-pending">
             <div class="crm-wa-bubble__media-pending-icon" aria-hidden="true">📄</div>
