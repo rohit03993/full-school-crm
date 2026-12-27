@@ -494,6 +494,7 @@ class WhatsAppInboxPageTest extends TestCase
     public function test_inbox_hides_page_back_and_long_hint_but_keeps_chats_and_filters(): void
     {
         Http::fake();
+        $this->travelTo(now()->setTime(12, 0));
 
         Setting::setValue('site.name', 'Test Institute', 'general');
         Setting::setValue('crm.onboarding_completed', '1', 'crm');

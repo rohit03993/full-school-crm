@@ -1,4 +1,9 @@
-<section class="crm-wa-global-inbox__chat" aria-label="Selected conversation" @if ($chatOpen) wire:poll.10s.visible="pollThread" @endif>
+<section
+    class="crm-wa-global-inbox__chat"
+    aria-label="Selected conversation"
+    x-data="{ showContactInfo: false }"
+    @if ($chatOpen) wire:poll.10s.visible="pollThread" @endif
+>
     <div wire:loading.flex wire:target="openChatFromList,openChat" class="flex min-h-0 flex-1 flex-col bg-[#f4f6f9] dark:bg-slate-950">
         <div class="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-3 dark:border-white/10 dark:bg-slate-900">
             <div class="crm-skeleton h-10 w-10 shrink-0 rounded-full"></div>
@@ -89,12 +94,22 @@
                 </div>
 
                 @if ($chatStudent)
-                    <a
-                        href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chatStudent->id]).'?tab=messages' }}"
-                        class="crm-wa-global-inbox__profile-link"
-                    >
-                        Profile
-                    </a>
+                    <div class="flex shrink-0 items-center gap-1.5">
+                        <button
+                            type="button"
+                            x-on:click="showContactInfo = ! showContactInfo"
+                            class="crm-wa-global-inbox__profile-link crm-wa-global-inbox__profile-link--muted"
+                            title="Quick contact details"
+                        >
+                            <span x-text="showContactInfo ? 'Hide info' : 'Info'">Info</span>
+                        </button>
+                        <a
+                            href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chatStudent->id]).'?tab=messages' }}"
+                            class="crm-wa-global-inbox__profile-link"
+                        >
+                            Profile
+                        </a>
+                    </div>
                 @elseif (($chatContact->kind->value ?? '') === 'staff')
                     <span class="crm-wa-global-inbox__profile-link crm-wa-global-inbox__profile-link--muted">
                         Staff
@@ -108,6 +123,47 @@
                     </a>
                 @endif
             </div>
+
+            @if ($chatStudent)
+                @php
+                    $infoEnquiry = $chatStudent->latestEnquiry;
+                    $infoCourse = $chatStudent->activeEnrollment?->course?->name ?? $infoEnquiry?->course?->name;
+                    $infoLeadStatus = $infoEnquiry?->latest_visit_status?->label();
+                    $infoCounselor = $infoEnquiry?->meetingWith?->name;
+                @endphp
+                <div
+                    x-show="showContactInfo"
+                    x-transition
+                    wire:loading.remove
+                    wire:target="openChatFromList,openChat"
+                    class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/95 px-4 py-2.5 text-xs text-slate-700 dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-300"
+                >
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                        <div>
+                            <span class="font-medium text-slate-500 dark:text-slate-400">Status:</span>
+                            <span class="font-semibold text-slate-900 dark:text-white">{{ $infoLeadStatus ?? $chatStudent->status?->label() ?? '—' }}</span>
+                        </div>
+                        @if (filled($infoCourse))
+                            <div>
+                                <span class="font-medium text-slate-500 dark:text-slate-400">Class / Course:</span>
+                                <span class="font-semibold text-slate-900 dark:text-white">{{ $infoCourse }}</span>
+                            </div>
+                        @endif
+                        @if (filled($infoCounselor))
+                            <div>
+                                <span class="font-medium text-slate-500 dark:text-slate-400">Assigned to:</span>
+                                <span class="font-semibold text-slate-900 dark:text-white">{{ $infoCounselor }}</span>
+                            </div>
+                        @endif
+                    </div>
+                    <a
+                        href="{{ \App\Filament\Pages\StudentProfilePage::getUrl(['record' => $chatStudent->id]) }}"
+                        class="font-semibold text-primary-600 hover:underline dark:text-primary-400"
+                    >
+                        Open full profile →
+                    </a>
+                </div>
+            @endif
 
             @if ($messagesViewData)
                 @include('filament.pages.partials.student-profile-messages', $messagesViewData)

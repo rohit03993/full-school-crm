@@ -94,37 +94,97 @@
                 </div>
             @else
                 <div
-                    class="crm-wa-chat"
-                    x-data
-                    x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
+                    class="crm-wa-chat relative"
+                    x-data="{
+                        showScrollDown: false,
+                        checkScroll() {
+                            this.showScrollDown = (this.$el.scrollHeight - this.$el.scrollTop - this.$el.clientHeight) > 140;
+                        },
+                        scrollToBottom() {
+                            this.$el.scrollTo({ top: this.$el.scrollHeight, behavior: 'smooth' });
+                        }
+                    }"
+                    x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight; checkScroll(); })"
+                    x-on:scroll.passive="checkScroll()"
                 >
+                    @php
+                        $lastDateGroup = null;
+                    @endphp
                     @foreach ($messageThread as $message)
+                        @php
+                            $msgAt = filled($message['at'] ?? null)
+                                ? \Carbon\Carbon::parse($message['at'])->timezone(config('app.timezone'))
+                                : null;
+                            $dateGroupKey = $msgAt?->toDateString();
+                            $dateGroupLabel = $msgAt
+                                ? ($msgAt->isToday() ? 'Today' : ($msgAt->isYesterday() ? 'Yesterday' : $msgAt->format('d M Y')))
+                                : null;
+                            $msgTimeLabel = $msgAt?->format('h:i A') ?? ($message['at_label'] ?? '');
+                            $msgStatus = strtolower((string) ($message['status'] ?? ''));
+                            $isOutbound = ($message['direction'] ?? '') === 'outbound';
+                        @endphp
+                        @if ($dateGroupLabel !== null && $dateGroupKey !== $lastDateGroup)
+                            @php $lastDateGroup = $dateGroupKey; @endphp
+                            <div class="my-2 flex justify-center">
+                                <span class="rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-800/90 dark:text-slate-300 dark:ring-white/10">
+                                    {{ $dateGroupLabel }}
+                                </span>
+                            </div>
+                        @endif
                         <div @class([
                             'crm-wa-bubble',
                             'crm-wa-bubble--in' => ($message['direction'] ?? '') === 'inbound',
-                            'crm-wa-bubble--out' => ($message['direction'] ?? '') === 'outbound',
-                            'crm-wa-bubble--failed' => ($message['status'] ?? '') === 'failed',
+                            'crm-wa-bubble--out' => $isOutbound,
+                            'crm-wa-bubble--failed' => $msgStatus === 'failed',
                         ])>
-                            <div class="crm-wa-bubble__meta">
-                                <span>{{ $message['senderLabel'] ?? (($message['direction'] ?? '') === 'inbound' ? 'Parent' : 'You') }}</span>
-                                <span>{{ $message['at_label'] ?? '' }}</span>
-                            </div>
+                            @if ($isOutbound && filled($message['senderLabel'] ?? null) && ($message['senderLabel'] ?? '') !== 'You')
+                                <div class="crm-wa-bubble__meta">
+                                    <span>{{ $message['senderLabel'] }}</span>
+                                </div>
+                            @endif
                             @include('filament.pages.partials.whatsapp-message-bubble', ['message' => $message])
                             @if (! empty($message['errorMessage']))
                                 <p class="crm-wa-bubble__error">{{ $message['errorMessage'] }}</p>
                             @endif
-                            <div class="crm-wa-bubble__footer">
-                                <span @class([
-                                    'crm-wa-status',
-                                    'crm-wa-status--ok' => in_array($message['status'] ?? '', ['sent', 'delivered', 'read', 'received'], true),
-                                    'crm-wa-status--warn' => in_array($message['status'] ?? '', ['pending', 'processing', 'queued'], true),
-                                    'crm-wa-status--bad' => ($message['status'] ?? '') === 'failed',
-                                ])>
-                                    {{ $message['statusLabel'] ?? '' }}
-                                </span>
+                            <div class="crm-wa-bubble__footer flex items-center justify-end gap-1.5">
+                                <span class="text-[10px] text-slate-500 dark:text-slate-400">{{ $msgTimeLabel }}</span>
+                                @if ($isOutbound)
+                                    <span
+                                        title="{{ $message['statusLabel'] ?? '' }}"
+                                        @class([
+                                            'inline-flex items-center text-[11px] font-bold leading-none',
+                                            'text-sky-600 dark:text-sky-400' => $msgStatus === 'read',
+                                            'text-slate-500 dark:text-slate-400' => in_array($msgStatus, ['sent', 'delivered'], true),
+                                            'text-amber-600 dark:text-amber-400' => in_array($msgStatus, ['pending', 'processing', 'queued'], true),
+                                            'text-rose-600 dark:text-rose-400' => $msgStatus === 'failed',
+                                        ])
+                                    >
+                                        @if ($msgStatus === 'read' || $msgStatus === 'delivered')
+                                            ✓✓
+                                        @elseif ($msgStatus === 'sent')
+                                            ✓
+                                        @elseif ($msgStatus === 'failed')
+                                            ! {{ $message['statusLabel'] ?? 'Failed' }}
+                                        @else
+                                            ◷
+                                        @endif
+                                    </span>
+                                @endif
                             </div>
                         </div>
                     @endforeach
+
+                    <button
+                        type="button"
+                        x-show="showScrollDown"
+                        x-transition
+                        x-on:click="scrollToBottom()"
+                        class="sticky bottom-3 ms-auto flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200"
+                        title="Scroll to latest message"
+                        aria-label="Scroll to latest message"
+                    >
+                        <x-filament::icon icon="heroicon-m-chevron-down" class="h-5 w-5" />
+                    </button>
                 </div>
             @endif
         </section>
@@ -365,14 +425,64 @@
                                 </div>
                             </details>
 
+                            <div
+                                class="relative flex shrink-0"
+                                x-data="{ openEmoji: false }"
+                                x-on:click.outside="openEmoji = false"
+                            >
+                                <button
+                                    type="button"
+                                    x-on:click="openEmoji = ! openEmoji"
+                                    class="crm-wa-inbox__icon-btn"
+                                    title="Insert emoji"
+                                >
+                                    <x-filament::icon icon="heroicon-o-face-smile" class="h-5 w-5" />
+                                    <span class="sr-only">Insert emoji</span>
+                                </button>
+                                <div
+                                    x-show="openEmoji"
+                                    x-transition
+                                    class="absolute bottom-11 start-0 z-30 grid w-56 grid-cols-6 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-lg dark:border-white/10 dark:bg-gray-900"
+                                >
+                                    @foreach (['👍', '🙏', '😊', '✅', '📞', '📍', '📄', '🎓', '⏰', '👋', '🎉', '❤️'] as $emoji)
+                                        <button
+                                            type="button"
+                                            x-on:click="
+                                                const ta = document.getElementById('{{ $replyFieldId }}');
+                                                if (ta) {
+                                                    const pos = ta.selectionStart ?? ta.value.length;
+                                                    ta.value = ta.value.slice(0, pos) + '{{ $emoji }}' + ta.value.slice(pos);
+                                                    ta.dispatchEvent(new Event('input', { bubbles: true }));
+                                                    ta.focus();
+                                                }
+                                                openEmoji = false;
+                                            "
+                                            class="flex h-8 w-8 items-center justify-center rounded-lg text-lg hover:bg-slate-100 dark:hover:bg-white/10"
+                                        >{{ $emoji }}</button>
+                                    @endforeach
+                                </div>
+                            </div>
+
                             <div class="crm-wa-inbox__field crm-wa-inbox__field--reply">
                                 <label class="crm-wa-inbox__label sr-only" for="{{ $replyFieldId }}">Message</label>
                                 <textarea
                                     id="{{ $replyFieldId }}"
-                                    wire:model.live="metaReplyText"
+                                    wire:model="metaReplyText"
                                     rows="1"
+                                    x-on:input="$el.style.height = 'auto'; $el.style.height = Math.min($el.scrollHeight, 120) + 'px';"
+                                    x-on:keydown.enter="
+                                        if (! $event.shiftKey) {
+                                            $event.preventDefault();
+                                            if ({{ $hasAttachment ? 'true' : 'false' }}) {
+                                                $wire.sendMetaMedia();
+                                            } else if ($el.value.trim() !== '') {
+                                                $wire.sendMetaReply();
+                                                $el.style.height = 'auto';
+                                            }
+                                        }
+                                    "
                                     class="crm-wa-inbox__textarea crm-wa-inbox__textarea--reply"
-                                    placeholder="{{ $hasAttachment ? 'Add a caption (optional)…' : 'Type a message…' }}"
+                                    placeholder="{{ $hasAttachment ? 'Add a caption (optional)…' : 'Type a message (Enter to send, Shift+Enter for new line)…' }}"
                                 ></textarea>
                             </div>
 

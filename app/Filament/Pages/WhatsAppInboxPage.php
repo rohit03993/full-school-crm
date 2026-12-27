@@ -84,6 +84,10 @@ class WhatsAppInboxPage extends Page
     /** @var list<array<string, mixed>> */
     public array $conversations = [];
 
+    public int $chatLimit = 50;
+
+    public bool $hasMoreConversations = false;
+
     public bool $inboxLoaded = false;
 
     /** @var 'all'|'pending'|'failed' */
@@ -124,6 +128,13 @@ class WhatsAppInboxPage extends Page
 
     public function updatedSearch(): void
     {
+        $this->chatLimit = 50;
+        $this->loadInbox();
+    }
+
+    public function loadMoreChats(): void
+    {
+        $this->chatLimit = min(500, $this->chatLimit + 50);
         $this->loadInbox();
     }
 
@@ -258,8 +269,14 @@ class WhatsAppInboxPage extends Page
 
         try {
             $service = app(MetaWhatsAppConversationService::class);
-            $this->conversations = $service
-                ->recentConversations($this->search, 500)
+            $fetchCount = filled(trim($this->search))
+                ? max(150, $this->chatLimit)
+                : $this->chatLimit;
+
+            $fetched = $service->recentConversations($this->search, $fetchCount + 1);
+            $this->hasMoreConversations = $fetched->count() > $fetchCount && $fetchCount < 500;
+            $this->conversations = $fetched
+                ->take($fetchCount)
                 ->map(fn (MetaWhatsAppConversation $conversation): array => $conversation->toArray())
                 ->values()
                 ->all();
@@ -267,6 +284,7 @@ class WhatsAppInboxPage extends Page
         } catch (\Throwable $exception) {
             report($exception);
             $this->conversations = [];
+            $this->hasMoreConversations = false;
         }
 
         $this->afterInboxLoaded();
@@ -400,6 +418,7 @@ class WhatsAppInboxPage extends Page
                         ? $this->leadStatusCounts()
                         : [],
                     'conversations' => $this->visibleConversations(),
+                    'hasMoreConversations' => $this->hasMoreConversations,
                     'selectedStudentId' => $this->selectedStudentId,
                     'selectedPhone' => $this->selectedPhone,
                 ]),

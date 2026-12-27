@@ -109,12 +109,24 @@
     <p class="crm-wa-bubble__reaction">{{ $body }}</p>
 @endif
 
+@php
+    $linkifyBody = static function (string $text): string {
+        $escaped = e($text);
+
+        return preg_replace(
+            '/(https?:\/\/[^\s<>"\']+)/i',
+            '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-600/60 underline-offset-2 text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-200 break-all">$1</a>',
+            $escaped,
+        ) ?? $escaped;
+    };
+@endphp
+
 @if ($showCaption)
-    <p class="crm-wa-bubble__caption">{{ $caption }}</p>
+    <p class="crm-wa-bubble__caption">{!! $linkifyBody($caption) !!}</p>
 @endif
 
 @if ($showBody && ! in_array($messageType, ['image', 'video', 'audio', 'document', 'sticker'], true))
-    <p class="crm-wa-bubble__body">{{ $body }}</p>
+    <p class="crm-wa-bubble__body">{!! $linkifyBody($body) !!}</p>
 @elseif ($showBody && in_array($messageType, ['image', 'video', 'document'], true) && $caption === '' && ! str_starts_with($body, '📷') && ! str_starts_with($body, '🎬') && ! str_starts_with($body, '📄'))
-    <p class="crm-wa-bubble__caption">{{ $body }}</p>
+    <p class="crm-wa-bubble__caption">{!! $linkifyBody($body) !!}</p>
 @endif

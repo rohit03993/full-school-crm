@@ -90,7 +90,7 @@
                     </button>
                 </div>
                 @if ($leadsOnly ?? false)
-                    <div class="crm-wa-global-inbox__filters" role="tablist" aria-label="Lead status">
+                    <div class="crm-wa-global-inbox__filters flex-wrap" role="tablist" aria-label="Lead status">
                         <button
                             type="button"
                             wire:click="setLeadStatusFilter('')"
@@ -246,17 +246,32 @@
                                 </span>
                                 @php
                                     $seenBy = $conversation['seen_by'] ?? [];
-                                    $seenShown = array_slice($seenBy, 0, 3);
+                                    $seenShown = array_slice($seenBy, 0, 2);
                                     $seenExtra = count($seenBy) - count($seenShown);
+                                    $seenSummary = collect($seenShown)->pluck('label')->implode(' · ').($seenExtra > 0 ? ' · +'.$seenExtra.' more' : '');
                                 @endphp
                                 @if ($seenShown !== [])
-                                    <span class="crm-wa-global-inbox__item-phone crm-wa-global-inbox__seen">
-                                        {{ collect($seenShown)->pluck('label')->implode(' · ') }}@if ($seenExtra > 0) · and {{ $seenExtra }} more @endif
+                                    <span class="crm-wa-global-inbox__item-phone crm-wa-global-inbox__seen truncate" title="{{ collect($seenBy)->pluck('label')->implode(' · ') }}">
+                                        {{ $seenSummary }}
                                     </span>
                                 @endif
                             </span>
                         </button>
                     @endforeach
+                    @if ($hasMoreConversations ?? false)
+                        <div class="p-3 text-center">
+                            <button
+                                type="button"
+                                wire:click="loadMoreChats"
+                                wire:loading.attr="disabled"
+                                wire:target="loadMoreChats"
+                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                                <span wire:loading.remove wire:target="loadMoreChats">Load more chats</span>
+                                <span wire:loading wire:target="loadMoreChats">Loading…</span>
+                            </button>
+                        </div>
+                    @endif
                 @endif
             </div>
         </aside>
