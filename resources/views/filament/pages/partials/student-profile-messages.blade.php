@@ -189,214 +189,284 @@
             @endif
         </section>
 
-        <footer class="crm-wa-inbox__compose" aria-label="Send messages">
+        <footer
+            class="crm-wa-inbox__compose"
+            aria-label="Send messages"
+            x-data="{ templateModalOpen: @js((bool) $sendWhatsAppTemplateId), templateSearch: '' }"
+            x-on:keydown.escape.window="templateModalOpen = false"
+        >
             @if (blank($record?->mobile) && blank($chatPhone ?? null))
                 <p class="crm-wa-inbox__hint crm-wa-inbox__hint--danger">Add a mobile number on the student profile first.</p>
             @else
                 @if ($canSendTemplates)
-                    <details
-                        class="crm-wa-inbox__templates"
-                        @if (! $canComposeReply) open @endif
-                    >
-                        <summary class="crm-wa-inbox__templates-summary">
-                            <span class="crm-wa-inbox__templates-summary-main">
-                                <x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4" />
-                                <span>{{ $canComposeReply ? 'Or send a template' : 'Send template' }}</span>
-                            </span>
-                            <span class="crm-wa-inbox__templates-summary-hint">
-                                {{ $canComposeReply ? 'Approved Meta templates' : 'Required outside 24h window' }}
-                            </span>
-                        </summary>
+                    @php
+                        $quickPickTemplates = $waTemplates->where('is_quick_pick', true)->take(6);
+                        $selectedTemplateObj = $sendWhatsAppTemplateId
+                            ? $waTemplates->firstWhere('id', (int) $sendWhatsAppTemplateId)
+                            : null;
+                        $selectedTemplateLabel = $selectedTemplateObj
+                            ? (method_exists($selectedTemplateObj, 'displayLabel') ? $selectedTemplateObj->displayLabel() : ($selectedTemplateObj->crm_label ?? $selectedTemplateObj->name))
+                            : null;
+                    @endphp
 
-                        <div class="crm-wa-inbox__templates-body">
-                            @if (filled($waTemplateSyncHint))
-                                <p class="crm-wa-inbox__hint crm-wa-inbox__hint--banner">{{ $waTemplateSyncHint }}</p>
-                            @endif
-
-                            @php
-                                $quickPickTemplates = $waTemplates->where('is_quick_pick', true)->take(6);
-                            @endphp
-                            @if ($quickPickTemplates->isNotEmpty())
-                                <div class="mb-2.5 flex flex-wrap items-center gap-1.5">
-                                    <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Quick pick:</span>
-                                    @foreach ($quickPickTemplates as $quickTpl)
-                                        @php
-                                            $isPicked = (int) $sendWhatsAppTemplateId === (int) $quickTpl->id;
-                                        @endphp
+                    @if (! $canComposeReply)
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2.5 dark:border-white/10 dark:bg-slate-900/90">
+                            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                                <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
+                                    Outside 24h window — send a template:
+                                </span>
+                                @if ($quickPickTemplates->isNotEmpty() && ! $selectedTemplateLabel)
+                                    @foreach ($quickPickTemplates->take(3) as $quickTpl)
                                         <button
                                             type="button"
+                                            x-on:click="templateModalOpen = true"
                                             wire:click="selectQuickPickTemplate({{ $quickTpl->id }})"
-                                            class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition {{ $isPicked ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-200' : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200' }}"
+                                            class="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-amber-400 hover:bg-amber-50/60 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200"
                                         >
-                                            <span>{{ method_exists($quickTpl, 'displayLabel') ? $quickTpl->displayLabel() : ($quickTpl->crm_label ?? $quickTpl->name) }}</span>
+                                            {{ method_exists($quickTpl, 'displayLabel') ? $quickTpl->displayLabel() : ($quickTpl->crm_label ?? $quickTpl->name) }}
                                         </button>
                                     @endforeach
+                                @endif
+                            </div>
+
+                            @if ($selectedTemplateLabel)
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        x-on:click="templateModalOpen = true"
+                                        class="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-100"
+                                    >
+                                        <span class="max-w-[12rem] truncate">{{ $selectedTemplateLabel }}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click="clearWhatsAppTemplate"
+                                        x-on:click="templateModalOpen = false"
+                                        class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:bg-slate-800 dark:text-slate-300"
+                                        title="Clear selected template"
+                                    >
+                                        ✕
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click="sendWhatsAppMessage"
+                                        wire:loading.attr="disabled"
+                                        wire:target="sendWhatsAppMessage,sendWhatsAppHeaderFile"
+                                        class="crm-wa-inbox__send-btn crm-wa-inbox__send-btn--template"
+                                    >
+                                        <span wire:loading.remove wire:target="sendWhatsAppMessage">Send template</span>
+                                        <span wire:loading wire:target="sendWhatsAppMessage">Sending…</span>
+                                    </button>
                                 </div>
+                            @else
+                                <button
+                                    type="button"
+                                    x-on:click="templateModalOpen = true"
+                                    class="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 shadow-xs transition hover:bg-amber-400"
+                                >
+                                    <x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4" />
+                                    <span>Choose template</span>
+                                </button>
                             @endif
+                        </div>
+                    @endif
 
-                            @php
-                                $selectedTemplateObj = $sendWhatsAppTemplateId
-                                    ? $waTemplates->firstWhere('id', (int) $sendWhatsAppTemplateId)
-                                    : null;
-                                $selectedTemplateLabel = $selectedTemplateObj
-                                    ? (method_exists($selectedTemplateObj, 'displayLabel') ? $selectedTemplateObj->displayLabel() : ($selectedTemplateObj->crm_label ?? $selectedTemplateObj->name))
-                                    : null;
-                            @endphp
+                    <div
+                        x-show="templateModalOpen"
+                        x-cloak
+                        x-transition.opacity
+                        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Send WhatsApp Template"
+                    >
+                        <div
+                            x-on:click.outside="templateModalOpen = false"
+                            class="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900"
+                        >
+                            <div class="flex items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5 dark:border-white/10">
+                                <div class="flex items-center gap-2">
+                                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                                        <x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4" />
+                                    </span>
+                                    <div>
+                                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Send WhatsApp Template</h3>
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                            {{ $canComposeReply ? 'Approved Meta templates' : 'Required outside the 24-hour window' }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    x-on:click="templateModalOpen = false"
+                                    class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10"
+                                    aria-label="Close template picker"
+                                >
+                                    ✕
+                                </button>
+                            </div>
 
-                            <div
-                                class="space-y-2"
-                                x-data="{ templateSearch: '', pickerOpen: false }"
-                                x-on:click.outside="pickerOpen = false"
-                            >
-                                <div class="crm-wa-inbox__template-row">
-                                    <div class="crm-wa-inbox__field crm-wa-inbox__field--template relative">
-                                        <label class="crm-wa-inbox__label sr-only" for="{{ $templateFieldId }}">Template</label>
-                                        @if ($selectedTemplateLabel)
-                                            <div class="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100">
-                                                <button
-                                                    type="button"
-                                                    x-on:click="pickerOpen = ! pickerOpen"
-                                                    class="min-w-0 flex-1 truncate text-left"
-                                                    title="Click to switch template"
-                                                >
-                                                    {{ $selectedTemplateLabel }}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    wire:click="clearWhatsAppTemplate"
-                                                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-amber-700 hover:bg-amber-200/70 hover:text-amber-950 dark:text-amber-300 dark:hover:bg-amber-500/30"
-                                                    title="Clear selected template"
-                                                    aria-label="Clear selected template"
-                                                >
-                                                    ✕
-                                                </button>
-                                            </div>
-                                        @else
-                                            <div class="relative">
-                                                <input
-                                                    id="{{ $templateFieldId }}"
-                                                    type="search"
-                                                    x-model="templateSearch"
-                                                    x-on:focus="pickerOpen = true"
-                                                    x-on:input="pickerOpen = true"
-                                                    placeholder="Choose or search approved template…"
-                                                    class="crm-wa-inbox__input w-full pe-16"
-                                                    autocomplete="off"
-                                                />
-                                                <span wire:loading wire:target="selectQuickPickTemplate,sendWhatsAppTemplateId,clearWhatsAppTemplate" class="absolute end-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-amber-600">Loading…</span>
-                                            </div>
-                                        @endif
+                            <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+                                @if (filled($waTemplateSyncHint))
+                                    <p class="crm-wa-inbox__hint crm-wa-inbox__hint--banner">{{ $waTemplateSyncHint }}</p>
+                                @endif
 
-                                        <div
-                                            x-show="pickerOpen"
-                                            x-transition
-                                            class="absolute bottom-full start-0 z-30 mb-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-slate-900"
+                                @if ($selectedTemplateLabel)
+                                    <div class="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/80 px-3.5 py-2.5 dark:border-amber-500/40 dark:bg-amber-500/15">
+                                        <div class="min-w-0">
+                                            <p class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Selected template</p>
+                                            <p class="truncate text-sm font-bold text-amber-950 dark:text-amber-100">{{ $selectedTemplateLabel }}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            wire:click="clearWhatsAppTemplate"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-slate-800 dark:text-amber-200"
                                         >
-                                            @foreach ($waTemplates as $template)
-                                                @php
-                                                    $tplLabel = method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name);
-                                                    $tplSearchText = strtolower($tplLabel.' '.$template->name);
-                                                    $isSelectedTpl = (int) $sendWhatsAppTemplateId === (int) $template->id;
-                                                @endphp
+                                            ✕ Change / Clear
+                                        </button>
+                                    </div>
+                                @else
+                                    @if ($quickPickTemplates->isNotEmpty())
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Quick pick:</span>
+                                            @foreach ($quickPickTemplates as $quickTpl)
                                                 <button
                                                     type="button"
-                                                    x-show="templateSearch.trim() === '' || {{ \Illuminate\Support\Js::from($tplSearchText) }}.includes(templateSearch.trim().toLowerCase())"
-                                                    x-on:click="pickerOpen = false; templateSearch = ''; $wire.selectQuickPickTemplate({{ (int) $template->id }})"
-                                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition {{ $isSelectedTpl ? 'bg-amber-50 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/5' }}"
+                                                    wire:click="selectQuickPickTemplate({{ $quickTpl->id }})"
+                                                    class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200"
                                                 >
-                                                    <span class="truncate">{{ $tplLabel }}</span>
-                                                    @if ((int) $template->param_count > 0)
-                                                        <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
-                                                            {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'var' : 'vars' }}
-                                                        </span>
-                                                    @endif
+                                                    {{ method_exists($quickTpl, 'displayLabel') ? $quickTpl->displayLabel() : ($quickTpl->crm_label ?? $quickTpl->name) }}
                                                 </button>
                                             @endforeach
                                         </div>
-                                    </div>
-
-                                    @if ($sendWhatsAppTemplateId)
-                                        <button
-                                            type="button"
-                                            wire:click="sendWhatsAppMessage"
-                                            wire:loading.attr="disabled"
-                                            wire:target="sendWhatsAppMessage,sendWhatsAppHeaderFile"
-                                            class="crm-wa-inbox__send-btn crm-wa-inbox__send-btn--template"
-                                        >
-                                            <span wire:loading.remove wire:target="sendWhatsAppMessage">Send template</span>
-                                            <span wire:loading wire:target="sendWhatsAppMessage">Queuing… opening send progress</span>
-                                        </button>
                                     @endif
-                                </div>
-                            </div>
 
-                            @if ($sendWhatsAppTemplateId)
-                                <div class="max-h-52 space-y-2 overflow-y-auto pe-1">
-                                @if (in_array($sendWhatsAppTemplateHeaderFormat ?? null, ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
-                                    <div class="crm-wa-inbox__field">
-                                        <label class="crm-wa-inbox__label" for="wa-header-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}">
-                                            @if (($sendWhatsAppTemplateHeaderFormat ?? '') === 'VIDEO')
-                                                Video for this send
-                                            @elseif (($sendWhatsAppTemplateHeaderFormat ?? '') === 'DOCUMENT')
-                                                PDF for this send
-                                            @else
-                                                Image for this send
-                                            @endif
-                                            <span class="crm-wa-inbox__required" aria-hidden="true">*</span>
-                                        </label>
+                                    <div class="relative">
                                         <input
-                                            id="wa-header-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}"
-                                            type="file"
-                                            wire:model="sendWhatsAppHeaderFile"
-                                            @if (($sendWhatsAppTemplateHeaderFormat ?? '') === 'VIDEO')
-                                                accept="video/mp4"
-                                            @elseif (($sendWhatsAppTemplateHeaderFormat ?? '') === 'DOCUMENT')
-                                                accept="application/pdf"
-                                            @else
-                                                accept="image/jpeg,image/png"
-                                            @endif
-                                            class="crm-wa-inbox__input"
-                                            required
+                                            id="{{ $templateFieldId }}"
+                                            type="search"
+                                            x-model="templateSearch"
+                                            placeholder="Search approved templates by name…"
+                                            class="crm-wa-inbox__input w-full pe-16"
+                                            autocomplete="off"
                                         />
-                                        <p class="crm-wa-inbox__hint" wire:loading wire:target="sendWhatsAppHeaderFile">Uploading the file…</p>
-                                        @if ($sendWhatsAppHeaderFile)
-                                            <p class="crm-wa-inbox__hint">{{ $sendWhatsAppHeaderFile->getClientOriginalName() }}</p>
-                                        @else
-                                            <p class="crm-wa-inbox__hint">This file is the one the parent receives. It can be different from the sample used to approve the template.</p>
-                                        @endif
+                                        <span wire:loading wire:target="selectQuickPickTemplate,sendWhatsAppTemplateId,clearWhatsAppTemplate" class="absolute end-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-amber-600">Loading…</span>
                                     </div>
-                                @endif
 
-                                @if ($sendWhatsAppTemplateParamCount > 0)
-                                    <div class="crm-wa-inbox__param-grid">
-                                        @foreach ($sendWhatsAppTemplateFields as $field)
-                                            <div class="crm-wa-inbox__field crm-wa-inbox__field--param" wire:key="wa-param-{{ $field['index'] }}">
-                                                <label class="crm-wa-inbox__label" for="wa-param-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}-{{ $field['index'] }}">
-                                                    {{ $field['label'] }}
-                                                    <span class="crm-wa-inbox__required" aria-hidden="true">*</span>
-                                                </label>
-                                                <input
-                                                    id="wa-param-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}-{{ $field['index'] }}"
-                                                    type="text"
-                                                    wire:model.live="sendWhatsAppTemplateParams.{{ $field['index'] }}"
-                                                    placeholder="{{ $field['placeholder'] }}"
-                                                    class="crm-wa-inbox__input"
-                                                    required
-                                                />
-                                            </div>
+                                    <div class="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/80 dark:divide-white/5 dark:border-white/10">
+                                        @foreach ($waTemplates as $template)
+                                            @php
+                                                $tplLabel = method_exists($template, 'displayLabel') ? $template->displayLabel() : ($template->crm_label ?? $template->name);
+                                                $tplSearchText = strtolower($tplLabel.' '.$template->name);
+                                            @endphp
+                                            <button
+                                                type="button"
+                                                x-show="templateSearch.trim() === '' || {{ \Illuminate\Support\Js::from($tplSearchText) }}.includes(templateSearch.trim().toLowerCase())"
+                                                x-on:click="templateSearch = ''"
+                                                wire:click="selectQuickPickTemplate({{ (int) $template->id }})"
+                                                class="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs transition hover:bg-amber-50/60 dark:hover:bg-white/5"
+                                            >
+                                                <span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">{{ $tplLabel }}</span>
+                                                @if ((int) $template->param_count > 0)
+                                                    <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                                                        {{ (int) $template->param_count }} {{ (int) $template->param_count === 1 ? 'var' : 'vars' }}
+                                                    </span>
+                                                @endif
+                                            </button>
                                         @endforeach
                                     </div>
                                 @endif
 
-                                @if (filled($sendWhatsAppTemplatePreview))
-                                    <div class="crm-wa-inbox__preview crm-wa-inbox__preview--muted">
-                                        <p class="crm-wa-inbox__preview-body">{{ $sendWhatsAppTemplatePreview }}</p>
-                                    </div>
+                                @if ($sendWhatsAppTemplateId)
+                                    @if (in_array($sendWhatsAppTemplateHeaderFormat ?? null, ['IMAGE', 'VIDEO', 'DOCUMENT'], true))
+                                        <div class="crm-wa-inbox__field">
+                                            <label class="crm-wa-inbox__label" for="wa-header-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}">
+                                                @if (($sendWhatsAppTemplateHeaderFormat ?? '') === 'VIDEO')
+                                                    Video for this send
+                                                @elseif (($sendWhatsAppTemplateHeaderFormat ?? '') === 'DOCUMENT')
+                                                    PDF for this send
+                                                @else
+                                                    Image for this send
+                                                @endif
+                                                <span class="crm-wa-inbox__required" aria-hidden="true">*</span>
+                                            </label>
+                                            <input
+                                                id="wa-header-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}"
+                                                type="file"
+                                                wire:model="sendWhatsAppHeaderFile"
+                                                @if (($sendWhatsAppTemplateHeaderFormat ?? '') === 'VIDEO')
+                                                    accept="video/mp4"
+                                                @elseif (($sendWhatsAppTemplateHeaderFormat ?? '') === 'DOCUMENT')
+                                                    accept="application/pdf"
+                                                @else
+                                                    accept="image/jpeg,image/png"
+                                                @endif
+                                                class="crm-wa-inbox__input"
+                                                required
+                                            />
+                                            <p class="crm-wa-inbox__hint" wire:loading wire:target="sendWhatsAppHeaderFile">Uploading the file…</p>
+                                            @if ($sendWhatsAppHeaderFile)
+                                                <p class="crm-wa-inbox__hint">{{ $sendWhatsAppHeaderFile->getClientOriginalName() }}</p>
+                                            @else
+                                                <p class="crm-wa-inbox__hint">This file is the one the parent receives. It can be different from the sample used to approve the template.</p>
+                                            @endif
+                                        </div>
+                                    @endif
+
+                                    @if ($sendWhatsAppTemplateParamCount > 0)
+                                        <div class="crm-wa-inbox__param-grid">
+                                            @foreach ($sendWhatsAppTemplateFields as $field)
+                                                <div class="crm-wa-inbox__field crm-wa-inbox__field--param" wire:key="wa-param-{{ $field['index'] }}">
+                                                    <label class="crm-wa-inbox__label" for="wa-param-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}-{{ $field['index'] }}">
+                                                        {{ $field['label'] }}
+                                                        <span class="crm-wa-inbox__required" aria-hidden="true">*</span>
+                                                    </label>
+                                                    <input
+                                                        id="wa-param-{{ ($compactInbox ?? false) ? 'inbox' : 'profile' }}-{{ $field['index'] }}"
+                                                        type="text"
+                                                        wire:model.live="sendWhatsAppTemplateParams.{{ $field['index'] }}"
+                                                        placeholder="{{ $field['placeholder'] }}"
+                                                        class="crm-wa-inbox__input"
+                                                        required
+                                                    />
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
+                                    @if (filled($sendWhatsAppTemplatePreview))
+                                        <div class="crm-wa-inbox__preview crm-wa-inbox__preview--muted">
+                                            <p class="crm-wa-inbox__preview-body">{{ $sendWhatsAppTemplatePreview }}</p>
+                                        </div>
+                                    @endif
                                 @endif
+                            </div>
+
+                            @if ($sendWhatsAppTemplateId)
+                                <div class="flex items-center justify-end gap-2 border-t border-slate-200/80 bg-slate-50 px-5 py-3 dark:border-white/10 dark:bg-slate-950/60">
+                                    <button
+                                        type="button"
+                                        wire:click="clearWhatsAppTemplate"
+                                        x-on:click="templateModalOpen = false"
+                                        class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click="sendWhatsAppMessage"
+                                        wire:loading.attr="disabled"
+                                        wire:target="sendWhatsAppMessage,sendWhatsAppHeaderFile"
+                                        x-on:click="templateModalOpen = false"
+                                        class="crm-wa-inbox__send-btn crm-wa-inbox__send-btn--template"
+                                    >
+                                        <span wire:loading.remove wire:target="sendWhatsAppMessage">Send template</span>
+                                        <span wire:loading wire:target="sendWhatsAppMessage">Queuing…</span>
+                                    </button>
                                 </div>
                             @endif
                         </div>
-                    </details>
+                    </div>
                 @elseif (! $record && filled($chatPhone ?? null))
                     <p class="crm-wa-inbox__hint crm-wa-inbox__hint--banner">
                         Templates need a linked student or lead. You can still reply{{ $canComposeReply ? ' and share files' : '' }} while the 24-hour window is open.
@@ -451,6 +521,18 @@
                                     class="sr-only"
                                 />
                             </label>
+
+                            @if ($canSendTemplates)
+                                <button
+                                    type="button"
+                                    x-on:click="templateModalOpen = true"
+                                    class="crm-wa-inbox__icon-btn"
+                                    title="Send approved template"
+                                >
+                                    <x-filament::icon icon="heroicon-o-document-text" class="h-5 w-5" />
+                                    <span class="sr-only">Send template</span>
+                                </button>
+                            @endif
 
                             <style>summary.crm-wa-inbox__icon-btn::-webkit-details-marker{display:none}</style>
                             <details class="flex shrink-0 flex-col-reverse">
