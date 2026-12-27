@@ -33,6 +33,7 @@ use App\Http\Controllers\Staff\StaffOtpLoginController;
 use App\Http\Controllers\StudentPortal\AuthController;
 use App\Http\Controllers\StudentPortal\DashboardController;
 use App\Http\Controllers\StudentPortal\HomeworkController;
+use App\Http\Controllers\StudentPortal\TaskBookAiController;
 use App\Http\Controllers\StudentPortal\TopicsController;
 use App\Http\Controllers\StudentPortal\IdCardDownloadController as PortalIdCardDownloadController;
 use App\Http\Controllers\StudentPortal\ReceiptDownloadController as PortalReceiptDownloadController;
@@ -229,6 +230,9 @@ Route::prefix('portal')->name('portal.')->middleware(EnsurePortalLicensed::class
         Route::post('/switch-child', [AuthController::class, 'switchChild'])
             ->middleware('throttle:30,1')
             ->name('switch-child');
+        Route::post('/taskbook-ai', [TaskBookAiController::class, 'ask'])
+            ->middleware('throttle:20,1')
+            ->name('taskbook-ai.ask');
         Route::post('/password', [AuthController::class, 'changePassword'])
             ->middleware('throttle:10,1')
             ->name('password.change');

@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\LicenseFeature;
+use App\Enums\LicensePlan;
+use App\Enums\RoleName;
+use App\Enums\StudentStatus;
+use App\Filament\Pages\AskCrmPage;
+use App\Models\Setting;
+use App\Models\Student;
+use App\Models\User;
+use App\Services\LicenseService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class TaskBookAiPortalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Setting::query()->whereIn('key', [
+            LicenseService::PAYLOAD_KEY,
+            LicenseService::SIGNATURE_KEY,
+        ])->delete();
+        Setting::flushValueCache();
+
+        app(LicenseService::class)->save([
+            'plan' => LicensePlan::Custom->value,
+            'features' => array_map(
+                fn (LicenseFeature $feature): string => $feature->value,
+                LicenseFeature::cases(),
+            ),
+            'expires_at' => now()->addYear()->toDateString(),
+        ]);
+
+        Setting::setValue('site.name', 'Test Institute', 'general');
+        Setting::setValue('crm.onboarding_completed', '1', 'crm');
+    }
+
+    public function test_parent_taskbook_ai_returns_registered_child_only_and_never_leaks_other_students(): void
+    {
+        $aarav = Student::query()->create([
+            'name' => 'Aarav Sharma',
+            'mobile' => '9876543210',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        $ananya = Student::query()->create([
+            'name' => 'Ananya Sharma',
+            'mobile' => '9876543210',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        $other = Student::query()->create([
+            'name' => 'Rohan Verma',
+            'mobile' => '9111111111',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        $this->withSession(['student_portal_id' => $aarav->id])
+            ->postJson(route('portal.taskbook-ai.ask'), [
+                'question' => 'Tell me about Ananya',
+            ])
+            ->assertOk()
+            ->assertJsonPath('student_id', $ananya->id)
+            ->assertJsonPath('student_name', 'Ananya Sharma');
+
+        $response = $this->withSession(['student_portal_id' => $aarav->id])
+            ->postJson(route('portal.taskbook-ai.ask'), [
+                'question' => 'Tell me about Rohan Verma',
+            ])
+            ->assertOk();
+
+        $this->assertNotSame($other->id, $response->json('student_id'));
+        $this->assertStringNotContainsString('Rohan Verma', (string) $response->json('reply'));
+    }
+
+    public function test_staff_can_access_taskbook_ai_page(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+
+        $this->assertTrue(AskCrmPage::canAccess());
+        $this->assertSame('TaskBook AI', AskCrmPage::getNavigationLabel());
+    }
+}

@@ -97,7 +97,7 @@ class AskCrmService
         }
 
         if (filled($name) && $contextStudent) {
-            $resolved = $this->resolveStudent($name);
+            $resolved = $this->resolveStudent($name, $user);
 
             if ($resolved['outcome'] === StudentSearchService::OUTCOME_FOUND
                 && (int) $resolved['student']->id !== (int) $contextStudent->id) {
@@ -151,7 +151,7 @@ class AskCrmService
         if ($useContextStudent && $contextStudent) {
             $student = $contextStudent;
         } elseif (filled($name)) {
-            $resolved = $this->resolveStudent($name);
+            $resolved = $this->resolveStudent($name, $user);
 
             if ($resolved['outcome'] === StudentSearchService::OUTCOME_NOT_FOUND) {
                 if ($this->looksLikeStaffWorkQuestion($question)) {
@@ -953,9 +953,9 @@ class AskCrmService
      *
      * @return array{outcome: string, student: ?Student, students: Collection<int, Student>}
      */
-    protected function resolveStudent(string $name): array
+    protected function resolveStudent(string $name, ?User $user = null): array
     {
-        $search = $this->students->search(null, $name);
+        $search = $this->students->search($user, $name);
 
         if ($search['outcome'] !== StudentSearchService::OUTCOME_NOT_FOUND) {
             return $search;
@@ -1352,7 +1352,7 @@ class AskCrmService
     /**
      * @param  array<string, mixed>  $snapshot
      */
-    protected function profileOverviewReply(User $user, Student $student, array $snapshot): string
+    protected function profileOverviewReply(?User $user, Student $student, array $snapshot): string
     {
         $intro = $this->studentIntro($student);
         $counters = collect($snapshot['profile_summary']['counters'] ?? [])
@@ -1643,13 +1643,13 @@ class AskCrmService
             .', Absent '.$summary['absent_days'].'.';
     }
 
-    protected function feePendingReply(User $user, Student $student): string
+    protected function feePendingReply(?User $user, Student $student): string
     {
         if (! FeatureGate::enabled(LicenseFeature::Fees)) {
             return 'Fees is not enabled on this licence.';
         }
 
-        if (! CrmAccess::canViewFees($user)) {
+        if ($user !== null && ! CrmAccess::canViewFees($user)) {
             return 'You don’t have permission to view fee balances. Ask an admin if you need access.';
         }
 
@@ -1679,7 +1679,7 @@ class AskCrmService
     /**
      * @param  array<string, mixed>  $snapshot
      */
-    protected function feeInstallmentsReply(User $user, Student $student, array $snapshot): string
+    protected function feeInstallmentsReply(?User $user, Student $student, array $snapshot): string
     {
         if (! FeatureGate::enabled(LicenseFeature::Fees)) {
             return 'Fees is not enabled on this licence.';
@@ -1880,6 +1880,129 @@ class AskCrmService
             ."• how much fee pending for Ayyush\n"
             ."• and cases open for this student\n\n"
             .'Use **Clear chat** anytime to start fresh.';
+    }
+
+    /**
+     * Parent-scoped TaskBook AI: automatically locks onto the student(s) registered
+     * with the logged-in parent's mobile number and never exposes other students.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     * @return array{reply: string, intent: string, student_id: int, student_name: string}
+     */
+    public function askForParent(
+        Student $activeStudent,
+        string $question,
+        array $history = [],
+    ): array {
+        $question = trim(preg_replace('/\s+/', ' ', $question) ?? '');
+        $siblings = filled($activeStudent->mobile)
+            ? app(StudentAuthService::class)->findStudentsByLoginMobile((string) $activeStudent->mobile)
+            : collect([$activeStudent]);
+
+        if (! $siblings->contains('id', $activeStudent->id)) {
+            $siblings->prepend($activeStudent);
+        }
+
+        $targetStudent = $this->matchSiblingFromQuestion($siblings, $question) ?? $activeStudent;
+
+        if ($question === '') {
+            return [
+                'reply' => 'Hi! Ask me about '.$targetStudent->name.'’s attendance, homework, exam marks, or fee balance.',
+                'intent' => AskCrmIntent::Help->value,
+                'student_id' => (int) $targetStudent->id,
+                'student_name' => (string) $targetStudent->name,
+            ];
+        }
+
+        $targetStudent = $targetStudent->loadMissing([
+            'activeEnrollment.feeStructure',
+            'activeBatchStudent.batch',
+        ]);
+
+        $referencedDate = $this->extractReferencedDate($question);
+        $intent = $this->detectIntent($question);
+        if ($intent === AskCrmIntent::Unknown) {
+            $intent = $this->inferIntentFromQuestion($question) ?? AskCrmIntent::StudentProfile;
+        }
+
+        $snapshot = $this->studentData->parentSnapshot($targetStudent, $referencedDate);
+
+        if ($this->gemini->isEnabled()) {
+            $composed = $this->gemini->composeParentReply(
+                $question,
+                $history,
+                $snapshot,
+                $siblings->pluck('name')->map(fn ($n): string => (string) $n)->values()->all(),
+            );
+
+            if (filled($composed)) {
+                return [
+                    'reply' => $composed,
+                    'intent' => $intent->value,
+                    'student_id' => (int) $targetStudent->id,
+                    'student_name' => (string) $targetStudent->name,
+                ];
+            }
+        }
+
+        $reply = match ($intent) {
+            AskCrmIntent::AttendanceToday => $this->attendanceTodayReply($targetStudent),
+            AskCrmIntent::AttendanceMonth => $this->attendanceMonthReply($targetStudent),
+            AskCrmIntent::FeePending => $this->isInstallmentQuestion($question)
+                ? $this->feeInstallmentsReply(null, $targetStudent, $snapshot)
+                : $this->feePendingReply(null, $targetStudent),
+            AskCrmIntent::HomeworkWeek => $this->homeworkWeekReply($targetStudent, $snapshot),
+            default => $this->parentOverviewReply($targetStudent, $snapshot),
+        };
+
+        return [
+            'reply' => $reply,
+            'intent' => $intent->value,
+            'student_id' => (int) $targetStudent->id,
+            'student_name' => (string) $targetStudent->name,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Student>  $siblings
+     */
+    protected function matchSiblingFromQuestion(Collection $siblings, string $question): ?Student
+    {
+        if ($siblings->count() <= 1 || $question === '') {
+            return null;
+        }
+
+        $lower = mb_strtolower($question);
+
+        foreach ($siblings as $sibling) {
+            $full = mb_strtolower(trim((string) $sibling->name));
+            $first = mb_strtolower(trim(explode(' ', (string) $sibling->name)[0] ?? ''));
+
+            if (($full !== '' && str_contains($lower, $full)) || ($first !== '' && mb_strlen($first) >= 3 && preg_match('/\b'.preg_quote($first, '/').'\b/u', $lower) === 1)) {
+                return $sibling;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     */
+    protected function parentOverviewReply(Student $student, array $snapshot): string
+    {
+        $parts = [$this->studentIntro($student)];
+        $att = $snapshot['attendance']['summary'] ?? null;
+        if (is_array($att) && isset($att['percentage'])) {
+            $parts[] = 'Attendance: '.$att['percentage'].'% ('.$att['present_days'].'/'.$att['expected_days'].' days)';
+        }
+
+        $fees = $snapshot['fees'] ?? [];
+        if (($fees['enabled'] ?? false) && isset($fees['pending'])) {
+            $parts[] = 'Pending fees: ₹'.number_format((float) $fees['pending'], 2);
+        }
+
+        return implode("\n", $parts);
     }
 
     /**

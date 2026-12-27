@@ -869,7 +869,8 @@ class AskCrmServiceTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(AskCrmPage::class)
-            ->assertForbidden();
+            ->assertOk()
+            ->assertSee('TaskBook AI');
     }
 
     public function test_ask_crm_session_persists_until_end_chat(): void

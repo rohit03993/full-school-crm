@@ -79,6 +79,40 @@ class AskCrmStudentDataService
     }
 
     /**
+     * Parent-safe snapshot — excludes internal staff notes (visits, calls, cases, messages).
+     *
+     * @return array<string, mixed>
+     */
+    public function parentSnapshot(Student $student, ?string $referencedDate = null): array
+    {
+        $student->loadMissing([
+            'activeEnrollment.feeStructure.installments',
+            'activeEnrollment.feeStructure.penalties',
+            'activeEnrollment.feeStructure.miscCharges',
+            'activeEnrollment.course',
+            'activeEnrollment.academicSession',
+            'activeBatchStudent.batch',
+        ]);
+
+        $batch = $student->activeBatchStudent?->batch;
+        $studentId = (int) $student->id;
+
+        return [
+            'meta' => [
+                'today' => now()->toDateString(),
+                'referenced_date' => $referencedDate,
+                'source' => 'parent_portal',
+            ],
+            'student' => $this->studentIdentity($student, $batch?->name),
+            'fees' => $this->feesSnapshot(null, $student),
+            'receipts' => $this->receiptsSnapshot(null, $student),
+            'attendance' => $this->attendanceSnapshot($student, $batch?->id, $referencedDate),
+            'homework' => $this->homeworkSnapshot($studentId, $referencedDate, $student),
+            'exams' => $this->examsSnapshot($student),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function studentIdentity(Student $student, ?string $batchName): array
@@ -354,7 +388,7 @@ class AskCrmStudentDataService
     /**
      * @return array<string, mixed>
      */
-    protected function feesSnapshot(User $user, Student $student): array
+    protected function feesSnapshot(?User $user, Student $student): array
     {
         if (! FeatureGate::enabled(LicenseFeature::Fees)) {
             return ['enabled' => false];
@@ -364,7 +398,7 @@ class AskCrmStudentDataService
             return ['enabled' => false, 'reason' => 'not_enrolled'];
         }
 
-        if (! CrmAccess::canViewFees($user)) {
+        if ($user !== null && ! CrmAccess::canViewFees($user)) {
             return [
                 'enabled' => true,
                 'can_view' => false,
@@ -493,13 +527,13 @@ class AskCrmStudentDataService
     /**
      * @return array<string, mixed>
      */
-    protected function receiptsSnapshot(User $user, Student $student): array
+    protected function receiptsSnapshot(?User $user, Student $student): array
     {
         if (! FeatureGate::enabled(LicenseFeature::Fees)) {
             return ['enabled' => false];
         }
 
-        if (! CrmAccess::canViewFees($user)) {
+        if ($user !== null && ! CrmAccess::canViewFees($user)) {
             return ['enabled' => true, 'can_view' => false];
         }
 

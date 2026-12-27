@@ -17,23 +17,18 @@ class AskCrmPage extends Page
 {
     use RequiresCrmPermission;
 
-    public static function canAccess(): bool
-    {
-        return false;
-    }
-
     protected static function requiredCrmPermission(): CrmPermission
     {
         return CrmPermission::StudentsView;
     }
 
-    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleBottomCenterText;
+    protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedSparkles;
 
-    protected static ?string $navigationLabel = 'Ask CRM';
+    protected static ?string $navigationLabel = 'TaskBook AI';
 
-    protected static bool $shouldRegisterNavigation = false;
+    protected static bool $shouldRegisterNavigation = true;
 
-    protected static ?string $title = 'Ask CRM';
+    protected static ?string $title = 'TaskBook AI';
 
     protected static ?string $slug = 'ask-crm';
 
@@ -86,7 +81,7 @@ class AskCrmPage extends Page
         $this->lastStudentName = null;
         $this->message = '';
 
-        Notification::make()->title('Chat ended')->body('Ask CRM session cleared.')->success()->send();
+        Notification::make()->title('Chat ended')->body('TaskBook AI session cleared.')->success()->send();
     }
 
     public function clearStudentContext(AskCrmSessionService $session): void
@@ -113,7 +108,7 @@ class AskCrmPage extends Page
         $this->message = '';
         $session->save($this->messages, null, null);
 
-        Notification::make()->title('Chat cleared')->body('Started a fresh Ask CRM conversation.')->success()->send();
+        Notification::make()->title('Chat cleared')->body('Started a fresh TaskBook AI conversation.')->success()->send();
     }
 
     public function send(AskCrmService $askCrm, AskCrmSessionService $session): void

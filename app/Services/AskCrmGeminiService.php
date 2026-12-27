@@ -79,7 +79,7 @@ class AskCrmGeminiService
         }
 
         $prompt = <<<'PROMPT'
-You are Ask CRM — a friendly assistant for school staff inside their CRM admin panel.
+You are TaskBook AI — a friendly assistant for school staff inside their CRM admin panel.
 
 The CRM data JSON mirrors the student profile page tabs: overview, visits, calls, cases, messages, documents, fees, receipts, attendance, homework, exams.
 
@@ -102,6 +102,50 @@ PROMPT;
         $prompt .= "\n\nCRM data:\n".$dataJson;
         $prompt .= "\n\nConversation so far:\n".$this->formatHistory($history);
         $prompt .= "\n\nLatest user message: ".$question;
+        $prompt .= "\n\nWrite the assistant reply (plain text, no JSON):";
+
+        return $this->requestText($prompt, temperature: 0.35);
+    }
+
+    /**
+     * Compose a parent-safe reply strictly from their own registered child's snapshot.
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     * @param  array<string, mixed>  $snapshot
+     * @param  list<string>  $registeredChildren
+     */
+    public function composeParentReply(
+        string $question,
+        array $history,
+        array $snapshot,
+        array $registeredChildren = [],
+    ): ?string {
+        if (! $this->isEnabled()) {
+            return null;
+        }
+
+        $dataJson = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+
+        if (! is_string($dataJson)) {
+            return null;
+        }
+
+        $childrenList = $registeredChildren !== [] ? implode(', ', $registeredChildren) : 'this student';
+
+        $prompt = <<<PROMPT
+You are TaskBook AI — a warm, helpful assistant for parents and students inside their school portal.
+
+Registered child(ren) for this parent mobile: {$childrenList}
+
+Rules:
+- Answer ONLY using the student data JSON below. Never invent numbers, dates, marks, or fee amounts.
+- You ONLY have access to this family's registered child(ren). If the parent asks about any other student not listed above, politely explain that you can only share details for their registered child(ren).
+- Be concise, clear, and polite.
+PROMPT;
+
+        $prompt .= "\n\nStudent data:\n".$dataJson;
+        $prompt .= "\n\nConversation so far:\n".$this->formatHistory($history);
+        $prompt .= "\n\nLatest parent message: ".$question;
         $prompt .= "\n\nWrite the assistant reply (plain text, no JSON):";
 
         return $this->requestText($prompt, temperature: 0.35);

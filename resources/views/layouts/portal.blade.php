@@ -142,6 +142,96 @@
 
     @if (session()->has('student_portal_id'))
         <x-pwa.install-prompt />
+
+        <div
+            x-data="{
+                open: false,
+                sending: false,
+                input: '',
+                messages: [{ role: 'assistant', text: 'Hi! I am TaskBook AI. Ask about attendance, homework, exam marks, or fee balance.' }],
+                async send(preset = null) {
+                    const q = (preset ?? this.input).trim();
+                    if (! q || this.sending) return;
+                    if (! preset) this.input = '';
+                    this.messages.push({ role: 'user', text: q });
+                    this.sending = true;
+                    try {
+                        const res = await fetch('{{ route('portal.taskbook-ai.ask') }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                            },
+                            body: JSON.stringify({ question: q, history: this.messages.slice(-10) })
+                        });
+                        const data = await res.json();
+                        this.messages.push({ role: 'assistant', text: data.reply || 'Sorry, please try again.' });
+                    } catch (e) {
+                        this.messages.push({ role: 'assistant', text: 'Could not connect right now. Please try again.' });
+                    } finally {
+                        this.sending = false;
+                        this.$nextTick(() => { if (this.$refs.list) this.$refs.list.scrollTop = this.$refs.list.scrollHeight; });
+                    }
+                }
+            }"
+            class="fixed bottom-20 end-4 z-40 lg:bottom-6 lg:end-6"
+        >
+            <div
+                x-show="open"
+                x-cloak
+                x-transition
+                class="mb-3 flex h-[26rem] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-navy-200 bg-white shadow-2xl"
+            >
+                <div class="flex items-center justify-between bg-navy-900 px-4 py-3 text-white">
+                    <div>
+                        <p class="text-sm font-bold">✨ TaskBook AI</p>
+                        <p class="text-[11px] text-navy-200">Your child's attendance, homework &amp; fees</p>
+                    </div>
+                    <button type="button" x-on:click="open = false" class="rounded-lg p-1 text-navy-200 hover:bg-white/10 hover:text-white" aria-label="Close TaskBook AI">✕</button>
+                </div>
+
+                <div x-ref="list" class="flex-1 space-y-2.5 overflow-y-auto bg-slate-50 p-3 text-xs">
+                    <template x-for="(m, i) in messages" :key="i">
+                        <div :class="m.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
+                            <div
+                                :class="m.role === 'user'
+                                    ? 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-brand-500 px-3 py-2 font-medium text-navy-950'
+                                    : 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2 text-slate-800'"
+                                x-text="m.text"
+                            ></div>
+                        </div>
+                    </template>
+                    <div x-show="sending" class="text-[11px] font-medium text-slate-500">Thinking…</div>
+                </div>
+
+                <div class="border-t border-slate-200 bg-white p-2.5">
+                    <div class="mb-2 flex flex-wrap gap-1">
+                        <button type="button" x-on:click="send('Attendance this month')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Attendance</button>
+                        <button type="button" x-on:click="send('Pending homework')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Homework</button>
+                        <button type="button" x-on:click="send('Pending fees')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Fees</button>
+                    </div>
+                    <form x-on:submit.prevent="send()" class="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            x-model="input"
+                            placeholder="Ask about your child…"
+                            class="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+                        />
+                        <button type="submit" :disabled="sending" class="shrink-0 rounded-xl bg-brand-500 px-3 py-1.5 text-xs font-bold text-navy-950 hover:bg-brand-400 disabled:opacity-50">Ask</button>
+                    </form>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                x-on:click="open = ! open"
+                class="ms-auto flex items-center gap-2 rounded-full bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg ring-2 ring-brand-400/70 transition hover:bg-navy-800"
+            >
+                <span>✨</span>
+                <span>TaskBook AI</span>
+            </button>
+        </div>
     @endif
 </body>
 </html>
