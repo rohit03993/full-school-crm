@@ -10,6 +10,8 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\HtmlString;
 
 class WhatsAppCampaignFormHelper
@@ -199,7 +201,7 @@ class WhatsAppCampaignFormHelper
     }
 
     /**
-     * @return list<\Filament\Forms\Components\Field|\Filament\Forms\Components\Placeholder>
+     * @return list<\Filament\Forms\Components\Field|\Filament\Forms\Components\Placeholder|\Filament\Schemas\Components\Grid>
      */
     public static function messageDetailFields(?int $templateId): array
     {
@@ -218,6 +220,7 @@ class WhatsAppCampaignFormHelper
         }
 
         $fields = [];
+        $manualFields = [];
         $autoItems = [];
 
         foreach ($template->paramSources() as $index => $source) {
@@ -241,19 +244,79 @@ class WhatsAppCampaignFormHelper
                 continue;
             }
 
-            $fields[] = self::fieldForParamSlot($template, $index, $source);
+            $manualFields[] = self::fieldForParamSlot($template, $index, $source);
         }
 
         if ($autoItems !== []) {
-            $fields = array_merge([
-                Placeholder::make('auto_params_summary')
-                    ->label('Automatic per student')
-                    ->content(new HtmlString(self::renderAutoParamsList($autoItems)))
-                    ->columnSpanFull(),
-            ], $fields);
+            $fields[] = Placeholder::make('auto_params_summary')
+                ->label('Automatic per recipient')
+                ->content(new HtmlString(self::renderAutoParamsList($autoItems)))
+                ->columnSpanFull();
+        }
+
+        if ($manualFields !== []) {
+            $fields[] = Grid::make(['default' => 1, 'sm' => 2])
+                ->schema($manualFields)
+                ->columnSpanFull();
+        }
+
+        if (filled($template->body)) {
+            $fields[] = Placeholder::make('live_message_preview')
+                ->label('Live message preview (what recipients will receive)')
+                ->content(fn (Get $get): HtmlString => self::renderLiveMessagePreview(
+                    $template,
+                    is_array($get('template_manual_params')) ? $get('template_manual_params') : [],
+                    is_array($get('campaign_variables')) ? $get('campaign_variables') : [],
+                ))
+                ->columnSpanFull();
         }
 
         return $fields;
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $manualParams
+     * @param  array<string, mixed>  $campaignVariables
+     */
+    public static function renderLiveMessagePreview(WhatsAppTemplate $template, array $manualParams = [], array $campaignVariables = []): HtmlString
+    {
+        $body = e((string) ($template->body ?? ''));
+        $sources = $template->paramSources();
+
+        $rendered = preg_replace_callback('/\{\{(\d+)\}\}/', function (array $m) use ($template, $sources, $manualParams, $campaignVariables): string {
+            $slot = (int) $m[1];
+            $idx = $slot - 1;
+            $source = $sources[$idx] ?? null;
+
+            if (self::isAutoSource($source)) {
+                return '<span style="display:inline-block; border-radius:4px; background:#d1fae5; color:#065f46; padding:0 5px; font-weight:600; font-size:12px;">['.e(self::sourceLabel($source)).']</span>';
+            }
+
+            if (self::isLiteralSource($source)) {
+                return '<span style="font-weight:600; color:#0f172a;">'.e(self::literalValue($source)).'</span>';
+            }
+
+            if (is_string($source) && str_starts_with($source, 'campaign.')) {
+                $key = substr($source, 9);
+                $val = trim((string) ($campaignVariables[$key] ?? ''));
+                if ($val !== '') {
+                    return '<span style="font-weight:600; color:#0f172a;">'.e($val).'</span>';
+                }
+            }
+
+            $typed = trim((string) ($manualParams[$idx] ?? ''));
+            if ($typed !== '') {
+                return '<span style="font-weight:600; color:#0f172a; background:#fef9c3; padding:0 4px; border-radius:3px;">'.e($typed).'</span>';
+            }
+
+            return '<span style="display:inline-block; border-radius:4px; background:#fee2e2; color:#991b1b; padding:0 5px; font-weight:600; font-size:12px;">[Enter '.e(self::variableLabel($template, $idx)).']</span>';
+        }, $body) ?? $body;
+
+        return new HtmlString(
+            '<div style="border-radius:12px; border:1px solid #bbf7d0; background:#f0fdf4; padding:14px 16px;">'
+            .'<div style="white-space:pre-wrap; font-size:13px; line-height:1.55; color:#0f172a;">'.$rendered.'</div>'
+            .'</div>'
+        );
     }
 
     /**
@@ -283,8 +346,9 @@ class WhatsAppCampaignFormHelper
         $label = self::variableLabel($template, $index);
 
         return TextInput::make('template_manual_params.'.$index)
-            ->label($label)
-            ->helperText('Same value for all recipients')
+            ->label('{{'.($index + 1).'}} · '.$label)
+            ->placeholder('Enter '.$label.' (same for all recipients)')
+            ->live(debounce: 250)
             ->required()
             ->maxLength(255);
     }

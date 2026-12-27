@@ -260,8 +260,16 @@ class WhatsAppTemplateButtonClickTest extends TestCase
         ]);
 
         $fields = \App\Support\WhatsAppCampaignFormHelper::messageDetailFields($template->id);
-        // 1 summary placeholder (for {{1}} student.name) + 9 manual TextInput fields (for {{2}}..{{10}})
-        $this->assertCount(10, $fields);
+        // 1 summary placeholder (for {{1}} student.name) + 1 Grid (9 manual fields) + 1 live_message_preview
+        $this->assertCount(3, $fields);
+
+        $previewHtml = \App\Support\WhatsAppCampaignFormHelper::renderLiveMessagePreview(
+            $template,
+            [1 => 'Motion Open Test', 2 => 'Agra'],
+        )->toHtml();
+        $this->assertStringContainsString('[Student / Lead name]', $previewHtml);
+        $this->assertStringContainsString('Motion Open Test', $previewHtml);
+        $this->assertStringContainsString('Agra', $previewHtml);
 
         $student = Student::query()->create(['name' => 'Aarav Sharma', 'mobile' => '9876543210']);
         $campaign = new WhatsAppCampaign([
