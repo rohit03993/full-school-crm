@@ -101,9 +101,14 @@ class TaskBookAiSettingsPage extends Page
 
         try {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent';
-            $response = Http::timeout(10)
+            $curlOptions = (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4'))
+                ? ['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]]
+                : [];
+
+            $response = Http::timeout(20)
+                ->withOptions($curlOptions)
                 ->acceptJson()
-                ->withQueryParameters(['key' => $apiKey])
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->post($url, [
                     'contents' => [['parts' => [['text' => 'Reply with OK']]]],
                 ]);

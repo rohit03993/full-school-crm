@@ -276,6 +276,7 @@ PROMPT;
         $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
 
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent';
+        $timeout = max(20, (int) config('ask_crm.gemini_timeout_seconds', 25));
 
         $generationConfig = ['temperature' => $temperature];
 
@@ -285,8 +286,9 @@ PROMPT;
 
         try {
             $response = Http::timeout($timeout)
+                ->withOptions($this->curlIpv4Options())
                 ->acceptJson()
-                ->withQueryParameters(['key' => $apiKey])
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->post($url, [
                     'contents' => [
                         [
@@ -358,7 +360,7 @@ PROMPT;
 
         $model = $this->resolvedModel();
         $apiKey = (string) config('ask_crm.gemini_api_key');
-        $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
+        $timeout = max(20, (int) config('ask_crm.gemini_timeout_seconds', 25));
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent';
 
         $contents = [];
@@ -380,8 +382,9 @@ PROMPT;
         for ($hop = 0; $hop < 4; $hop++) {
             try {
                 $response = Http::timeout($timeout)
+                    ->withOptions($this->curlIpv4Options())
                     ->acceptJson()
-                    ->withQueryParameters(['key' => $apiKey])
+                    ->withHeaders(['x-goog-api-key' => $apiKey])
                     ->post($url, [
                         'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
                         'contents' => $contents,
@@ -450,6 +453,20 @@ PROMPT;
         }
 
         return null;
+    }
+
+    /**
+     * Force IPv4 when ext-curl is available to avoid 10s IPv6 hang on VPS hosts.
+     *
+     * @return array<string, mixed>
+     */
+    protected function curlIpv4Options(): array
+    {
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            return ['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]];
+        }
+
+        return [];
     }
 
     public function resolvedModel(): string

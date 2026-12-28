@@ -125,7 +125,7 @@ class AskCrmServiceTest extends TestCase
 
         Http::assertSent(function ($request): bool {
             return str_contains($request->url(), 'generativelanguage.googleapis.com')
-                && str_contains($request->url(), 'key=test-key');
+                && $request->hasHeader('x-goog-api-key', 'test-key');
         });
     }
 
