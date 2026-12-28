@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\MetaWhatsAppTemplate;
+use App\Services\MetaWhatsAppService;
+use App\Services\MetaWhatsAppTemplateSubmitService;
+use Illuminate\Console\Command;
+
+class SubmitScheduleUtilityTemplateCommand extends Command
+{
+    protected $signature = 'whatsapp:submit-schedule-template
+        {--name=student_schedule_update_v1 : Template name on Meta}
+        {--center=Motion Agra Center : Center/institute signature at the bottom}
+        {--allow-category-change : Allow Meta to reclassify category if needed}';
+
+    protected $description = 'Submit a clean Utility schedule/status update template (8 slots: student name + 7 manual fields) to Meta for approval.';
+
+    public function handle(MetaWhatsAppTemplateSubmitService $submit, MetaWhatsAppService $meta): int
+    {
+        if (! $meta->isConfigured()) {
+            $this->error('Meta WhatsApp API is not configured on this server.');
+
+            return self::FAILURE;
+        }
+
+        $name = trim((string) $this->option('name'));
+        $center = trim((string) $this->option('center')) ?: config('app.name', 'Institute');
+
+        if (MetaWhatsAppTemplate::query()->where('name', $name)->exists()) {
+            $this->warn("Template '{$name}' already exists in this CRM.");
+
+            return self::SUCCESS;
+        }
+
+        $portalUrl = rtrim((string) config('app.url', 'https://taskbook.co.in'), '/').'/portal/login';
+
+        $body = <<<TEXT
+Hello {{1}},
+
+This is a status update for your {{2}} ({{3}}) record.
+
+Submission Cutoff: {{4}}
+Scheduled Date: {{5}}
+Scheduled Slot: {{6}}
+Assigned Center: {{7}}
+
+Student Portal: {{8}}
+
+If your record is already updated, no action is needed.
+
+{$center}
+TEXT;
+
+        $template = $submit->submit([
+            'name' => $name,
+            'language' => 'en',
+            'category' => 'UTILITY',
+            'allow_category_change' => (bool) $this->option('allow-category-change'),
+            'header_format' => 'NONE',
+            'body_text' => $body,
+            'body_examples' => [
+                'Rinku Yadav',
+                'CBT Assessment',
+                'English Medium',
+                '28 Dec 2026',
+                '11 Jan 2027',
+                '3:00 PM - 6:00 PM',
+                'Agra Center',
+                $portalUrl,
+            ],
+            'param_mappings' => [
+                'student.name',
+                'manual',
+                'manual',
+                'manual',
+                'manual',
+                'manual',
+                'manual',
+                'manual',
+            ],
+        ]);
+
+        $this->info("Submitted '{$template->name}' (ID {$template->id}, status: {$template->status}, category: {$template->category}).");
+
+        return self::SUCCESS;
+    }
+}

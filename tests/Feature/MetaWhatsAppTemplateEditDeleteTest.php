@@ -302,4 +302,27 @@ class MetaWhatsAppTemplateEditDeleteTest extends TestCase
             'synced_at' => now(),
         ]);
     }
+
+    public function test_submit_schedule_utility_template_command_submits_clean_utility_payload(): void
+    {
+        config(['meta_whatsapp.phone_number_id' => 'phone-1']);
+
+        Http::fake([
+            'https://graph.facebook.com/*' => Http::response([
+                'id' => '999888',
+                'status' => 'PENDING',
+                'category' => 'UTILITY',
+            ], 200),
+        ]);
+
+        $this->artisan('whatsapp:submit-schedule-template')
+            ->assertExitCode(0);
+
+        $saved = MetaWhatsAppTemplate::query()->where('name', 'student_schedule_update_v1')->first();
+        $this->assertNotNull($saved);
+        $this->assertSame(8, (int) $saved->param_count);
+        $this->assertSame('student.name', $saved->param_mappings[0] ?? null);
+        $this->assertSame('manual', $saved->param_mappings[1] ?? null);
+        $this->assertSame('manual', $saved->param_mappings[7] ?? null);
+    }
 }
