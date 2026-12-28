@@ -220,7 +220,9 @@ class WhatsAppCampaignService
         $campaignVariables = [];
 
         if ($manualParams !== []) {
-            $campaignVariables['_manual'] = array_values($manualParams);
+            $campaignVariables['_manual'] = collect($manualParams)
+                ->filter(fn (mixed $value): bool => filled($value))
+                ->all();
         }
 
         if (is_array($headerMedia) && filled($headerMedia['id'] ?? null)) {

@@ -937,7 +937,7 @@ class MetaWhatsAppTemplateResource extends Resource
                 'index' => $index,
                 'label' => MetaWhatsAppTemplateVariableHelper::labelForIndex($index),
                 'example' => $examples[$position] ?? MetaWhatsAppTemplateVariableHelper::defaultSampleForIndex($index),
-                'source' => (string) ($mappings[$position] ?? ''),
+                'source' => (string) ($mappings[$index - 1] ?? $mappings[$position] ?? ''),
             ];
         }
 
