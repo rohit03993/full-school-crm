@@ -41,6 +41,13 @@ class AskCrmServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['ask_crm.use_ai' => false]);
+    }
+
     public function test_full_profile_snapshot_has_all_tab_sections(): void
     {
         $admin = $this->createSuperAdmin();

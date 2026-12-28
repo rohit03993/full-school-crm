@@ -44,6 +44,8 @@ class TaskBookAiPortalTest extends TestCase
 
     public function test_parent_taskbook_ai_returns_registered_child_only_and_never_leaks_other_students(): void
     {
+        config(['ask_crm.use_ai' => false]);
+
         $aarav = Student::query()->create([
             'name' => 'Aarav Sharma',
             'mobile' => '9876543210',
