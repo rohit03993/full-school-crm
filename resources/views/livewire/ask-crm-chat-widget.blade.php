@@ -1,5 +1,6 @@
 <div
     class="crm-ask"
+    x-on:taskbook-ai-toggle.window="toggleInstant()"
     x-data="{
         isOpen: @entangle('open'),
         pendingQuestion: '',

@@ -43,16 +43,16 @@
                 @endforeach
 
                 @if ($showAskCrm)
-                    {{-- Toggles the Ask CRM widget rendered at the end of the body --}}
+                    {{-- Toggles the TaskBook AI widget rendered at the end of the body --}}
                     <button
                         type="button"
-                        onclick="window.Livewire && window.Livewire.dispatch('ask-crm-toggle')"
+                        onclick="window.dispatchEvent(new CustomEvent('taskbook-ai-toggle'))"
                         class="relative flex min-h-[3.25rem] min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-amber-700 transition active:scale-95 dark:text-amber-400"
                     >
                         <span class="flex items-center justify-center rounded-full bg-amber-500/15 px-3 py-1">
                             <x-filament::icon icon="heroicon-o-sparkles" class="h-5 w-5" />
                         </span>
-                        <span class="w-full truncate text-center font-semibold leading-tight {{ $labelSize }}">Ask CRM</span>
+                        <span class="w-full truncate text-center font-semibold leading-tight {{ $labelSize }}">TaskBook AI</span>
                     </button>
                 @endif
             </div>

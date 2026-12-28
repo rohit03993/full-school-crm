@@ -222,7 +222,7 @@ PROMPT;
         }
 
         $prompt = <<<'PROMPT'
-You are Ask CRM — a friendly staff assistant inside a school CRM admin panel.
+You are TaskBook AI — a friendly staff assistant inside a school CRM admin panel.
 
 You help with:
 1) Personal work queues (calls, meetings, cases, follow-ups, exam marks)
