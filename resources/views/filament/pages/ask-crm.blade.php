@@ -1,5 +1,9 @@
 <x-filament-panels::page>
-    <div class="mx-auto flex h-[calc(100dvh-13rem)] min-h-[30rem] max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900">
+    <div
+        class="mx-auto flex h-[calc(100dvh-13rem)] min-h-[30rem] max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900"
+        x-data="{ pendingQuestion: '' }"
+        x-on:ask-crm-done.window="pendingQuestion = ''"
+    >
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-3.5 text-white dark:border-white/10">
             <div class="flex items-center gap-3">
                 <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-lg">✨</span>
@@ -68,7 +72,14 @@
                 </div>
             @endforeach
 
-            <div wire:loading wire:target="send,askExample" class="flex justify-start">
+            <template x-if="pendingQuestion !== ''">
+                <div class="flex items-end justify-end gap-2">
+                    <div class="max-w-[85%] rounded-2xl rounded-br-sm bg-amber-500 px-4 py-2.5 text-sm font-medium text-slate-950 shadow-xs whitespace-pre-line" x-text="pendingQuestion"></div>
+                </div>
+            </template>
+
+            <div wire:loading wire:target="send,askExample" class="flex items-end justify-start gap-2">
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-xs text-amber-700 dark:text-amber-300">✨</span>
                 <div class="rounded-2xl rounded-bl-sm border border-slate-200/80 bg-white px-4 py-2.5 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-400">
                     Thinking…
                 </div>
@@ -89,10 +100,20 @@
                 @endforeach
             </div>
 
-            <form wire:submit="send" class="flex items-center gap-2">
+            <form
+                x-on:submit.prevent="
+                    const q = ($refs.askInput?.value || '').trim();
+                    if (! q) return;
+                    pendingQuestion = q;
+                    $refs.askInput.value = '';
+                    $wire.set('message', q, false);
+                    $wire.send().finally(() => { pendingQuestion = ''; });
+                "
+                class="flex items-center gap-2"
+            >
                 <input
+                    x-ref="askInput"
                     type="text"
-                    wire:model="message"
                     placeholder="Ask TaskBook AI about a student, attendance, homework, marks, or fees…"
                     class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white focus:ring-amber-500 dark:border-white/10 dark:bg-slate-800 dark:text-white"
                     autocomplete="off"

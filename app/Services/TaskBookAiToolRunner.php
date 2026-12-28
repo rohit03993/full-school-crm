@@ -252,7 +252,7 @@ class TaskBookAiToolRunner
             ->with(['batch:id,name', 'subject:id,name'])
             ->whereDate('homework_date', $date);
 
-        if ($this->teaching->isScopedToAssignedBatches($user)) {
+        if ($this->teaching->shouldLimitToAssignedClasses($user)) {
             $ids = $this->teaching->assignedBatchIds($user);
             $query->whereIn('batch_id', $ids ?: [-1]);
         }

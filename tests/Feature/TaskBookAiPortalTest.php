@@ -150,6 +150,10 @@ class TaskBookAiPortalTest extends TestCase
         $this->assertStringContainsString('₹0.00', $reply['reply']);
         $this->assertSame(2, \App\Models\AiUsageLog::query()->count());
         $this->assertSame(975, (int) \App\Models\AiUsageLog::query()->sum('total_tokens'));
+
+        $runner = app(\App\Services\TaskBookAiToolRunner::class);
+        $this->assertArrayHasKey('classes', $runner->execute($admin, 'attendance_report', ['date' => now()->toDateString()]));
+        $this->assertArrayHasKey('assignments', $runner->execute($admin, 'homework_report', ['date' => now()->toDateString()]));
     }
 
     public function test_super_admin_can_open_taskbook_ai_usage_settings_page(): void

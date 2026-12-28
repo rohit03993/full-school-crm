@@ -36,7 +36,7 @@ class AskCrmBatchDataService
 
         $batchesQuery = Batch::query()->where('status', 'active')->orderBy('name');
 
-        if ($this->teaching->isScopedToAssignedBatches($user)) {
+        if ($this->teaching->shouldLimitToAssignedClasses($user)) {
             $allowedIds = $this->teaching->assignedBatchIds($user);
             if ($allowedIds === []) {
                 return ['date' => $date, 'total_batches' => 0, 'classes' => []];

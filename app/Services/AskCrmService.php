@@ -320,7 +320,7 @@ class AskCrmService
             || str_contains($qLower, 'most absent')
             || str_contains($qLower, 'absent the most')
             || str_contains($qLower, 'attendance summary')
-            || ($batchLabel === 'my batch' && ! app(BatchStaffAssignmentService::class)->isScopedToAssignedBatches($user));
+            || ($batchLabel === 'my batch' && ! app(BatchStaffAssignmentService::class)->shouldLimitToAssignedClasses($user));
 
         if ($wantsCrossClassSummary) {
             $date = $referencedDate ?: now()->toDateString();
