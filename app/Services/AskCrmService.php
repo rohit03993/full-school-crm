@@ -912,6 +912,7 @@ class AskCrmService
 
         return $this->containsAny($q, [
             ' case', ' cases', 'open case', 'open cases', 'complaint', 'grievance',
+            'report a complaint', 'report an issue', 'report issue', 'log case', 'report a case',
         ]) || (bool) preg_match('/\bcases?\s+open\b/u', $q);
     }
 
@@ -1610,7 +1611,7 @@ class AskCrmService
             ->first();
 
         if (! $row) {
-            return $intro.' has **no attendance mark yet for today** in '.$batch->name.'.';
+            return $intro.' has **no attendance mark yet for today** in '.$batch->name.".\n\nWould you like me to check **yesterday's attendance** or **this month's attendance %**?";
         }
 
         $status = $row->status instanceof AttendanceStatus
@@ -1968,6 +1969,7 @@ class AskCrmService
             'intent' => $intent->value,
             'student_id' => (int) $targetStudent->id,
             'student_name' => (string) $targetStudent->name,
+            'suggestions' => $this->smartSuggestions(null, $intent, $targetStudent, $question),
         ];
     }
 
@@ -2014,7 +2016,128 @@ class AskCrmService
     }
 
     /**
-     * @return array{reply: string, intent: string, student_id: ?int, student_name: ?string, clear_context: bool}
+     * Detect staff role & return tailored chatbot persona + starter chips.
+     *
+     * @return array{badge: string, greeting: string, starter_chips: list<string>}
+     */
+    public function rolePersona(User $user): array
+    {
+        $firstName = trim(explode(' ', (string) $user->name)[0] ?? '') ?: 'there';
+
+        if ($user->hasRole(\App\Enums\RoleName::SuperAdmin->value)) {
+            return [
+                'badge' => 'Admin Mode',
+                'greeting' => "Hi {$firstName}! I'm **TaskBook AI**.\nAsk about any student's attendance, fees, exam marks, homework, or open complaints/cases.",
+                'starter_chips' => [
+                    'Who is absent in my batch today?',
+                    'Tell me about my tasks',
+                    'Batch attendance summary',
+                    'Pending homework today',
+                ],
+            ];
+        }
+
+        if ($user->hasRole(\App\Enums\StaffJobRole::Teacher->value)) {
+            return [
+                'badge' => 'Teacher Mode',
+                'greeting' => "Hi {$firstName}! I'm **TaskBook AI** (scoped to your assigned classes).\nAsk about today's absentees, homework status, exam marks, or report a student issue.",
+                'starter_chips' => [
+                    'Who is absent in my batch today?',
+                    'Pending homework today',
+                    'Batch attendance summary',
+                ],
+            ];
+        }
+
+        if ($user->hasRole(\App\Enums\StaffJobRole::Accountant->value)) {
+            return [
+                'badge' => 'Accounts Mode',
+                'greeting' => "Hi {$firstName}! I'm **TaskBook AI**.\nAsk about any student's pending fee balance, installments, or recent receipts.",
+                'starter_chips' => [
+                    'Tell me about my tasks',
+                    'How do I record a fee payment?',
+                    'Batch attendance summary',
+                ],
+            ];
+        }
+
+        if ($user->hasRole(\App\Enums\StaffJobRole::Counsellor->value)) {
+            return [
+                'badge' => 'Counsellor Mode',
+                'greeting' => "Hi {$firstName}! I'm **TaskBook AI**.\nAsk about your calling tasks, follow-ups, or student/lead profiles.",
+                'starter_chips' => [
+                    'Tell me about my tasks',
+                    'How do I assign a batch?',
+                    'Batch attendance summary',
+                ],
+            ];
+        }
+
+        return [
+            'badge' => 'Staff Mode',
+            'greeting' => "Hi {$firstName}! I'm **TaskBook AI**, scoped to your CRM permissions.\nAsk about your tasks or any student you have access to.",
+            'starter_chips' => [
+                'Tell me about my tasks',
+                'Who is absent in my batch today?',
+                'Pending homework today',
+            ],
+        ];
+    }
+
+    /**
+     * Build contextual 1-click follow-up suggestions based on role + last intent + student.
+     *
+     * @return list<string>
+     */
+    public function smartSuggestions(?User $user, AskCrmIntent $intent, ?Student $student, string $question = ''): array
+    {
+        if (! $student) {
+            return $user ? $this->rolePersona($user)['starter_chips'] : [
+                'Attendance this month',
+                'Pending homework',
+                'Pending fees',
+            ];
+        }
+
+        $name = trim(explode(' ', (string) $student->name)[0] ?? '') ?: (string) $student->name;
+        $canViewFees = $user === null || CrmAccess::canViewFees($user);
+        $chips = [];
+
+        if (in_array($intent, [AskCrmIntent::AttendanceToday, AskCrmIntent::AttendanceMonth], true)) {
+            $chips[] = "{$name} attendance yesterday";
+            $chips[] = "{$name} attendance this month";
+            $chips[] = "{$name} homework";
+            if ($canViewFees) {
+                $chips[] = "{$name} pending fees";
+            }
+        } elseif ($intent === AskCrmIntent::FeePending) {
+            $chips[] = "{$name} installments";
+            $chips[] = "{$name} attendance this month";
+            $chips[] = "{$name} homework";
+        } elseif ($intent === AskCrmIntent::HomeworkWeek) {
+            $chips[] = "{$name} homework yesterday";
+            $chips[] = "{$name} attendance today";
+            if ($user !== null) {
+                $chips[] = "{$name} whatsapp message for parent";
+            }
+        } else {
+            $chips[] = "{$name} attendance today";
+            $chips[] = "{$name} attendance yesterday";
+            $chips[] = "{$name} homework";
+            if ($canViewFees) {
+                $chips[] = "{$name} pending fees";
+            }
+        }
+
+        if ($user !== null && ! $this->isCaseQuestion($question)) {
+            $chips[] = "Report a complaint for {$name}";
+        }
+
+        return array_values(array_unique(array_slice($chips, 0, 4)));
+    }
+
+    /**
+     * @return array{reply: string, intent: string, student_id: ?int, student_name: ?string, clear_context: bool, suggestions: list<string>}
      */
     protected function result(
         AskCrmIntent $intent,
@@ -2022,13 +2145,20 @@ class AskCrmService
         ?int $studentId = null,
         ?string $studentName = null,
         bool $clearContext = false,
+        array $suggestions = [],
     ): array {
+        if ($suggestions === [] && $studentId !== null) {
+            $student = Student::query()->find($studentId);
+            $suggestions = $this->smartSuggestions(auth()->user(), $intent, $student);
+        }
+
         return [
             'reply' => $reply,
             'intent' => $intent->value,
             'student_id' => $studentId,
             'student_name' => $studentName,
             'clear_context' => $clearContext,
+            'suggestions' => $suggestions,
         ];
     }
 }

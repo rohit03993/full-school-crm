@@ -44,6 +44,13 @@ class AskCrmPage extends Page
 
     public ?string $lastStudentName = null;
 
+    public string $roleBadge = 'Staff Mode';
+
+    /**
+     * @var list<string>
+     */
+    public array $suggestions = [];
+
     /**
      * @var list<array{role: string, text: string}>
      */
@@ -54,10 +61,20 @@ class AskCrmPage extends Page
         return 'Ask about attendance, fees, or homework using student names from your CRM.';
     }
 
-    public function mount(AskCrmSessionService $session): void
+    public function mount(AskCrmSessionService $session, AskCrmService $askCrm): void
     {
+        $user = Auth::user();
+        $persona = $user ? $askCrm->rolePersona($user) : [
+            'badge' => 'Staff Mode',
+            'greeting' => $session->defaultMessages()[0]['text'] ?? '',
+            'starter_chips' => ['Tell me about my tasks', 'Batch attendance summary', 'Pending homework today'],
+        ];
+
+        $this->roleBadge = $persona['badge'];
+        $this->suggestions = $persona['starter_chips'];
+
         if (! $session->isActive()) {
-            $this->messages = $session->defaultMessages();
+            $this->messages = [['role' => 'assistant', 'text' => $persona['greeting']]];
 
             return;
         }
@@ -66,7 +83,7 @@ class AskCrmPage extends Page
 
         $this->messages = is_array($data['messages'] ?? null) && $data['messages'] !== []
             ? $data['messages']
-            : $session->defaultMessages();
+            : [['role' => 'assistant', 'text' => $persona['greeting']]];
         $this->lastStudentId = isset($data['last_student_id']) ? (int) $data['last_student_id'] : null;
         $this->lastStudentName = is_string($data['last_student_name'] ?? null)
             ? $data['last_student_name']
@@ -84,11 +101,14 @@ class AskCrmPage extends Page
         Notification::make()->title('Chat ended')->body('TaskBook AI session cleared.')->success()->send();
     }
 
-    public function clearStudentContext(AskCrmSessionService $session): void
+    public function clearStudentContext(AskCrmSessionService $session, AskCrmService $askCrm): void
     {
         $this->lastStudentId = null;
         $this->lastStudentName = null;
         $session->clearStudentContext();
+
+        $user = Auth::user();
+        $this->suggestions = $user ? $askCrm->rolePersona($user)['starter_chips'] : [];
 
         $this->messages[] = [
             'role' => 'assistant',
@@ -100,9 +120,14 @@ class AskCrmPage extends Page
         Notification::make()->title('New student')->body('Previous student context cleared.')->success()->send();
     }
 
-    public function clearChat(AskCrmSessionService $session): void
+    public function clearChat(AskCrmSessionService $session, AskCrmService $askCrm): void
     {
-        $this->messages = $session->defaultMessages();
+        $user = Auth::user();
+        $persona = $user ? $askCrm->rolePersona($user) : null;
+        $this->messages = $persona
+            ? [['role' => 'assistant', 'text' => $persona['greeting']]]
+            : $session->defaultMessages();
+        $this->suggestions = $persona['starter_chips'] ?? [];
         $this->lastStudentId = null;
         $this->lastStudentName = null;
         $this->message = '';
@@ -148,6 +173,12 @@ class AskCrmPage extends Page
         } elseif (filled($result['student_id'] ?? null)) {
             $this->lastStudentId = (int) $result['student_id'];
             $this->lastStudentName = $result['student_name'] ?? $this->lastStudentName;
+        }
+
+        if (! empty($result['suggestions']) && is_array($result['suggestions'])) {
+            $this->suggestions = array_values($result['suggestions']);
+        } elseif ($this->lastStudentId === null) {
+            $this->suggestions = $askCrm->rolePersona($user)['starter_chips'];
         }
 
         if (count($this->messages) > 40) {

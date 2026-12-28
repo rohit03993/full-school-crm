@@ -148,6 +148,7 @@
                 open: false,
                 sending: false,
                 input: '',
+                suggestions: ['Attendance this month', 'Pending homework', 'Pending fees'],
                 messages: [{ role: 'assistant', text: 'Hi! I am TaskBook AI. Ask about attendance, homework, exam marks, or fee balance.' }],
                 async send(preset = null) {
                     const q = (preset ?? this.input).trim();
@@ -167,6 +168,9 @@
                         });
                         const data = await res.json();
                         this.messages.push({ role: 'assistant', text: data.reply || 'Sorry, please try again.' });
+                        if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+                            this.suggestions = data.suggestions;
+                        }
                     } catch (e) {
                         this.messages.push({ role: 'assistant', text: 'Could not connect right now. Please try again.' });
                     } finally {
@@ -207,9 +211,9 @@
 
                 <div class="border-t border-slate-200 bg-white p-2.5">
                     <div class="mb-2 flex flex-wrap gap-1">
-                        <button type="button" x-on:click="send('Attendance this month')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Attendance</button>
-                        <button type="button" x-on:click="send('Pending homework')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Homework</button>
-                        <button type="button" x-on:click="send('Pending fees')" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50">Fees</button>
+                        <template x-for="(chip, idx) in suggestions" :key="idx">
+                            <button type="button" x-on:click="send(chip)" x-text="chip" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50"></button>
+                        </template>
                     </div>
                     <form x-on:submit.prevent="send()" class="flex items-center gap-1.5">
                         <input

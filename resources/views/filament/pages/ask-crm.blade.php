@@ -4,7 +4,10 @@
             <div class="flex items-center gap-3">
                 <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-lg">✨</span>
                 <div>
-                    <h2 class="text-sm font-bold tracking-tight">TaskBook AI</h2>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-bold tracking-tight">TaskBook AI</h2>
+                        <span class="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">{{ $roleBadge ?? 'Staff Mode' }}</span>
+                    </div>
                     <p class="text-xs text-amber-50">
                         @if ($lastStudentName)
                             Focused on: <strong>{{ $lastStudentName }}</strong>
@@ -44,9 +47,19 @@
             @foreach ($messages as $item)
                 @php
                     $isUser = ($item['role'] ?? '') === 'user';
-                    $formattedText = preg_replace('/\*\*([^*\n]+)\*\*/', '<strong>$1</strong>', e((string) ($item['text'] ?? ''))) ?? e((string) ($item['text'] ?? ''));
+                    $rawText = (string) ($item['text'] ?? '');
+                    $escaped = e($rawText);
+                    $escaped = preg_replace('/\*\*([^*\n]+)\*\*/', '<strong>$1</strong>', $escaped) ?? $escaped;
+                    $formattedText = preg_replace_callback(
+                        '/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/',
+                        fn (array $m): string => '<a href="'.$m[2].'" class="mt-1 inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-100">'.$m[1].' →</a>',
+                        $escaped,
+                    ) ?? $escaped;
                 @endphp
-                <div class="flex {{ $isUser ? 'justify-end' : 'justify-start' }}">
+                <div class="flex items-end gap-2 {{ $isUser ? 'justify-end' : 'justify-start' }}">
+                    @unless ($isUser)
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-xs text-amber-700 dark:text-amber-300">✨</span>
+                    @endunless
                     <div @class([
                         'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-xs whitespace-pre-line',
                         'rounded-br-sm bg-amber-500 font-medium text-slate-950' => $isUser,
@@ -64,7 +77,7 @@
 
         <div class="border-t border-slate-200/80 bg-white p-3.5 dark:border-white/10 dark:bg-slate-900">
             <div class="mb-2.5 flex flex-wrap gap-1.5">
-                @foreach (['Tell me about my tasks', 'Batch attendance summary', 'Pending homework today'] as $promptChip)
+                @foreach (($suggestions ?: ['Tell me about my tasks', 'Batch attendance summary', 'Pending homework today']) as $promptChip)
                     <button
                         type="button"
                         wire:click="askExample({{ \Illuminate\Support\Js::from($promptChip) }})"
