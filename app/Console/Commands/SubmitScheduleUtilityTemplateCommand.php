@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 class SubmitScheduleUtilityTemplateCommand extends Command
 {
     protected $signature = 'whatsapp:submit-schedule-template
-        {--name=student_schedule_update_v1 : Template name on Meta}
+        {--name=student_schedule_update_v2 : Template name on Meta}
         {--center=Motion Agra Center : Center/institute signature at the bottom}
         {--allow-category-change : Allow Meta to reclassify category if needed}';
 
@@ -36,19 +36,19 @@ class SubmitScheduleUtilityTemplateCommand extends Command
         $portalUrl = rtrim((string) config('app.url', 'https://taskbook.co.in'), '/').'/portal/login';
 
         $body = <<<TEXT
-Hello {{1}},
+Dear {{1}},
 
-This is a status update for your {{2}} ({{3}}) record.
+Your scheduled examination details for {{2}} ({{3}}) are as follows:
 
-Submission Cutoff: {{4}}
-Scheduled Date: {{5}}
-Scheduled Slot: {{6}}
-Assigned Center: {{7}}
+Last Date for Details Verification: {{4}}
+Exam Date: {{5}}
+Exam Timing: {{6}}
+Exam City: {{7}}
+Portal Link: {{8}}
 
-Student Portal: {{8}}
+Please ensure your student record is verified before the deadline to be eligible for the examination.
 
-If your record is already updated, no action is needed.
-
+Regards,
 {$center}
 TEXT;
 
@@ -57,7 +57,8 @@ TEXT;
             'language' => 'en',
             'category' => 'UTILITY',
             'allow_category_change' => (bool) $this->option('allow-category-change'),
-            'header_format' => 'NONE',
+            'header_format' => 'TEXT',
+            'header_text' => 'Exam Schedule Update',
             'body_text' => $body,
             'body_examples' => [
                 'Rinku Yadav',
