@@ -471,10 +471,10 @@ PROMPT;
 
     public function resolvedModel(): string
     {
-        $model = trim((string) config('ask_crm.gemini_model', 'gemini-3.8-flash'));
+        $model = trim((string) config('ask_crm.gemini_model', 'gemini-2.5-flash'));
 
-        if ($model === '' || in_array($model, ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-exp'], true)) {
-            return 'gemini-3.8-flash';
+        if ($model === '' || in_array($model, ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-exp', 'gemini-3.8-flash'], true)) {
+            return 'gemini-2.5-flash';
         }
 
         return $model;

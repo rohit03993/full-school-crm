@@ -18,7 +18,7 @@ return [
 
     'gemini_api_key' => env('GEMINI_API_KEY'),
 
-    'gemini_model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
+    'gemini_model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
 
     'gemini_timeout_seconds' => (int) env('GEMINI_TIMEOUT_SECONDS', 15),
 
