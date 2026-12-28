@@ -84,7 +84,7 @@ class WhatsAppInboxPage extends Page
     /** @var list<array<string, mixed>> */
     public array $conversations = [];
 
-    public int $chatLimit = 80;
+    public int $chatLimit = 60;
 
     public bool $hasMoreConversations = false;
 
@@ -133,13 +133,13 @@ class WhatsAppInboxPage extends Page
 
     public function updatedSearch(): void
     {
-        $this->chatLimit = 80;
+        $this->chatLimit = 60;
         $this->loadInbox();
     }
 
     public function loadMoreChats(): void
     {
-        $this->chatLimit = min(2000, $this->chatLimit + 100);
+        $this->chatLimit = min(2000, $this->chatLimit + 60);
         $this->loadInbox();
     }
 
@@ -311,8 +311,12 @@ class WhatsAppInboxPage extends Page
                 ->map(fn (MetaWhatsAppConversation $conversation): array => $conversation->toArray())
                 ->values()
                 ->all();
-            $this->summaryCounts = $service->inboxSummaryCounts($this->contactKind());
-            $this->inboxChangeStamp = $service->inboxChangeStamp();
+
+            $newStamp = $service->inboxChangeStamp();
+            if ($this->summaryCounts === [] || $newStamp !== $this->inboxChangeStamp) {
+                $this->summaryCounts = $service->inboxSummaryCounts($this->contactKind());
+            }
+            $this->inboxChangeStamp = $newStamp;
         } catch (\Throwable $exception) {
             report($exception);
             $this->conversations = [];

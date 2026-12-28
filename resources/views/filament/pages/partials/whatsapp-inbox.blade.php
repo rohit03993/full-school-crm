@@ -19,7 +19,7 @@
         'crm-wa-global-inbox',
         'crm-wa-global-inbox--chat-open' => $chatOpen,
     ])
-    wire:poll.10s.visible="pollInbox"
+    wire:poll.15s.visible="pollInbox"
 >
     <div
         :class="{ 'crm-wa-global-inbox__shell--chat-open': chatOpen }"
@@ -274,18 +274,25 @@
                         </button>
                     @endforeach
                     @if ($hasMoreConversations ?? false)
+                        @php
+                            $autoScrollEnabled = ($listFilter ?? 'all') === 'all' && ($leadStatusFilter ?? '') === '' && blank(trim((string) ($search ?? '')));
+                        @endphp
                         <div
                             x-data="{ triggered: false }"
-                            x-init="
-                                const rootEl = $el.closest('.crm-wa-global-inbox__items');
-                                const obs = new IntersectionObserver((entries) => {
-                                    if (entries[0].isIntersecting && ! triggered) {
-                                        triggered = true;
-                                        $wire.loadMoreChats();
+                            @if ($autoScrollEnabled)
+                                x-init="
+                                    const rootEl = $el.closest('.crm-wa-global-inbox__items');
+                                    if (rootEl && rootEl.scrollHeight > rootEl.clientHeight + 20) {
+                                        const obs = new IntersectionObserver((entries) => {
+                                            if (entries[0].isIntersecting && ! triggered) {
+                                                triggered = true;
+                                                $wire.loadMoreChats();
+                                            }
+                                        }, { root: rootEl, rootMargin: '80px' });
+                                        obs.observe($el);
                                     }
-                                }, { root: rootEl, rootMargin: '120px' });
-                                obs.observe($el);
-                            "
+                                "
+                            @endif
                             wire:key="wa-load-more-{{ count($conversations) }}"
                             class="p-3 text-center"
                         >
@@ -296,7 +303,7 @@
                                 wire:target="loadMoreChats"
                                 class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
-                                <span wire:loading.remove wire:target="loadMoreChats">Loading more chats…</span>
+                                <span wire:loading.remove wire:target="loadMoreChats">Load more chats</span>
                                 <span wire:loading wire:target="loadMoreChats">Loading more chats…</span>
                             </button>
                         </div>
