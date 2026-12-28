@@ -147,15 +147,43 @@
             x-data="{
                 open: false,
                 sending: false,
+                listening: false,
+                supportsVoice: typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window),
                 input: '',
-                suggestions: ['Attendance this month', 'Pending homework', 'Pending fees'],
-                messages: [{ role: 'assistant', text: 'Hi! I am TaskBook AI. Ask about attendance, homework, exam marks, or fee balance.' }],
+                suggestions: ['Attendance this month', 'Pending homework', 'Pending fees', 'Latest exam marks'],
+                messages: [{ role: 'assistant', text: 'Hi! I am **TaskBook AI**. Ask about your child’s attendance, homework, exam marks, or fee balance.' }],
+                formatReply(raw) {
+                    const esc = String(raw || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    return esc
+                        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+                        .replace(/`([^`\n]+)`/g, '<code class=&quot;rounded bg-slate-100 px-1 py-0.5 text-[11px] font-semibold&quot;>$1</code>')
+                        .replace(/\n/g, '<br>');
+                },
+                startVoice() {
+                    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    if (! SR || this.listening) return;
+                    const rec = new SR();
+                    rec.lang = 'en-IN';
+                    rec.interimResults = false;
+                    rec.maxAlternatives = 1;
+                    this.listening = true;
+                    rec.onresult = (e) => {
+                        const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+                        if (transcript) {
+                            this.send(transcript);
+                        }
+                    };
+                    rec.onerror = () => { this.listening = false; };
+                    rec.onend = () => { this.listening = false; };
+                    rec.start();
+                },
                 async send(preset = null) {
                     const q = (preset ?? this.input).trim();
                     if (! q || this.sending) return;
                     if (! preset) this.input = '';
                     this.messages.push({ role: 'user', text: q });
                     this.sending = true;
+                    this.$nextTick(() => { if (this.$refs.list) this.$refs.list.scrollTop = this.$refs.list.scrollHeight; });
                     try {
                         const res = await fetch('{{ route('portal.taskbook-ai.ask') }}', {
                             method: 'POST',
@@ -179,50 +207,78 @@
                     }
                 }
             }"
-            class="fixed bottom-20 end-4 z-40 lg:bottom-6 lg:end-6"
+            class="fixed bottom-20 end-3.5 z-40 lg:bottom-4 lg:end-4"
         >
             <div
                 x-show="open"
                 x-cloak
-                x-transition
-                class="mb-3 flex h-[26rem] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-navy-200 bg-white shadow-2xl"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-3 scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+                class="mb-2.5 flex h-[29rem] w-[min(22.5rem,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl"
             >
-                <div class="flex items-center justify-between bg-navy-900 px-4 py-3 text-white">
-                    <div>
-                        <p class="text-sm font-bold">✨ TaskBook AI</p>
-                        <p class="text-[11px] text-navy-200">Your child's attendance, homework &amp; fees</p>
+                <div class="flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-white">
+                    <div class="flex items-center gap-2.5">
+                        <div class="relative flex h-8 w-8 items-center justify-center rounded-xl bg-white/20 text-sm">
+                            <span>✨</span>
+                            <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-amber-500 bg-emerald-400"></span>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold leading-tight">TaskBook AI</p>
+                            <p class="text-[11px] text-amber-50">Attendance, homework, marks &amp; fees</p>
+                        </div>
                     </div>
-                    <button type="button" x-on:click="open = false" class="rounded-lg p-1 text-navy-200 hover:bg-white/10 hover:text-white" aria-label="Close TaskBook AI">✕</button>
+                    <button type="button" x-on:click="open = false" class="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-xs text-white transition hover:bg-white/25" aria-label="Close TaskBook AI">✕</button>
                 </div>
 
-                <div x-ref="list" class="flex-1 space-y-2.5 overflow-y-auto bg-slate-50 p-3 text-xs">
+                <div x-ref="list" class="flex-1 space-y-2.5 overflow-y-auto bg-gradient-to-b from-slate-50 to-slate-100/70 p-3.5 text-xs">
                     <template x-for="(m, i) in messages" :key="i">
-                        <div :class="m.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
+                        <div :class="m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5 justify-start'">
+                            <span x-show="m.role !== 'user'" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-[10px] text-white">✨</span>
                             <div
                                 :class="m.role === 'user'
-                                    ? 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-brand-500 px-3 py-2 font-medium text-navy-950'
-                                    : 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2 text-slate-800'"
-                                x-text="m.text"
+                                    ? 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-gradient-to-br from-amber-500 to-amber-600 px-3 py-2 font-medium text-white shadow-xs'
+                                    : 'max-w-[85%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2 leading-relaxed text-slate-800 shadow-xs'"
+                                x-html="m.role === 'user' ? m.text.replace(/</g, '&lt;') : formatReply(m.text)"
                             ></div>
                         </div>
                     </template>
-                    <div x-show="sending" class="text-[11px] font-medium text-slate-500">Thinking…</div>
+                    <div x-show="sending" class="flex items-end gap-1.5">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-[10px] text-white">✨</span>
+                        <div class="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2.5 shadow-xs">
+                            <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500 [animation-delay:-0.3s]"></span>
+                            <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500 [animation-delay:-0.15s]"></span>
+                            <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500"></span>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="border-t border-slate-200 bg-white p-2.5">
                     <div class="mb-2 flex flex-wrap gap-1">
                         <template x-for="(chip, idx) in suggestions" :key="idx">
-                            <button type="button" x-on:click="send(chip)" x-text="chip" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-brand-50"></button>
+                            <button type="button" x-on:click="send(chip)" x-text="chip" class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 transition hover:border-amber-400 hover:bg-amber-50"></button>
                         </template>
                     </div>
-                    <form x-on:submit.prevent="send()" class="flex items-center gap-1.5">
+                    <form x-on:submit.prevent="send()" class="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1 focus-within:border-amber-500 focus-within:bg-white">
                         <input
                             type="text"
                             x-model="input"
                             placeholder="Ask about your child…"
-                            class="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+                            class="w-full border-0 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none"
                         />
-                        <button type="submit" :disabled="sending" class="shrink-0 rounded-xl bg-brand-500 px-3 py-1.5 text-xs font-bold text-navy-950 hover:bg-brand-400 disabled:opacity-50">Ask</button>
+                        <button
+                            type="button"
+                            x-show="supportsVoice"
+                            x-on:click="startVoice()"
+                            :class="listening ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-200/70'"
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-sm transition"
+                            title="Speak your question"
+                            aria-label="Voice input"
+                        >🎙️</button>
+                        <button type="submit" :disabled="sending" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-xs font-bold text-white shadow-xs transition hover:opacity-95 disabled:opacity-50" aria-label="Send">↑</button>
                     </form>
                 </div>
             </div>
@@ -230,10 +286,13 @@
             <button
                 type="button"
                 x-on:click="open = ! open"
-                class="ms-auto flex items-center gap-2 rounded-full bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg ring-2 ring-brand-400/70 transition hover:bg-navy-800"
+                class="relative ms-auto flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-500 text-base text-white shadow-lg shadow-amber-500/40 transition hover:scale-105 active:scale-95"
+                title="TaskBook AI"
+                aria-label="TaskBook AI"
             >
-                <span>✨</span>
-                <span>TaskBook AI</span>
+                <span x-show="!open">✨</span>
+                <span x-show="open" x-cloak class="text-sm font-bold">✕</span>
+                <span x-show="!open" class="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400"></span>
             </button>
         </div>
     @endif

@@ -1,7 +1,31 @@
 <x-filament-panels::page>
     <div
         class="mx-auto my-2 flex h-[35rem] max-h-[calc(100dvh-11rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-200/60 dark:border-white/10 dark:bg-slate-900 dark:shadow-none"
-        x-data="{ pendingQuestion: '', copiedIndex: null }"
+        x-data="{
+            pendingQuestion: '',
+            copiedIndex: null,
+            listening: false,
+            supportsVoice: typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window),
+            startVoice() {
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (! SR || this.listening) return;
+                const rec = new SR();
+                rec.lang = 'en-IN';
+                rec.interimResults = false;
+                rec.maxAlternatives = 1;
+                this.listening = true;
+                rec.onresult = (e) => {
+                    const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+                    if (transcript && $refs.askInput) {
+                        $refs.askInput.value = transcript;
+                        $refs.askForm?.requestSubmit();
+                    }
+                };
+                rec.onerror = () => { this.listening = false; };
+                rec.onend = () => { this.listening = false; };
+                rec.start();
+            }
+        }"
         x-on:ask-crm-done.window="pendingQuestion = ''"
     >
         {{-- Chatbot Header --}}
@@ -166,6 +190,7 @@
             </div>
 
             <form
+                x-ref="askForm"
                 x-on:submit.prevent="
                     const q = ($refs.askInput?.value || '').trim();
                     if (! q) return;
@@ -183,6 +208,17 @@
                     class="w-full border-0 bg-transparent px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-0 dark:text-white"
                     autocomplete="off"
                 />
+                <button
+                    type="button"
+                    x-show="supportsVoice"
+                    x-on:click="startVoice()"
+                    :title="listening ? 'Listening…' : 'Speak your question'"
+                    :class="listening ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700'"
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base transition"
+                    aria-label="Voice input"
+                >
+                    🎙️
+                </button>
                 <button
                     type="submit"
                     wire:loading.attr="disabled"

@@ -5,6 +5,27 @@
         isOpen: @entangle('open'),
         pendingQuestion: '',
         copiedIndex: null,
+        listening: false,
+        supportsVoice: typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window),
+        startVoice() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (! SR || this.listening) return;
+            const rec = new SR();
+            rec.lang = 'en-IN';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
+            this.listening = true;
+            rec.onresult = (e) => {
+                const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+                if (transcript && $refs.widgetInput) {
+                    $refs.widgetInput.value = transcript;
+                    $refs.widgetForm?.requestSubmit();
+                }
+            };
+            rec.onerror = () => { this.listening = false; };
+            rec.onend = () => { this.listening = false; };
+            rec.start();
+        },
         toggleInstant() {
             this.isOpen = ! this.isOpen;
             if (this.isOpen) {
@@ -162,6 +183,7 @@
             </div>
 
             <form
+                x-ref="widgetForm"
                 x-on:submit.prevent="
                     const q = ($refs.widgetInput?.value || '').trim();
                     if (! q) return;
@@ -170,15 +192,25 @@
                     $wire.set('message', q, false);
                     $wire.send().finally(() => { pendingQuestion = ''; });
                 "
-                style="display:flex;align-items:center;gap:0.45rem;border:1px solid #e2e8f0;border-radius:1rem;padding:0.25rem 0.25rem 0.25rem 0.65rem;background:#f8fafc;"
+                style="display:flex;align-items:center;gap:0.4rem;border:1px solid #e2e8f0;border-radius:1rem;padding:0.25rem 0.25rem 0.25rem 0.65rem;background:#f8fafc;"
             >
                 <input
                     x-ref="widgetInput"
                     type="text"
                     placeholder="Ask TaskBook AI anything…"
                     autocomplete="off"
-                    style="flex:1;border:0;background:transparent;padding:0.4rem 0.25rem;font-size:0.85rem;color:#0f172a;outline:none;"
+                    style="flex:1;min-width:0;border:0;background:transparent;padding:0.4rem 0.25rem;font-size:0.85rem;color:#0f172a;outline:none;"
                 />
+                <button
+                    type="button"
+                    x-show="supportsVoice"
+                    x-on:click="startVoice()"
+                    :title="listening ? 'Listening…' : 'Speak your question'"
+                    :style="listening ? 'height:2.1rem;width:2.1rem;border:0;border-radius:0.75rem;background:#ef4444;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.9rem;' : 'height:2.1rem;width:2.1rem;border:0;border-radius:0.75rem;background:transparent;color:#64748b;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.95rem;'"
+                    aria-label="Voice input"
+                >
+                    🎙️
+                </button>
                 <button
                     type="submit"
                     wire:loading.attr="disabled"
