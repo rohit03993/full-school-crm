@@ -305,20 +305,26 @@ class MetaWhatsAppTemplateEditDeleteTest extends TestCase
 
     public function test_submit_schedule_utility_template_command_submits_clean_utility_payload(): void
     {
-        config(['meta_whatsapp.phone_number_id' => 'phone-1']);
+        config([
+            'meta_whatsapp.phone_number_id' => 'phone-1',
+            'meta_whatsapp.app_id' => 'app-1',
+        ]);
 
         Http::fake([
-            'https://graph.facebook.com/*' => Http::response([
-                'id' => '999888',
-                'status' => 'PENDING',
-                'category' => 'UTILITY',
-            ], 200),
+            'https://graph.facebook.com/*' => Http::sequence()
+                ->push(['id' => 'upload-session-1'], 200)
+                ->push(['h' => 'h:schedule-img-handle'], 200)
+                ->push([
+                    'id' => '999888',
+                    'status' => 'PENDING',
+                    'category' => 'UTILITY',
+                ], 200),
         ]);
 
         $this->artisan('whatsapp:submit-schedule-template')
             ->assertExitCode(0);
 
-        $saved = MetaWhatsAppTemplate::query()->where('name', 'student_schedule_update_v3')->first();
+        $saved = MetaWhatsAppTemplate::query()->where('name', 'student_schedule_image_v1')->first();
         $this->assertNotNull($saved);
         $this->assertSame(8, (int) $saved->param_count);
         $this->assertSame('student.name', $saved->param_mappings[0] ?? null);
