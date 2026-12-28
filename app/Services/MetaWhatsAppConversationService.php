@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Enums\MetaWhatsAppMessageDirection;
 use App\Enums\MetaWhatsAppMessageStatus;
 use App\Enums\StudentStatus;
+use App\Enums\VisitStatus;
 use App\Enums\WhatsAppContactKind;
 use App\Enums\WhatsAppRecipientStatus;
+use App\Models\Enquiry;
 use App\Models\MetaWhatsAppMessage;
 use App\Models\Student;
 use App\Models\WhatsAppCampaignRecipient;
@@ -264,6 +266,65 @@ class MetaWhatsAppConversationService
             });
 
         return $map;
+    }
+
+    /**
+     * Exact inbox counts across all conversations (not capped by pagination).
+     *
+     * @return array{total: int, pending: int, failed: int, lead_statuses: array<string, int>}
+     */
+    public function inboxSummaryCounts(?string $contactKind = null): array
+    {
+        $conversations = $this->recentConversations(null, 5000);
+
+        if ($contactKind !== null) {
+            $conversations = $conversations->filter(
+                fn (MetaWhatsAppConversation $c): bool => $c->contactKind === $contactKind,
+            )->values();
+        }
+
+        $leadStatuses = [];
+        foreach (VisitStatus::cases() as $status) {
+            $leadStatuses[$status->value] = 0;
+        }
+
+        if ($contactKind === WhatsAppContactKind::Lead->value && $conversations->isNotEmpty()) {
+            $studentIds = $conversations
+                ->pluck('studentId')
+                ->filter()
+                ->map(fn (mixed $id): int => (int) $id)
+                ->unique()
+                ->values();
+
+            if ($studentIds->isNotEmpty()) {
+                $statusesByStudent = Enquiry::query()
+                    ->whereIn('student_id', $studentIds)
+                    ->orderByDesc('id')
+                    ->get(['student_id', 'latest_visit_status'])
+                    ->unique('student_id')
+                    ->mapWithKeys(function (Enquiry $enquiry): array {
+                        $status = $enquiry->latest_visit_status instanceof VisitStatus
+                            ? $enquiry->latest_visit_status
+                            : VisitStatus::tryFrom((string) $enquiry->latest_visit_status);
+
+                        return [$enquiry->student_id => $status?->value];
+                    });
+
+                foreach ($conversations as $conversation) {
+                    $statusValue = $conversation->studentId ? ($statusesByStudent->get($conversation->studentId) ?? null) : null;
+                    if (is_string($statusValue) && array_key_exists($statusValue, $leadStatuses)) {
+                        $leadStatuses[$statusValue]++;
+                    }
+                }
+            }
+        }
+
+        return [
+            'total' => $conversations->count(),
+            'pending' => $conversations->filter(fn (MetaWhatsAppConversation $c): bool => $c->needsReply)->count(),
+            'failed' => $conversations->filter(fn (MetaWhatsAppConversation $c): bool => $c->lastSendFailed)->count(),
+            'lead_statuses' => $leadStatuses,
+        ];
     }
 
     public function inboxChangeStamp(): string

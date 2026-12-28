@@ -88,6 +88,11 @@ class WhatsAppInboxPage extends Page
 
     public bool $hasMoreConversations = false;
 
+    /**
+     * @var array{total?: int, pending?: int, failed?: int, lead_statuses?: array<string, int>}
+     */
+    public array $summaryCounts = [];
+
     public bool $inboxLoaded = false;
 
     /** @var 'all'|'pending'|'failed' */
@@ -148,6 +153,10 @@ class WhatsAppInboxPage extends Page
 
         $this->listFilter = ($next !== 'all' && $this->listFilter === $next) ? 'all' : $next;
         $this->leadStatusFilter = '';
+
+        if ($this->hasMoreConversations && $this->listFilter !== 'all') {
+            $this->loadInbox();
+        }
     }
 
     /**
@@ -209,6 +218,10 @@ class WhatsAppInboxPage extends Page
 
         $this->leadStatusFilter = ($next !== '' && $this->leadStatusFilter === $next) ? '' : $next;
         $this->listFilter = 'all';
+
+        if ($this->hasMoreConversations && $this->leadStatusFilter !== '') {
+            $this->loadInbox();
+        }
     }
 
     /**
@@ -216,6 +229,10 @@ class WhatsAppInboxPage extends Page
      */
     public function leadStatusCounts(): array
     {
+        if (isset($this->summaryCounts['lead_statuses']) && is_array($this->summaryCounts['lead_statuses'])) {
+            return $this->summaryCounts['lead_statuses'];
+        }
+
         $counts = [];
 
         foreach (VisitStatus::cases() as $status) {
@@ -235,6 +252,10 @@ class WhatsAppInboxPage extends Page
 
     public function pendingReplyCount(): int
     {
+        if (isset($this->summaryCounts['pending'])) {
+            return (int) $this->summaryCounts['pending'];
+        }
+
         return count(array_filter(
             $this->scopedConversations(),
             fn (array $conversation): bool => (bool) ($conversation['needs_reply'] ?? false),
@@ -243,6 +264,10 @@ class WhatsAppInboxPage extends Page
 
     public function failedSendCount(): int
     {
+        if (isset($this->summaryCounts['failed'])) {
+            return (int) $this->summaryCounts['failed'];
+        }
+
         return count(array_filter(
             $this->scopedConversations(),
             fn (array $conversation): bool => (bool) ($conversation['last_send_failed'] ?? false),
@@ -274,8 +299,9 @@ class WhatsAppInboxPage extends Page
 
         try {
             $service = app(MetaWhatsAppConversationService::class);
-            $fetchCount = filled(trim($this->search))
-                ? max(150, $this->chatLimit)
+            $hasActiveFilter = filled(trim($this->search)) || $this->listFilter !== 'all' || $this->leadStatusFilter !== '';
+            $fetchCount = $hasActiveFilter
+                ? max(500, $this->chatLimit)
                 : $this->chatLimit;
 
             $fetched = $service->recentConversations($this->search, $fetchCount + 1);
@@ -285,11 +311,13 @@ class WhatsAppInboxPage extends Page
                 ->map(fn (MetaWhatsAppConversation $conversation): array => $conversation->toArray())
                 ->values()
                 ->all();
+            $this->summaryCounts = $service->inboxSummaryCounts($this->contactKind());
             $this->inboxChangeStamp = $service->inboxChangeStamp();
         } catch (\Throwable $exception) {
             report($exception);
             $this->conversations = [];
             $this->hasMoreConversations = false;
+            $this->summaryCounts = [];
         }
 
         $this->afterInboxLoaded();
@@ -388,11 +416,15 @@ class WhatsAppInboxPage extends Page
         $userName = trim((string) (auth()->user()?->name ?? ''));
         $label = $userName !== '' ? 'Seen by '.$userName.' · '.now()->format('d M, g:i A') : '';
 
-        $this->conversations = array_map(function (array $conversation) use ($phone, $label): array {
+        $wasPending = false;
+        $this->conversations = array_map(function (array $conversation) use ($phone, $label, &$wasPending): array {
             if (($conversation['phone'] ?? '') !== $phone) {
                 return $conversation;
             }
 
+            if ((bool) ($conversation['needs_reply'] ?? false)) {
+                $wasPending = true;
+            }
             $conversation['needs_reply'] = false;
 
             if ($label !== '') {
@@ -408,6 +440,10 @@ class WhatsAppInboxPage extends Page
 
             return $conversation;
         }, $this->conversations);
+
+        if ($wasPending && isset($this->summaryCounts['pending']) && $this->summaryCounts['pending'] > 0) {
+            $this->summaryCounts['pending']--;
+        }
     }
 
     protected function conversationIsAllowed(string $phone, ?int $studentId): bool
@@ -450,7 +486,9 @@ class WhatsAppInboxPage extends Page
                     'listFilter' => $this->listFilter,
                     'pendingReplyCount' => $this->pendingReplyCount(),
                     'failedSendCount' => $this->failedSendCount(),
-                    'totalConversationCount' => count($this->scopedConversations()),
+                    'totalConversationCount' => isset($this->summaryCounts['total'])
+                        ? (int) $this->summaryCounts['total']
+                        : count($this->scopedConversations()),
                     'leadsOnly' => $this->contactKind() === WhatsAppContactKind::Lead->value,
                     'leadStatusFilter' => $this->leadStatusFilter,
                     'leadStatusCounts' => $this->contactKind() === WhatsAppContactKind::Lead->value
