@@ -67,6 +67,14 @@ class AskCrmService
             $contextStudentId = null;
         }
 
+        if ($this->gemini->isEnabled()) {
+            $toolReply = $this->tryToolAgentReply($user, $question, $history, $contextStudent);
+
+            if ($toolReply !== null) {
+                return $toolReply;
+            }
+        }
+
         [$intent, $name, $useContextStudent] = $this->resolveIntentAndName(
             $question,
             $history,
@@ -2172,6 +2180,77 @@ class AskCrmService
         }
 
         return array_values(array_unique(array_slice($chips, 0, 4)));
+    }
+
+    /**
+     * @param  list<array{role: string, text: string}>  $history
+     * @return array{reply: string, intent: string, student_id: ?int, student_name: ?string, clear_context: bool, suggestions: list<string>}|null
+     */
+    protected function tryToolAgentReply(User $user, string $question, array $history, ?Student $contextStudent): ?array
+    {
+        $runner = app(TaskBookAiToolRunner::class);
+        $declarations = $runner->toolDeclarations($user);
+        $persona = $this->rolePersona($user);
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $contextLine = $contextStudent
+            ? "Current conversation student: {$contextStudent->name} (ID {$contextStudent->id})."
+            : 'No student selected yet.';
+
+        $systemPrompt = <<<PROMPT
+You are TaskBook AI ({$persona['badge']}) inside a school/coaching CRM.
+Today is {$today}. Yesterday was {$yesterday}. {$contextLine}
+
+Rules:
+- ALWAYS call the provided CRM tools to fetch real numbers, students, attendance, fees, homework, or leads. NEVER guess or invent data.
+- Understand both English and Hinglish.
+- Be concise, helpful, and use **bold** for key figures.
+- If a tool says access is restricted or no permission, explain politely.
+PROMPT;
+
+        $activeStudentId = $contextStudent?->id;
+        $activeStudentName = $contextStudent?->name;
+
+        $reply = $this->gemini->runWithTools(
+            $systemPrompt,
+            $question,
+            $history,
+            $declarations,
+            function (string $fnName, array $args) use ($runner, $user, &$activeStudentId, &$activeStudentName): array {
+                $res = $runner->execute($user, $fnName, $args);
+
+                if ($fnName === 'lookup_student' && ($res['found'] ?? false)) {
+                    $activeStudentId = (int) data_get($res, 'snapshot.student.id', $activeStudentId);
+                    $activeStudentName = (string) data_get($res, 'snapshot.student.name', $activeStudentName);
+                }
+
+                return $res;
+            },
+            $user,
+            $contextStudent,
+        );
+
+        if ($reply === null) {
+            return null;
+        }
+
+        $trimmed = trim($reply);
+        if (str_starts_with($trimmed, '{')) {
+            $maybeJson = json_decode($trimmed, true);
+            if (is_array($maybeJson) && isset($maybeJson['intent'])) {
+                return null;
+            }
+        }
+
+        $activeStudent = $activeStudentId ? Student::query()->find($activeStudentId) : null;
+
+        return $this->result(
+            AskCrmIntent::StudentProfile,
+            $trimmed,
+            $activeStudentId,
+            $activeStudentName,
+            suggestions: $this->smartSuggestions($user, AskCrmIntent::StudentProfile, $activeStudent, $question),
+        );
     }
 
     /**

@@ -95,4 +95,72 @@ class TaskBookAiPortalTest extends TestCase
             strtolower((string) app(\App\Services\AskCrmService::class)->extractStudentName('can you tell me about aarav bindal attendance')),
         );
     }
+
+    public function test_gemini_tool_calling_and_usage_logging_work_end_to_end(): void
+    {
+        config([
+            'ask_crm.use_ai' => true,
+            'ask_crm.gemini_api_key' => 'test-key-123',
+            'ask_crm.gemini_model' => 'gemini-2.0-flash',
+        ]);
+
+        Role::findOrCreate(RoleName::SuperAdmin->value);
+        $admin = User::factory()->create(['is_active' => true, 'name' => 'Admin Tester']);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://generativelanguage.googleapis.com/*' => \Illuminate\Support\Facades\Http::sequence()
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'functionCall' => [
+                                    'name' => 'fee_report',
+                                    'args' => ['date_from' => now()->toDateString(), 'date_to' => now()->toDateString()],
+                                ],
+                            ]],
+                        ],
+                    ]],
+                    'usageMetadata' => [
+                        'promptTokenCount' => 400,
+                        'candidatesTokenCount' => 30,
+                        'totalTokenCount' => 430,
+                    ],
+                ], 200)
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => 'Today’s fee collection is **₹0.00** across 0 receipts.',
+                            ]],
+                        ],
+                    ]],
+                    'usageMetadata' => [
+                        'promptTokenCount' => 520,
+                        'candidatesTokenCount' => 25,
+                        'totalTokenCount' => 545,
+                    ],
+                ], 200),
+        ]);
+
+        $reply = app(\App\Services\AskCrmService::class)->ask($admin, 'How much fee was collected today?');
+
+        $this->assertStringContainsString('₹0.00', $reply['reply']);
+        $this->assertSame(2, \App\Models\AiUsageLog::query()->count());
+        $this->assertSame(975, (int) \App\Models\AiUsageLog::query()->sum('total_tokens'));
+    }
+
+    public function test_super_admin_can_open_taskbook_ai_usage_settings_page(): void
+    {
+        Role::findOrCreate(RoleName::SuperAdmin->value);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RoleName::SuperAdmin->value);
+
+        $this->actingAs($admin);
+
+        \Livewire\Livewire::test(\App\Filament\Pages\TaskBookAiSettingsPage::class)
+            ->assertOk()
+            ->assertSee('Gemini AI Engine')
+            ->assertSee('Recent AI Usage Log');
+    }
 }

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\AskCrmIntent;
+use App\Models\Student;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -104,7 +106,7 @@ PROMPT;
         $prompt .= "\n\nLatest user message: ".$question;
         $prompt .= "\n\nWrite the assistant reply (plain text, no JSON):";
 
-        return $this->requestText($prompt, temperature: 0.35);
+        return $this->requestText($prompt, temperature: 0.35, operation: 'compose_reply', question: $question);
     }
 
     /**
@@ -148,7 +150,7 @@ PROMPT;
         $prompt .= "\n\nLatest parent message: ".$question;
         $prompt .= "\n\nWrite the assistant reply (plain text, no JSON):";
 
-        return $this->requestText($prompt, temperature: 0.35);
+        return $this->requestText($prompt, temperature: 0.35, operation: 'parent_reply', question: $question);
     }
 
     /**
@@ -260,8 +262,15 @@ PROMPT;
         return is_array($decoded) ? $decoded : null;
     }
 
-    protected function requestText(string $prompt, float $temperature = 0.2, bool $jsonMode = false): ?string
-    {
+    protected function requestText(
+        string $prompt,
+        float $temperature = 0.2,
+        bool $jsonMode = false,
+        string $operation = 'chat',
+        ?User $user = null,
+        ?Student $student = null,
+        ?string $question = null,
+    ): ?string {
         $model = (string) config('ask_crm.gemini_model', 'gemini-2.0-flash');
         $apiKey = (string) config('ask_crm.gemini_api_key');
         $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
@@ -298,7 +307,20 @@ PROMPT;
                 return null;
             }
 
-            $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
+            $json = $response->json();
+
+            if (is_array($json['usageMetadata'] ?? null)) {
+                app(AiUsageLogger::class)->recordFromGeminiResponse(
+                    $json['usageMetadata'],
+                    $model,
+                    $operation,
+                    $user,
+                    $student,
+                    $question,
+                );
+            }
+
+            $text = data_get($json, 'candidates.0.content.parts.0.text');
 
             if (! is_string($text) || trim($text) === '') {
                 return null;
@@ -312,6 +334,122 @@ PROMPT;
 
             return null;
         }
+    }
+
+    /**
+     * Native Gemini Function Calling agent loop (up to 4 tool hops).
+     *
+     * @param  list<array{role: string, text: string}>  $history
+     * @param  list<array<string, mixed>>  $toolDeclarations
+     * @param  callable(string, array<string, mixed>): array<string, mixed>  $toolExecutor
+     */
+    public function runWithTools(
+        string $systemPrompt,
+        string $question,
+        array $history,
+        array $toolDeclarations,
+        callable $toolExecutor,
+        ?User $user = null,
+        ?Student $student = null,
+    ): ?string {
+        if (! $this->isEnabled() || $toolDeclarations === []) {
+            return null;
+        }
+
+        $model = (string) config('ask_crm.gemini_model', 'gemini-2.0-flash');
+        $apiKey = (string) config('ask_crm.gemini_api_key');
+        $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent';
+
+        $contents = [];
+        foreach (array_slice($history, -8) as $item) {
+            $text = trim((string) ($item['text'] ?? ''));
+            if ($text === '') {
+                continue;
+            }
+            $contents[] = [
+                'role' => ($item['role'] ?? '') === 'user' ? 'user' : 'model',
+                'parts' => [['text' => $text]],
+            ];
+        }
+        $contents[] = [
+            'role' => 'user',
+            'parts' => [['text' => $question]],
+        ];
+
+        for ($hop = 0; $hop < 4; $hop++) {
+            try {
+                $response = Http::timeout($timeout)
+                    ->acceptJson()
+                    ->withQueryParameters(['key' => $apiKey])
+                    ->post($url, [
+                        'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+                        'contents' => $contents,
+                        'tools' => [['functionDeclarations' => $toolDeclarations]],
+                        'generationConfig' => ['temperature' => 0.25],
+                    ]);
+
+                if (! $response->successful()) {
+                    return null;
+                }
+
+                $json = $response->json();
+
+                if (is_array($json['usageMetadata'] ?? null)) {
+                    app(AiUsageLogger::class)->recordFromGeminiResponse(
+                        $json['usageMetadata'],
+                        $model,
+                        'tool_agent',
+                        $user,
+                        $student,
+                        $hop === 0 ? $question : null,
+                    );
+                }
+
+                $parts = data_get($json, 'candidates.0.content.parts', []);
+                if (! is_array($parts) || $parts === []) {
+                    return null;
+                }
+
+                $functionCalls = array_values(array_filter(
+                    $parts,
+                    fn (mixed $part): bool => is_array($part) && isset($part['functionCall']['name']),
+                ));
+
+                if ($functionCalls === []) {
+                    $text = collect($parts)
+                        ->pluck('text')
+                        ->filter(fn ($t): bool => is_string($t) && trim($t) !== '')
+                        ->implode("\n");
+
+                    return trim($text) !== '' ? trim($text) : null;
+                }
+
+                $contents[] = ['role' => 'model', 'parts' => $parts];
+                $responseParts = [];
+
+                foreach ($functionCalls as $call) {
+                    $fnName = (string) $call['functionCall']['name'];
+                    $fnArgs = is_array($call['functionCall']['args'] ?? null) ? $call['functionCall']['args'] : [];
+                    $toolResult = $toolExecutor($fnName, $fnArgs);
+
+                    $responseParts[] = [
+                        'functionResponse' => [
+                            'name' => $fnName,
+                            'response' => ['result' => $toolResult],
+                        ],
+                    ];
+                }
+
+                $contents[] = ['role' => 'user', 'parts' => $responseParts];
+            } catch (\Throwable $exception) {
+                Log::warning('TaskBook AI tool loop failed', ['message' => $exception->getMessage()]);
+
+                return null;
+            }
+        }
+
+        return null;
     }
 
     protected function mapIntent(mixed $value): ?AskCrmIntent
