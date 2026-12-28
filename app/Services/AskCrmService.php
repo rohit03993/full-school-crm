@@ -1002,7 +1002,7 @@ class AskCrmService
      */
     protected function resolveStudent(string $name, ?User $user = null): array
     {
-        $search = $this->students->search($user, $name);
+        $search = $this->students->search(null, $name, viewer: $user);
 
         if ($search['outcome'] !== StudentSearchService::OUTCOME_NOT_FOUND) {
             return $search;

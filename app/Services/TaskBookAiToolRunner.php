@@ -142,7 +142,18 @@ class TaskBookAiToolRunner
             return ['found' => false, 'reason' => 'Empty query'];
         }
 
-        $result = $this->students->search($user, $query);
+        $digits = preg_replace('/\D+/', '', $query) ?? '';
+        $isMobile = strlen($digits) === 10 || (strlen($digits) === 12 && str_starts_with($digits, '91'));
+
+        if ($isMobile) {
+            $result = $this->students->search($digits, null, viewer: $user);
+        } else {
+            $result = $this->students->search(null, $query, viewer: $user);
+
+            if ($result['outcome'] === StudentSearchService::OUTCOME_NOT_FOUND && ! str_contains($query, ' ')) {
+                $result = $this->students->search(null, null, enrollment: $query, viewer: $user);
+            }
+        }
 
         if ($result['outcome'] === StudentSearchService::OUTCOME_NOT_FOUND) {
             return ['found' => false, 'query' => $query];

@@ -154,6 +154,20 @@ class TaskBookAiPortalTest extends TestCase
         $runner = app(\App\Services\TaskBookAiToolRunner::class);
         $this->assertArrayHasKey('classes', $runner->execute($admin, 'attendance_report', ['date' => now()->toDateString()]));
         $this->assertArrayHasKey('assignments', $runner->execute($admin, 'homework_report', ['date' => now()->toDateString()]));
+
+        Student::query()->create([
+            'name' => 'Aarav Bindal',
+            'mobile' => '9876501234',
+            'status' => StudentStatus::Enrolled,
+        ]);
+
+        $byName = $runner->execute($admin, 'lookup_student', ['query' => 'Aarav Bindal']);
+        $this->assertTrue($byName['found']);
+        $this->assertSame('Aarav Bindal', $byName['snapshot']['student']['name']);
+
+        $byMobile = $runner->execute($admin, 'lookup_student', ['query' => '9876501234']);
+        $this->assertTrue($byMobile['found']);
+        $this->assertSame('Aarav Bindal', $byMobile['snapshot']['student']['name']);
     }
 
     public function test_super_admin_can_open_taskbook_ai_usage_settings_page(): void
