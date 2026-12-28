@@ -4,12 +4,13 @@
     x-data="{
         isOpen: @entangle('open'),
         pendingQuestion: '',
-        copiedIndex: null,
         listening: false,
+        micHint: '',
         supportsVoice: typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window),
         startVoice() {
             const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (! SR || this.listening) return;
+            this.micHint = '';
             const rec = new SR();
             rec.lang = 'en-IN';
             rec.interimResults = false;
@@ -22,9 +23,15 @@
                     $refs.widgetForm?.requestSubmit();
                 }
             };
-            rec.onerror = () => { this.listening = false; };
+            rec.onerror = (e) => {
+                this.listening = false;
+                if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+                    this.micHint = 'Allow microphone access in your browser bar to use voice.';
+                    setTimeout(() => { this.micHint = ''; }, 3500);
+                }
+            };
             rec.onend = () => { this.listening = false; };
-            rec.start();
+            try { rec.start(); } catch (_) { this.listening = false; }
         },
         toggleInstant() {
             this.isOpen = ! this.isOpen;
@@ -51,31 +58,34 @@
         class="crm-ask__panel"
     >
         {{-- Header --}}
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.8rem 0.95rem;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;">
-            <div style="display:flex;align-items:center;gap:0.6rem;min-width:0;">
-                <div style="position:relative;display:flex;align-items:center;justify-content:center;width:2.1rem;height:2.1rem;border-radius:0.75rem;background:rgba(255,255,255,0.22);font-size:1rem;flex-shrink:0;">
-                    <span>✨</span>
-                    <span style="position:absolute;bottom:-1px;right:-1px;width:8px;height:8px;border-radius:999px;background:#34d399;border:2px solid #f59e0b;"></span>
+        <div class="flex items-center justify-between gap-2 bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 px-4 py-3 text-white">
+            <div class="flex min-w-0 items-center gap-2.5">
+                <div class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                        <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" opacity=".85"/>
+                    </svg>
+                    <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-900 bg-emerald-400"></span>
                 </div>
-                <div style="min-width:0;">
-                    <p style="margin:0;font-size:0.875rem;font-weight:700;letter-spacing:-0.01em;">TaskBook AI</p>
-                    <p style="margin:0;font-size:0.7rem;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-bold tracking-tight text-white">TaskBook AI</p>
+                    <p class="truncate text-[11px] text-slate-300">
                         @if ($lastStudentName)
-                            Focused: {{ $lastStudentName }}
+                            Focused: <span class="font-semibold text-amber-300">{{ $lastStudentName }}</span>
                         @else
-                            Online · Ready to help
+                            Online · Smart CRM Assistant
                         @endif
                     </p>
                 </div>
             </div>
-            <div style="display:flex;align-items:center;gap:0.25rem;flex-shrink:0;">
+            <div class="flex shrink-0 items-center gap-1">
                 @if ($lastStudentName)
                     <button
                         type="button"
                         wire:click="clearStudentContext"
                         wire:loading.attr="disabled"
                         wire:target="clearStudentContext"
-                        style="border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.15);color:#fff;padding:0.22rem 0.45rem;border-radius:999px;font-size:0.65rem;font-weight:700;cursor:pointer;"
+                        class="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/20"
                         title="Switch student"
                     >
                         Switch
@@ -87,7 +97,7 @@
                         wire:click="clearChat"
                         wire:loading.attr="disabled"
                         wire:target="clearChat"
-                        style="border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.15);color:#fff;padding:0.22rem 0.45rem;border-radius:999px;font-size:0.65rem;font-weight:700;cursor:pointer;"
+                        class="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/20"
                         title="Start a new chat"
                     >
                         New
@@ -96,21 +106,21 @@
                 <button
                     type="button"
                     x-on:click="isOpen = false"
-                    style="border:0;background:rgba(255,255,255,.15);color:#fff;width:1.65rem;height:1.65rem;border-radius:0.5rem;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.85rem;font-weight:700;"
+                    class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
                     title="Minimize"
                     aria-label="Minimize TaskBook AI"
                 >
-                    −
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" d="M5 12h14"/></svg>
                 </button>
                 <button
                     type="button"
                     wire:click="close"
                     x-on:click="isOpen = false"
-                    style="border:0;background:rgba(255,255,255,.15);color:#fff;width:1.65rem;height:1.65rem;border-radius:0.5rem;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.75rem;"
+                    class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-200"
                     title="End chat session"
                     aria-label="End chat and close session"
                 >
-                    ✕
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
         </div>
@@ -119,7 +129,7 @@
         <div
             id="ask-crm-messages"
             x-on:ask-crm-scroll-bottom.window="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
-            style="flex:1;overflow-y:auto;padding:0.85rem;display:flex;flex-direction:column;gap:0.65rem;background:linear-gradient(180deg,#f8fafc,#f1f5f9);"
+            class="flex flex-1 flex-col gap-2.5 overflow-y-auto bg-slate-50 p-3.5 dark:bg-slate-950"
         >
             @foreach ($messages as $index => $item)
                 @php
@@ -129,20 +139,28 @@
                 @endphp
                 <div
                     wire:key="ask-crm-w-msg-{{ $index }}"
-                    style="display:flex;align-items:flex-end;gap:0.4rem;justify-content:{{ $isUser ? 'flex-end' : 'flex-start' }};"
+                    class="flex items-end gap-2 {{ $isUser ? 'justify-end' : 'justify-start' }}"
                 >
                     @unless ($isUser)
-                        <span style="width:1.5rem;height:1.5rem;border-radius:0.55rem;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:0.65rem;flex-shrink:0;">✨</span>
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                            </svg>
+                        </span>
                     @endunless
-                    <div style="max-width:85%;border-radius:1rem;{{ $isUser ? 'border-bottom-right-radius:0.25rem;' : 'border-bottom-left-radius:0.25rem;' }}padding:0.6rem 0.8rem;font-size:0.8125rem;line-height:1.45;white-space:normal;background:{{ $isUser ? 'linear-gradient(135deg,#f59e0b,#d97706)' : '#fff' }};color:{{ $isUser ? '#fff' : '#0f172a' }};border:{{ $isUser ? '0' : '1px solid #e2e8f0' }};box-shadow:0 1px 2px rgba(15,23,42,0.05);">
+                    <div @class([
+                        'max-w-[84%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-xs',
+                        'rounded-br-sm bg-gradient-to-br from-amber-500 to-orange-500 font-medium text-white' => $isUser,
+                        'rounded-bl-sm border border-slate-200/90 bg-white text-slate-800 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100' => ! $isUser,
+                    ])>
                         @foreach ($chunks as $chunk)
                             @if (preg_match('/^\[(.+)\]\((.+)\)$/', $chunk, $link) && preg_match('#^(/|https?://)#i', trim($link[2])))
-                                <a href="{{ trim($link[2]) }}" target="_blank" rel="noopener noreferrer" style="color:{{ $isUser ? '#fff' : '#b45309' }};font-weight:700;text-decoration:underline;">{{ $link[1] }}</a>
+                                <a href="{{ trim($link[2]) }}" target="_blank" rel="noopener noreferrer" class="font-bold underline {{ $isUser ? 'text-white' : 'text-amber-700 dark:text-amber-300' }}">{{ $link[1] }}</a>
                             @else
                                 @php
                                     $part = e($chunk);
                                     $part = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $part) ?? $part;
-                                    $part = preg_replace('/`([^`\n]+)`/', '<code style="background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:0.75rem;font-weight:600;color:#0f172a;">$1</code>', $part) ?? $part;
+                                    $part = preg_replace('/`([^`\n]+)`/', '<code class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 dark:bg-slate-800 dark:text-amber-200">$1</code>', $part) ?? $part;
                                     $part = nl2br($part);
                                 @endphp
                                 {!! $part !!}
@@ -153,14 +171,19 @@
             @endforeach
 
             <template x-if="pendingQuestion !== ''">
-                <div style="display:flex;justify-content:flex-end;">
-                    <div style="max-width:85%;border-radius:1rem;border-bottom-right-radius:0.25rem;padding:0.6rem 0.8rem;font-size:0.8125rem;line-height:1.45;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;box-shadow:0 1px 2px rgba(15,23,42,0.05);" x-text="pendingQuestion"></div>
+                <div class="flex justify-end">
+                    <div class="max-w-[84%] rounded-2xl rounded-br-sm bg-gradient-to-br from-amber-500 to-orange-500 px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-white shadow-xs" x-text="pendingQuestion"></div>
                 </div>
             </template>
 
-            <div wire:loading wire:target="send,askExample" style="display:flex;align-items:flex-end;gap:0.4rem;justify-content:flex-start;">
-                <span style="width:1.5rem;height:1.5rem;border-radius:0.55rem;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:0.65rem;flex-shrink:0;">✨</span>
-                <div style="border-radius:1rem;border-bottom-left-radius:0.25rem;padding:0.6rem 0.85rem;font-size:0.8125rem;background:#fff;border:1px solid #e2e8f0;color:#64748b;display:flex;align-items:center;gap:4px;">
+            {{-- Use wire:loading.flex (no inline display:flex!) so it stays hidden when idle --}}
+            <div wire:loading.flex wire:target="send,askExample" class="items-end gap-2">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                    </svg>
+                </span>
+                <div class="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-slate-200/90 bg-white px-3.5 py-3 shadow-xs dark:border-white/10 dark:bg-slate-900">
                     <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500 [animation-delay:-0.3s]"></span>
                     <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500 [animation-delay:-0.15s]"></span>
                     <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-amber-500"></span>
@@ -169,17 +192,21 @@
         </div>
 
         {{-- Quick chips & Composer --}}
-        <div style="border-top:1px solid #e2e8f0;padding:0.65rem 0.75rem;background:#fff;">
-            <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.5rem;">
-                <button type="button" wire:click="askExample('Tell me about my tasks')" wire:loading.attr="disabled" wire:target="send,askExample" style="border:1px solid #fde68a;border-radius:999px;background:#fffbeb;color:#92400e;padding:0.2rem 0.55rem;font-size:0.65rem;font-weight:700;cursor:pointer;">My tasks</button>
-                <button type="button" wire:click="askExample('Attendance summary yesterday')" wire:loading.attr="disabled" wire:target="send,askExample" style="border:1px solid #fde68a;border-radius:999px;background:#fffbeb;color:#92400e;padding:0.2rem 0.55rem;font-size:0.65rem;font-weight:700;cursor:pointer;">Attendance</button>
+        <div class="border-t border-slate-200/80 bg-white p-3 dark:border-white/10 dark:bg-slate-900">
+            <template x-if="micHint !== ''">
+                <p class="mb-2 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700" x-text="micHint"></p>
+            </template>
+
+            <div class="mb-2 flex flex-wrap gap-1.5">
+                <button type="button" wire:click="askExample('Tell me about my tasks')" wire:loading.attr="disabled" wire:target="send,askExample" class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100">My tasks</button>
+                <button type="button" wire:click="askExample('Attendance summary yesterday')" wire:loading.attr="disabled" wire:target="send,askExample" class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100">Attendance</button>
                 @if ($canAskFees)
-                    <button type="button" wire:click="askExample('How much fee was collected today?')" wire:loading.attr="disabled" wire:target="send,askExample" style="border:1px solid #e2e8f0;border-radius:999px;background:#f8fafc;color:#334155;padding:0.2rem 0.55rem;font-size:0.65rem;font-weight:700;cursor:pointer;">Fees</button>
+                    <button type="button" wire:click="askExample('How much fee was collected today?')" wire:loading.attr="disabled" wire:target="send,askExample" class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">Fees</button>
                 @endif
                 @if ($canAskHomework)
-                    <button type="button" wire:click="askExample('Pending homework today')" wire:loading.attr="disabled" wire:target="send,askExample" style="border:1px solid #e2e8f0;border-radius:999px;background:#f8fafc;color:#334155;padding:0.2rem 0.55rem;font-size:0.65rem;font-weight:700;cursor:pointer;">Homework</button>
+                    <button type="button" wire:click="askExample('Pending homework today')" wire:loading.attr="disabled" wire:target="send,askExample" class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">Homework</button>
                 @endif
-                <button type="button" wire:click="askExample('Show recent exams and top scorers')" wire:loading.attr="disabled" wire:target="send,askExample" style="border:1px solid #e2e8f0;border-radius:999px;background:#f8fafc;color:#334155;padding:0.2rem 0.55rem;font-size:0.65rem;font-weight:700;cursor:pointer;">Exams</button>
+                <button type="button" wire:click="askExample('Show recent exams and top scorers')" wire:loading.attr="disabled" wire:target="send,askExample" class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50">Exams</button>
             </div>
 
             <form
@@ -192,39 +219,47 @@
                     $wire.set('message', q, false);
                     $wire.send().finally(() => { pendingQuestion = ''; });
                 "
-                style="display:flex;align-items:center;gap:0.4rem;border:1px solid #e2e8f0;border-radius:1rem;padding:0.25rem 0.25rem 0.25rem 0.65rem;background:#f8fafc;"
+                class="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1 transition focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/20 dark:border-white/10 dark:bg-slate-800"
             >
                 <input
                     x-ref="widgetInput"
                     type="text"
                     placeholder="Ask TaskBook AI anything…"
                     autocomplete="off"
-                    style="flex:1;min-width:0;border:0;background:transparent;padding:0.4rem 0.25rem;font-size:0.85rem;color:#0f172a;outline:none;"
+                    class="min-w-0 flex-1 border-0 bg-transparent px-2.5 py-1.5 text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-0 dark:text-white"
                 />
                 <button
                     type="button"
                     x-show="supportsVoice"
                     x-on:click="startVoice()"
                     :title="listening ? 'Listening…' : 'Speak your question'"
-                    :style="listening ? 'height:2.1rem;width:2.1rem;border:0;border-radius:0.75rem;background:#ef4444;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.9rem;' : 'height:2.1rem;width:2.1rem;border:0;border-radius:0.75rem;background:transparent;color:#64748b;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.95rem;'"
+                    :class="listening ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-300'"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition"
                     aria-label="Voice input"
                 >
-                    🎙️
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                        <line x1="12" y1="19" x2="12" y2="23"/>
+                        <line x1="8" y1="23" x2="16" y2="23"/>
+                    </svg>
                 </button>
                 <button
                     type="submit"
                     wire:loading.attr="disabled"
                     wire:target="send,askExample"
-                    style="height:2.15rem;width:2.15rem;border:0;border-radius:0.75rem;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs transition hover:opacity-95 disabled:opacity-60"
                     aria-label="Send"
                 >
-                    ↑
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7"/>
+                    </svg>
                 </button>
             </form>
         </div>
     </div>
 
-    {{-- Compact round FAB on desktop; opens instantly on click --}}
+    {{-- Aesthetic circular AI launcher tucked in bottom-right --}}
     <button
         type="button"
         x-on:click="toggleInstant()"
@@ -232,8 +267,13 @@
         :title="isOpen ? 'Minimize TaskBook AI' : 'TaskBook AI'"
         :aria-label="isOpen ? 'Minimize TaskBook AI' : 'Open TaskBook AI'"
     >
-        <span x-show="!isOpen" aria-hidden="true" style="font-size:1.1rem;line-height:1;">✨</span>
-        <span x-show="isOpen" x-cloak aria-hidden="true" style="font-size:0.95rem;line-height:1;">✕</span>
-        <span x-show="!isOpen" style="position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:999px;background:#34d399;border:2px solid #fff;"></span>
+        <svg x-show="!isOpen" class="h-5 w-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+            <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" opacity=".9"/>
+        </svg>
+        <svg x-show="isOpen" x-cloak class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+        <span x-show="!isOpen" class="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-900 bg-emerald-400"></span>
     </button>
 </div>

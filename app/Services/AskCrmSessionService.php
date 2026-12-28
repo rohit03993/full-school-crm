@@ -72,16 +72,7 @@ class AskCrmSessionService
         return [
             [
                 'role' => 'assistant',
-                'text' => "Hi — I’m TaskBook AI, your staff helper.\n\n"
-                    ."Ask about **your work** (calls, meetings, cases) or **any student** (homework, fees, attendance).\n\n"
-                    ."Tips:\n"
-                    ."• tell me about my tasks\n"
-                    ."• who is absent in my batch today?\n"
-                    ."• Include a student name — e.g. can you tell me about Aarav Bindal attendance\n"
-                    ."• Ask “whatsapp message for parent” to get copy-paste text for parents\n"
-                    ."• Follow up on the same student — e.g. what about 9 Aug 2026?\n"
-                    ."• Use **Switch student** or say “ask about someone else” to switch\n"
-                    .'• Use **Clear chat** to start a fresh conversation',
+                'text' => "Hi! I’m **TaskBook AI**.\nAsk about any student’s attendance, fees, exam marks, homework, or your daily tasks.",
             ],
         ];
     }

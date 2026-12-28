@@ -220,24 +220,28 @@
                 x-transition:leave-end="opacity-0 translate-y-2 scale-95"
                 class="mb-2.5 flex h-[29rem] w-[min(22.5rem,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl"
             >
-                <div class="flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-white">
+                <div class="flex items-center justify-between bg-gradient-to-r from-slate-900 to-slate-800 px-4 py-3 text-white">
                     <div class="flex items-center gap-2.5">
-                        <div class="relative flex h-8 w-8 items-center justify-center rounded-xl bg-white/20 text-sm">
-                            <span>✨</span>
-                            <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-amber-500 bg-emerald-400"></span>
+                        <div class="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                            </svg>
+                            <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-900 bg-emerald-400"></span>
                         </div>
                         <div>
                             <p class="text-sm font-bold leading-tight">TaskBook AI</p>
-                            <p class="text-[11px] text-amber-50">Attendance, homework, marks &amp; fees</p>
+                            <p class="text-[11px] text-slate-300">Attendance, homework, marks &amp; fees</p>
                         </div>
                     </div>
-                    <button type="button" x-on:click="open = false" class="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-xs text-white transition hover:bg-white/25" aria-label="Close TaskBook AI">✕</button>
+                    <button type="button" x-on:click="open = false" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white" aria-label="Close TaskBook AI">✕</button>
                 </div>
 
                 <div x-ref="list" class="flex-1 space-y-2.5 overflow-y-auto bg-gradient-to-b from-slate-50 to-slate-100/70 p-3.5 text-xs">
                     <template x-for="(m, i) in messages" :key="i">
                         <div :class="m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5 justify-start'">
-                            <span x-show="m.role !== 'user'" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-[10px] text-white">✨</span>
+                            <span x-show="m.role !== 'user'" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white">
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/></svg>
+                            </span>
                             <div
                                 :class="m.role === 'user'
                                     ? 'max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-gradient-to-br from-amber-500 to-amber-600 px-3 py-2 font-medium text-white shadow-xs'
@@ -274,10 +278,12 @@
                             x-show="supportsVoice"
                             x-on:click="startVoice()"
                             :class="listening ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-200/70'"
-                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-sm transition"
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl transition"
                             title="Speak your question"
                             aria-label="Voice input"
-                        >🎙️</button>
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+                        </button>
                         <button type="submit" :disabled="sending" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-xs font-bold text-white shadow-xs transition hover:opacity-95 disabled:opacity-50" aria-label="Send">↑</button>
                     </form>
                 </div>
@@ -286,13 +292,18 @@
             <button
                 type="button"
                 x-on:click="open = ! open"
-                class="relative ms-auto flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-500 text-base text-white shadow-lg shadow-amber-500/40 transition hover:scale-105 active:scale-95"
+                class="relative ms-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/40 bg-slate-900 text-white shadow-xl ring-2 ring-amber-400/25 transition hover:scale-105 hover:bg-slate-800 active:scale-95"
                 title="TaskBook AI"
                 aria-label="TaskBook AI"
             >
-                <span x-show="!open">✨</span>
-                <span x-show="open" x-cloak class="text-sm font-bold">✕</span>
-                <span x-show="!open" class="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400"></span>
+                <svg x-show="!open" class="h-5 w-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                    <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" opacity=".9"/>
+                </svg>
+                <svg x-show="open" x-cloak class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+                <span x-show="!open" class="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-900 bg-emerald-400"></span>
             </button>
         </div>
     @endif

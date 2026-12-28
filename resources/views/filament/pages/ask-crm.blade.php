@@ -29,24 +29,27 @@
         x-on:ask-crm-done.window="pendingQuestion = ''"
     >
         {{-- Chatbot Header --}}
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/20 bg-gradient-to-r from-amber-500 via-amber-500 to-orange-500 px-5 py-3.5 text-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 px-5 py-3.5 text-white">
             <div class="flex items-center gap-3">
-                <div class="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-lg shadow-inner backdrop-blur-xs">
-                    <span>✨</span>
-                    <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-amber-500 bg-emerald-400" title="Online"></span>
+                <div class="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                        <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" opacity=".85"/>
+                    </svg>
+                    <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-slate-900 bg-emerald-400" title="Online"></span>
                 </div>
                 <div>
                     <div class="flex items-center gap-2">
                         <h2 class="text-sm font-bold tracking-tight text-white">TaskBook AI</h2>
-                        <span class="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">{{ $roleBadge ?? 'Staff Mode' }}</span>
+                        <span class="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/30">{{ $roleBadge ?? 'Staff Mode' }}</span>
                     </div>
-                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-amber-50">
+                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
                         @if ($lastStudentName)
-                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-300"></span>
-                            <span>Chatting about <strong class="text-white">{{ $lastStudentName }}</strong></span>
+                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                            <span>Chatting about <strong class="text-amber-300">{{ $lastStudentName }}</strong></span>
                         @else
-                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-300"></span>
-                            <span>Ready · Scoped to your assigned classes &amp; permissions</span>
+                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                            <span>Online · Scoped to your assigned classes &amp; permissions</span>
                         @endif
                     </p>
                 </div>
@@ -98,8 +101,10 @@
 
                 <div class="group flex items-end gap-2.5 {{ $isUser ? 'justify-end' : 'justify-start' }}">
                     @unless ($isUser)
-                        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-xs text-white shadow-xs">
-                            ✨
+                        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                            </svg>
                         </div>
                     @endunless
 
@@ -162,9 +167,11 @@
             </template>
 
             {{-- Animated 3-dot Chatbot Typing Indicator --}}
-            <div wire:loading wire:target="send,askExample" class="flex items-end justify-start gap-2.5">
-                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-xs text-white shadow-xs">
-                    ✨
+            <div wire:loading.flex wire:target="send,askExample" class="items-end gap-2.5">
+                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/>
+                    </svg>
                 </div>
                 <div class="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-slate-200/90 bg-white px-4 py-3.5 shadow-xs dark:border-white/10 dark:bg-slate-900">
                     <span class="h-2 w-2 animate-bounce rounded-full bg-amber-500 [animation-delay:-0.3s]"></span>
@@ -214,10 +221,15 @@
                     x-on:click="startVoice()"
                     :title="listening ? 'Listening…' : 'Speak your question'"
                     :class="listening ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700'"
-                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base transition"
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition"
                     aria-label="Voice input"
                 >
-                    🎙️
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                        <line x1="12" y1="19" x2="12" y2="23"/>
+                        <line x1="8" y1="23" x2="16" y2="23"/>
+                    </svg>
                 </button>
                 <button
                     type="submit"

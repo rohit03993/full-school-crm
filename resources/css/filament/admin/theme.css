@@ -2856,9 +2856,8 @@
     }
 
     .crm-ask__launcher {
-        @apply pointer-events-auto relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-0 text-base font-bold text-white transition-transform duration-150 hover:scale-105 active:scale-95;
-        background: linear-gradient(135deg, #f59e0b, #ea580c);
-        box-shadow: 0 8px 20px rgb(245 158 11 / 0.42);
+        @apply pointer-events-auto relative inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-amber-400/40 bg-slate-900 text-white transition-all duration-200 hover:scale-105 hover:bg-slate-800 active:scale-95;
+        box-shadow: 0 12px 28px -6px rgb(15 23 42 / 0.45), 0 0 0 3px rgb(245 158 11 / 0.22);
     }
 
     @media (max-width: 1023px) {
