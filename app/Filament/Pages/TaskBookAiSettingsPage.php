@@ -75,7 +75,7 @@ class TaskBookAiSettingsPage extends Page
             'aiEnabled' => $gemini->isEnabled(),
             'useAiFlag' => (bool) config('ask_crm.use_ai'),
             'hasApiKey' => filled(config('ask_crm.gemini_api_key')),
-            'model' => (string) config('ask_crm.gemini_model', 'gemini-2.0-flash'),
+            'model' => $gemini->resolvedModel(),
             'tableExists' => $tableExists,
             'today' => $today,
             'month' => $month,
@@ -87,7 +87,7 @@ class TaskBookAiSettingsPage extends Page
     public function testGeminiConnection(): void
     {
         $apiKey = (string) config('ask_crm.gemini_api_key');
-        $model = (string) config('ask_crm.gemini_model', 'gemini-2.0-flash');
+        $model = app(AskCrmGeminiService::class)->resolvedModel();
 
         if ($apiKey === '') {
             Notification::make()

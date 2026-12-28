@@ -271,7 +271,7 @@ PROMPT;
         ?Student $student = null,
         ?string $question = null,
     ): ?string {
-        $model = (string) config('ask_crm.gemini_model', 'gemini-2.0-flash');
+        $model = $this->resolvedModel();
         $apiKey = (string) config('ask_crm.gemini_api_key');
         $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
 
@@ -356,7 +356,7 @@ PROMPT;
             return null;
         }
 
-        $model = (string) config('ask_crm.gemini_model', 'gemini-2.0-flash');
+        $model = $this->resolvedModel();
         $apiKey = (string) config('ask_crm.gemini_api_key');
         $timeout = (int) config('ask_crm.gemini_timeout_seconds', 15);
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent';
@@ -450,6 +450,17 @@ PROMPT;
         }
 
         return null;
+    }
+
+    public function resolvedModel(): string
+    {
+        $model = trim((string) config('ask_crm.gemini_model', 'gemini-3.8-flash'));
+
+        if ($model === '' || in_array($model, ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-exp'], true)) {
+            return 'gemini-3.8-flash';
+        }
+
+        return $model;
     }
 
     protected function mapIntent(mixed $value): ?AskCrmIntent
