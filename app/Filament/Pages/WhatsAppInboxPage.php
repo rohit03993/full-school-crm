@@ -84,7 +84,7 @@ class WhatsAppInboxPage extends Page
     /** @var list<array<string, mixed>> */
     public array $conversations = [];
 
-    public int $chatLimit = 50;
+    public int $chatLimit = 80;
 
     public bool $hasMoreConversations = false;
 
@@ -128,13 +128,13 @@ class WhatsAppInboxPage extends Page
 
     public function updatedSearch(): void
     {
-        $this->chatLimit = 50;
+        $this->chatLimit = 80;
         $this->loadInbox();
     }
 
     public function loadMoreChats(): void
     {
-        $this->chatLimit = min(500, $this->chatLimit + 50);
+        $this->chatLimit = min(2000, $this->chatLimit + 100);
         $this->loadInbox();
     }
 
@@ -279,7 +279,7 @@ class WhatsAppInboxPage extends Page
                 : $this->chatLimit;
 
             $fetched = $service->recentConversations($this->search, $fetchCount + 1);
-            $this->hasMoreConversations = $fetched->count() > $fetchCount && $fetchCount < 500;
+            $this->hasMoreConversations = $fetched->count() > $fetchCount && $fetchCount < 2000;
             $this->conversations = $fetched
                 ->take($fetchCount)
                 ->map(fn (MetaWhatsAppConversation $conversation): array => $conversation->toArray())
