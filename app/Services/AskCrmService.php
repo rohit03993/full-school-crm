@@ -1459,8 +1459,16 @@ class AskCrmService
         $original = $this->stripParentWhatsAppPhrases($original);
         $original = preg_replace('/\s*(?:--|—|–)\s*/u', ' — ', $original) ?? $original;
 
-        // 1–4 name tokens; do not start with common English filler words.
-        $namePart = '(?!(?:what|whats|is|are|the|a|an|of|for|tell|me|how|much|show|give|get|please|today|this|month|fee|fees|homework|attendance|attendence|pending|balance|status|about|student|many|installment|installments|amount|ka|ki|ke|kitna|kitne)\b)([A-Za-z][A-Za-z.\']+(?:\s+[A-Za-z][A-Za-z.\']+){0,3})';
+        // 1–4 name tokens; do not start with common English/Hinglish filler words.
+        $namePart = '(?!(?:what|whats|is|are|the|a|an|of|for|tell|me|how|much|show|give|get|please|can|could|would|will|you|your|my|hi|hello|hey|dear|sir|madam|check|find|search|need|want|share|send|do|does|did|have|has|today|this|month|fee|fees|homework|attendance|attendence|pending|balance|status|about|student|many|installment|installments|amount|ka|ki|ke|kitna|kitne)\b)([A-Za-z][A-Za-z.\']+(?:\s+[A-Za-z][A-Za-z.\']+){0,3})';
+
+        // "can you tell me about aarav bindal attendance" / "about Priya Sharma"
+        if (preg_match('/\babout\s+'.$namePart.'(?:\s+(?:attendance|attendence|fee|fees|homework|pending|balance|status|marks|exam|exams|profile|details|today|this)|\s*[?.!]|$)/ui', $original, $matches)) {
+            $name = $this->cleanNameCandidate($matches[1]);
+            if (filled($name)) {
+                return $name;
+            }
+        }
 
         // "ABHINAV SINGH - homework for 9 aug 2026" / "AARJAV JAIN — how many installments..."
         if (preg_match('/^'.$namePart.'\s*(?:—|–|-|:)\s*/ui', $original, $matches)) {

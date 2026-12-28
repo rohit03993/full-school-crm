@@ -562,7 +562,7 @@ class AskCrmServiceTest extends TestCase
         $this->assertTrue($session->isActive());
         $this->assertNull($session->load()['last_student_id'] ?? null);
         $this->assertCount(1, $session->load()['messages'] ?? []);
-        $this->assertStringContainsString('Ask CRM', (string) ($session->load()['messages'][0]['text'] ?? ''));
+        $this->assertStringContainsString('TaskBook AI', (string) ($session->load()['messages'][0]['text'] ?? ''));
     }
 
     public function test_homework_status_with_full_name_uses_context_student(): void

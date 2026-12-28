@@ -90,5 +90,9 @@ class TaskBookAiPortalTest extends TestCase
 
         $this->assertTrue(AskCrmPage::canAccess());
         $this->assertSame('TaskBook AI', AskCrmPage::getNavigationLabel());
+        $this->assertSame(
+            'aarav bindal',
+            strtolower((string) app(\App\Services\AskCrmService::class)->extractStudentName('can you tell me about aarav bindal attendance')),
+        );
     }
 }

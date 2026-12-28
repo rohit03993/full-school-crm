@@ -42,13 +42,16 @@
             x-effect="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
         >
             @foreach ($messages as $item)
-                @php $isUser = ($item['role'] ?? '') === 'user'; @endphp
+                @php
+                    $isUser = ($item['role'] ?? '') === 'user';
+                    $formattedText = preg_replace('/\*\*([^*\n]+)\*\*/', '<strong>$1</strong>', e((string) ($item['text'] ?? ''))) ?? e((string) ($item['text'] ?? ''));
+                @endphp
                 <div class="flex {{ $isUser ? 'justify-end' : 'justify-start' }}">
                     <div @class([
                         'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-xs whitespace-pre-line',
                         'rounded-br-sm bg-amber-500 font-medium text-slate-950' => $isUser,
                         'rounded-bl-sm border border-slate-200/80 bg-white text-slate-800 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100' => ! $isUser,
-                    ])>{{ $item['text'] ?? '' }}</div>
+                    ])>{!! $formattedText !!}</div>
                 </div>
             @endforeach
 
