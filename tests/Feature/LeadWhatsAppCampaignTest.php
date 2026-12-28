@@ -481,4 +481,67 @@ class LeadWhatsAppCampaignTest extends TestCase
             'One Nation One Exam Data' => 'One Nation One Exam Data (1)',
         ], $excelOptions);
     }
+
+    public function test_paused_campaign_can_be_deleted_with_its_crm_messages_while_keeping_inbound_replies(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin);
+
+        $lead = $this->createLead('Paused Lead', '9876509001');
+        $template = WhatsAppTemplate::query()->create([
+            'name' => 'paused_delete_test',
+            'param_count' => 1,
+            'body' => 'Hello {{1}}',
+            'is_active' => true,
+        ]);
+
+        $campaign = WhatsAppCampaign::query()->create([
+            'whatsapp_template_id' => $template->id,
+            'audience_type' => WhatsAppAudienceType::Leads->value,
+            'name' => 'Paused Campaign To Delete',
+            'status' => \App\Enums\WhatsAppCampaignStatus::Paused,
+            'total_recipients' => 1,
+            'sent_count' => 1,
+            'created_by' => $admin->id,
+        ]);
+
+        $recipient = \App\Models\WhatsAppCampaignRecipient::query()->create([
+            'whatsapp_campaign_id' => $campaign->id,
+            'student_id' => $lead->student_id,
+            'phone' => '919876509001',
+            'status' => \App\Enums\WhatsAppRecipientStatus::Sent,
+        ]);
+
+        $campaignMessage = \App\Models\MetaWhatsAppMessage::query()->create([
+            'wamid' => 'wamid.PAUSED.OUT.1',
+            'direction' => 'outbound',
+            'phone' => '919876509001',
+            'student_id' => $lead->student_id,
+            'whatsapp_campaign_recipient_id' => $recipient->id,
+            'body_preview' => 'Wrong campaign message',
+            'message_type' => 'template',
+            'status' => 'sent',
+            'status_at' => now(),
+        ]);
+
+        $inboundReply = \App\Models\MetaWhatsAppMessage::query()->create([
+            'wamid' => 'wamid.PAUSED.IN.1',
+            'direction' => 'inbound',
+            'phone' => '919876509001',
+            'student_id' => $lead->student_id,
+            'body_preview' => 'Lead reply stays safe',
+            'message_type' => 'text',
+            'status' => 'received',
+            'status_at' => now(),
+        ]);
+
+        Livewire::test(\App\Filament\Pages\LeadWhatsAppCampaignViewPage::class, ['campaign' => $campaign])
+            ->callAction('deletePaused')
+            ->assertRedirect(LeadWhatsAppCampaignsPage::getUrl());
+
+        $this->assertDatabaseMissing('whatsapp_campaigns', ['id' => $campaign->id]);
+        $this->assertDatabaseMissing('whatsapp_campaign_recipients', ['id' => $recipient->id]);
+        $this->assertDatabaseMissing('meta_whatsapp_messages', ['id' => $campaignMessage->id]);
+        $this->assertDatabaseHas('meta_whatsapp_messages', ['id' => $inboundReply->id]);
+    }
 }

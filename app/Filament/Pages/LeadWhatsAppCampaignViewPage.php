@@ -130,6 +130,19 @@ class LeadWhatsAppCampaignViewPage extends Page
 
                     $this->refreshProgress();
                 }),
+            Action::make('deletePaused')
+                ->label('Delete paused campaign')
+                ->icon('heroicon-o-trash')
+                ->color('danger')
+                ->visible(fn (): bool => $this->campaign->status === WhatsAppCampaignStatus::Paused)
+                ->requiresConfirmation()
+                ->modalHeading('Delete this paused campaign?')
+                ->modalDescription('This removes the campaign, all pending/sent recipients, and all CRM inbox messages sent under this campaign. Inbound replies and other campaigns stay untouched.')
+                ->action(function (): void {
+                    app(WhatsAppCampaignService::class)->deletePausedCampaign($this->campaign);
+                    Notification::make()->title('Paused campaign deleted')->success()->send();
+                    $this->redirect(LeadWhatsAppCampaignsPage::getUrl());
+                }),
         ];
     }
 

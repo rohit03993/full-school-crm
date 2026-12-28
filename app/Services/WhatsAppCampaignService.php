@@ -12,6 +12,7 @@ use App\Enums\WhatsAppRecipientStatus;
 use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Jobs\RunWhatsAppCampaignJob;
 use App\Models\Enquiry;
+use App\Models\MetaWhatsAppMessage;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\WhatsAppCampaign;
@@ -21,6 +22,8 @@ use App\Services\WhatsAppDispatchService;
 use App\Support\BulkSendGuard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class WhatsAppCampaignService
 {
@@ -853,5 +856,33 @@ class WhatsAppCampaignService
         }
 
         return $normalized === [] ? null : $normalized;
+    }
+
+    /**
+     * Safely delete a paused campaign along with its recipients and CRM-logged outbound messages.
+     */
+    public function deletePausedCampaign(WhatsAppCampaign $campaign): void
+    {
+        if ($campaign->status !== WhatsAppCampaignStatus::Paused) {
+            throw new \RuntimeException('Only paused campaigns can be deleted.');
+        }
+
+        DB::transaction(function () use ($campaign): void {
+            if (Schema::hasTable('meta_whatsapp_messages')) {
+                $campaign->recipients()
+                    ->select('id')
+                    ->chunkById(500, function (Collection $chunk): void {
+                        $ids = $chunk->pluck('id')->all();
+                        if ($ids !== []) {
+                            MetaWhatsAppMessage::query()
+                                ->whereIn('whatsapp_campaign_recipient_id', $ids)
+                                ->delete();
+                        }
+                    });
+            }
+
+            $campaign->recipients()->delete();
+            $campaign->delete();
+        });
     }
 }
