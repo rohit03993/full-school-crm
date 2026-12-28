@@ -42,7 +42,13 @@ class AskCrmChatWidget extends Component
 
     public static function canView(): bool
     {
-        return false;
+        $user = Auth::user();
+
+        if (! $user) {
+            return false;
+        }
+
+        return CrmAccess::can($user, \App\Enums\CrmPermission::StudentsView);
     }
 
     #[On('open-ask-crm')]
