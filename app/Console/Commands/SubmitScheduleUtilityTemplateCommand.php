@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 class SubmitScheduleUtilityTemplateCommand extends Command
 {
     protected $signature = 'whatsapp:submit-schedule-template
-        {--name=student_schedule_update_v2 : Template name on Meta}
+        {--name=student_schedule_update_v3 : Template name on Meta}
         {--center=Motion Agra Center : Center/institute signature at the bottom}
         {--allow-category-change : Allow Meta to reclassify category if needed}';
 
@@ -40,7 +40,7 @@ Dear {{1}},
 
 Your scheduled examination details for {{2}} ({{3}}) are as follows:
 
-Last Date for Details Verification: {{4}}
+Last Date: {{4}}
 Exam Date: {{5}}
 Exam Timing: {{6}}
 Exam City: {{7}}

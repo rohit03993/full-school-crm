@@ -318,7 +318,7 @@ class MetaWhatsAppTemplateEditDeleteTest extends TestCase
         $this->artisan('whatsapp:submit-schedule-template')
             ->assertExitCode(0);
 
-        $saved = MetaWhatsAppTemplate::query()->where('name', 'student_schedule_update_v2')->first();
+        $saved = MetaWhatsAppTemplate::query()->where('name', 'student_schedule_update_v3')->first();
         $this->assertNotNull($saved);
         $this->assertSame(8, (int) $saved->param_count);
         $this->assertSame('student.name', $saved->param_mappings[0] ?? null);
