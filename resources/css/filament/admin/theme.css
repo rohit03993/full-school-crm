@@ -2841,23 +2841,24 @@
         @apply bg-danger-500/15 text-danger-700 ring-danger-500/20 dark:text-danger-400;
     }
 
-    /* ── Ask CRM chat ──
-       Floating pill on desktop. On phones and tablets the launcher lives in the
-       bottom nav instead, so the pill cannot cover the last tab. */
+    /* ── TaskBook AI floating chatbot ──
+       Compact circular FAB tucked into the bottom-right corner so it stays
+       clear of table rows, pagination, and form action buttons. */
     .crm-ask {
-        @apply pointer-events-none fixed bottom-6 end-5 z-[9999] flex flex-col items-end gap-3;
+        @apply pointer-events-none fixed bottom-3.5 end-3.5 z-[9999] flex flex-col items-end gap-2.5;
     }
 
     .crm-ask__panel {
-        @apply pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white;
-        width: min(22rem, calc(100vw - 2rem));
-        height: min(32rem, 70vh);
-        box-shadow: 0 25px 50px rgb(0 0 0 / 0.25);
+        @apply pointer-events-auto flex flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white dark:border-white/10 dark:bg-slate-900;
+        width: min(23rem, calc(100vw - 1.75rem));
+        height: min(33rem, 72vh);
+        box-shadow: 0 24px 48px -12px rgb(15 23 42 / 0.28);
     }
 
     .crm-ask__launcher {
-        @apply pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-amber-500 px-[1.1rem] py-3 text-sm font-extrabold text-white;
-        box-shadow: 0 10px 25px rgb(245 158 11 / 0.45);
+        @apply pointer-events-auto relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-0 text-base font-bold text-white transition-transform duration-150 hover:scale-105 active:scale-95;
+        background: linear-gradient(135deg, #f59e0b, #ea580c);
+        box-shadow: 0 8px 20px rgb(245 158 11 / 0.42);
     }
 
     @media (max-width: 1023px) {

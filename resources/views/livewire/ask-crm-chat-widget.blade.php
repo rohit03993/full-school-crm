@@ -137,14 +137,19 @@
         </div>
     @endif
 
-    {{-- Hidden on phones and tablets: there the launcher is a tab in the bottom nav --}}
+    {{-- Compact round FAB on desktop; hidden on phones/tablets where bottom nav handles it --}}
     <button
         type="button"
         wire:click="toggle"
         class="crm-ask__launcher"
+        title="{{ $open ? 'Close TaskBook AI' : ($hasActiveSession ? 'Resume TaskBook AI' : 'TaskBook AI') }}"
         aria-label="{{ $open ? 'Close TaskBook AI' : ($hasActiveSession ? 'Resume TaskBook AI chat' : 'Open TaskBook AI') }}"
     >
-        <span aria-hidden="true">✨</span>
-        <span>{{ $open ? 'Close AI' : ($hasActiveSession ? 'Resume AI' : 'TaskBook AI') }}</span>
+        @if ($open)
+            <span aria-hidden="true" style="font-size:0.95rem;line-height:1;">✕</span>
+        @else
+            <span aria-hidden="true" style="font-size:1.1rem;line-height:1;">✨</span>
+            <span style="position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:999px;background:#34d399;border:2px solid #fff;"></span>
+        @endif
     </button>
 </div>

@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <div
-        class="mx-auto flex h-[calc(100dvh-12rem)] min-h-[32rem] max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/50 dark:border-white/10 dark:bg-slate-900 dark:shadow-none"
+        class="mx-auto my-2 flex h-[35rem] max-h-[calc(100dvh-11rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-200/60 dark:border-white/10 dark:bg-slate-900 dark:shadow-none"
         x-data="{ pendingQuestion: '', copiedIndex: null }"
         x-on:ask-crm-done.window="pendingQuestion = ''"
     >
