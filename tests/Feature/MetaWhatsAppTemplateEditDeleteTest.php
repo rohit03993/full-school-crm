@@ -331,4 +331,25 @@ class MetaWhatsAppTemplateEditDeleteTest extends TestCase
         $this->assertSame('manual', $saved->param_mappings[1] ?? null);
         $this->assertSame('manual', $saved->param_mappings[7] ?? null);
     }
+
+    public function test_submit_simple_reminder_template_command_submits_4_slot_utility_payload(): void
+    {
+        config(['meta_whatsapp.phone_number_id' => 'phone-1']);
+
+        Http::fake([
+            'https://graph.facebook.com/*' => Http::response([
+                'id' => '999889',
+                'status' => 'PENDING',
+                'category' => 'UTILITY',
+            ], 200),
+        ]);
+
+        $this->artisan('whatsapp:submit-simple-reminder-template')
+            ->assertExitCode(0);
+
+        $saved = MetaWhatsAppTemplate::query()->where('name', 'exam_registration_reminder_v1')->first();
+        $this->assertNotNull($saved);
+        $this->assertSame(4, (int) $saved->param_count);
+        $this->assertSame(['student.name', 'manual', 'manual', 'manual'], $saved->param_mappings);
+    }
 }
