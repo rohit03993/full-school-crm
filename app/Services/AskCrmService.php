@@ -6,6 +6,8 @@ use App\Enums\AskCrmIntent;
 use App\Enums\AttendanceStatus;
 use App\Enums\HomeworkCheckStatus;
 use App\Enums\LicenseFeature;
+use App\Filament\Pages\AttendancePage;
+use App\Filament\Pages\HomeworkCheckPage;
 use App\Models\Attendance;
 use App\Models\Student;
 use App\Models\User;
@@ -304,6 +306,42 @@ class AskCrmService
     {
         $batchLabel = $this->extractBatchLabel($question) ?? 'my batch';
         $referencedDate = $this->extractReferencedDate($question);
+
+        $qLower = mb_strtolower($question);
+        $wantsCrossClassSummary = str_contains($qLower, 'which class')
+            || str_contains($qLower, 'most absent')
+            || str_contains($qLower, 'absent the most')
+            || str_contains($qLower, 'attendance summary')
+            || ($batchLabel === 'my batch' && ! app(BatchStaffAssignmentService::class)->isScopedToAssignedBatches($user));
+
+        if ($wantsCrossClassSummary) {
+            $date = $referencedDate ?: now()->toDateString();
+            $summary = $this->batchData->schoolAttendanceByClass($user, $date);
+            $reply = $this->schoolAttendanceSummaryReply($summary, $date);
+
+            $links = [
+                AttendancePage::canAccess() ? AttendancePage::getUrl() : null,
+                HomeworkCheckPage::canAccess() ? HomeworkCheckPage::getUrl() : null,
+            ];
+            $linkParts = array_values(array_filter([
+                $links[0] ? '[Attendance]('.$links[0].')' : null,
+                $links[1] ? '[Homework check]('.$links[1].')' : null,
+            ]));
+            if ($linkParts !== []) {
+                $reply .= "\n\n---\n".implode(' · ', $linkParts);
+            }
+
+            return $this->result(
+                AskCrmIntent::BatchStatus,
+                $reply,
+                suggestions: [
+                    'Who is absent today?',
+                    'Attendance summary yesterday',
+                    'Pending homework today',
+                ],
+            );
+        }
+
         $snapshot = $this->batchData->batchStatusSnapshot($user, $batchLabel, $referencedDate);
         $reply = $this->batchStatusReply($question, $snapshot);
 
@@ -2029,9 +2067,9 @@ class AskCrmService
                 'badge' => 'Admin Mode',
                 'greeting' => "Hi {$firstName}! I'm **TaskBook AI**.\nAsk about any student's attendance, fees, exam marks, homework, or open complaints/cases.",
                 'starter_chips' => [
-                    'Who is absent in my batch today?',
+                    'Which class had most absentees today?',
+                    'Attendance summary yesterday',
                     'Tell me about my tasks',
-                    'Batch attendance summary',
                     'Pending homework today',
                 ],
             ];
@@ -2134,6 +2172,42 @@ class AskCrmService
         }
 
         return array_values(array_unique(array_slice($chips, 0, 4)));
+    }
+
+    /**
+     * @param  array{date: string, total_batches: int, classes: list<array{batch_id: int, name: string, present: int, absent: int, leave: int}>}  $summary
+     */
+    protected function schoolAttendanceSummaryReply(array $summary, string $date): string
+    {
+        $dateLabel = Carbon::parse($date)->format('d M Y');
+        $classes = $summary['classes'] ?? [];
+
+        if ($classes === []) {
+            return "No active classes found for **{$dateLabel}**.";
+        }
+
+        $withAbsent = array_values(array_filter($classes, fn (array $c): bool => $c['absent'] > 0));
+
+        if ($withAbsent === []) {
+            $totalMarked = collect($classes)->sum(fn (array $c): int => $c['present'] + $c['absent'] + $c['leave']);
+
+            return $totalMarked > 0
+                ? "Good news — **0 students were marked absent** on **{$dateLabel}** across ".count($classes).' active classes.'
+                : "No attendance marks were recorded on **{$dateLabel}** across ".count($classes).' active classes.';
+        }
+
+        $top = $withAbsent[0];
+        $lines = [
+            "**{$top['name']}** had the most absentees on **{$dateLabel}** (**{$top['absent']}** absent, {$top['present']} present).",
+            '',
+            'Top classes by absentees:',
+        ];
+
+        foreach (array_slice($withAbsent, 0, 5) as $row) {
+            $lines[] = "• **{$row['name']}**: {$row['absent']} absent · {$row['present']} present".($row['leave'] > 0 ? " · {$row['leave']} leave" : '');
+        }
+
+        return implode("\n", $lines);
     }
 
     /**

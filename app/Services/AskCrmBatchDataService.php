@@ -24,6 +24,66 @@ class AskCrmBatchDataService
     ) {}
 
     /**
+     * Cross-class attendance ranking for a specific date, scoped to batches the user may view.
+     *
+     * @return array{date: string, total_batches: int, classes: list<array{batch_id: int, name: string, present: int, absent: int, leave: int}>}
+     */
+    public function schoolAttendanceByClass(User $user, string $date): array
+    {
+        if (! FeatureGate::enabled(LicenseFeature::Attendance)) {
+            return ['date' => $date, 'total_batches' => 0, 'classes' => []];
+        }
+
+        $batchesQuery = Batch::query()->where('status', 'active')->orderBy('name');
+
+        if ($this->teaching->isScopedToAssignedBatches($user)) {
+            $allowedIds = $this->teaching->assignedBatchIds($user);
+            if ($allowedIds === []) {
+                return ['date' => $date, 'total_batches' => 0, 'classes' => []];
+            }
+            $batchesQuery->whereIn('id', $allowedIds);
+        }
+
+        $batches = $batchesQuery->get();
+
+        if ($batches->isEmpty()) {
+            return ['date' => $date, 'total_batches' => 0, 'classes' => []];
+        }
+
+        $counts = Attendance::query()
+            ->whereDate('attendance_date', $date)
+            ->whereIn('batch_id', $batches->pluck('id'))
+            ->selectRaw('batch_id, status, COUNT(*) as total')
+            ->groupBy('batch_id', 'status')
+            ->get()
+            ->groupBy('batch_id');
+
+        $classes = $batches->map(function (Batch $batch) use ($counts): array {
+            $rows = $counts->get($batch->id, collect());
+            $present = (int) ($rows->firstWhere('status', AttendanceStatus::Present->value)->total ?? 0);
+            $absent = (int) ($rows->firstWhere('status', AttendanceStatus::Absent->value)->total ?? 0);
+            $leave = (int) ($rows->firstWhere('status', AttendanceStatus::Leave->value)->total ?? 0);
+
+            return [
+                'batch_id' => (int) $batch->id,
+                'name' => $batch->displayLabel(),
+                'present' => $present,
+                'absent' => $absent,
+                'leave' => $leave,
+            ];
+        })
+            ->sortByDesc(fn (array $row): int => $row['absent'])
+            ->values()
+            ->all();
+
+        return [
+            'date' => $date,
+            'total_batches' => $batches->count(),
+            'classes' => $classes,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function batchStatusSnapshot(User $user, string $batchLabel, ?string $referencedDate = null): array
