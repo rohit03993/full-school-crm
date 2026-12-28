@@ -71,6 +71,7 @@
                                     @php
                                         $part = e($chunk);
                                         $part = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $part) ?? $part;
+                                        $part = preg_replace('/`([^`\n]+)`/', '<code style="background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:0.75rem;font-weight:600;">$1</code>', $part) ?? $part;
                                         $part = nl2br($part);
                                     @endphp
                                     {!! $part !!}

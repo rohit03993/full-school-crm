@@ -161,6 +161,12 @@ class TaskBookAiPortalTest extends TestCase
             'status' => StudentStatus::Enrolled,
         ]);
 
+        Student::query()->create([
+            'name' => 'Aarav Bindal Omprakash Bindal',
+            'mobile' => '9876509999',
+            'status' => StudentStatus::Enquiry,
+        ]);
+
         $byName = $runner->execute($admin, 'lookup_student', ['query' => 'Aarav Bindal']);
         $this->assertTrue($byName['found']);
         $this->assertSame('Aarav Bindal', $byName['snapshot']['student']['name']);
@@ -168,6 +174,9 @@ class TaskBookAiPortalTest extends TestCase
         $byMobile = $runner->execute($admin, 'lookup_student', ['query' => '9876501234']);
         $this->assertTrue($byMobile['found']);
         $this->assertSame('Aarav Bindal', $byMobile['snapshot']['student']['name']);
+
+        $this->assertArrayHasKey('exams', $runner->execute($admin, 'exam_report', []));
+        $this->assertArrayHasKey('cases', $runner->execute($admin, 'cases_report', []));
     }
 
     public function test_super_admin_can_open_taskbook_ai_usage_settings_page(): void

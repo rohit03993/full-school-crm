@@ -54,6 +54,7 @@
                     $rawText = (string) ($item['text'] ?? '');
                     $escaped = e($rawText);
                     $escaped = preg_replace('/\*\*([^*\n]+)\*\*/', '<strong>$1</strong>', $escaped) ?? $escaped;
+                    $escaped = preg_replace('/`([^`\n]+)`/', '<code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-amber-200">$1</code>', $escaped) ?? $escaped;
                     $formattedText = preg_replace_callback(
                         '/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/',
                         fn (array $m): string => '<a href="'.$m[2].'" class="mt-1 inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-100">'.$m[1].' →</a>',
