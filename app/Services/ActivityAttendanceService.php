@@ -73,6 +73,7 @@ class ActivityAttendanceService
         }
 
         PublishedResultsGate::assertMarksEditableForSession($attendable);
+        app(ExamWindowService::class)->assertSessionEditableByUser($attendable, $staff);
 
         $groupKey = PublishedResultsGate::groupKeyForSession($attendable);
         $wasPublished = $groupKey !== null && PublishedResultsGate::isPublishedGroupKey($groupKey);
@@ -242,6 +243,7 @@ class ActivityAttendanceService
     public function importStudentScores(ActivitySession $session, array $studentScores, User $staff): int
     {
         PublishedResultsGate::assertMarksEditableForSession($session);
+        app(ExamWindowService::class)->assertSessionEditableByUser($session, $staff);
 
         $groupKey = PublishedResultsGate::groupKeyForSession($session);
         $wasPublished = $groupKey !== null && PublishedResultsGate::isPublishedGroupKey($groupKey);

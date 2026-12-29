@@ -203,6 +203,57 @@ class ExamWindowServiceTest extends TestCase
         ], $admin);
     }
 
+    public function test_teacher_cannot_save_marks_when_window_is_not_open_and_admin_can_reopen(): void
+    {
+        [$admin, $batch, $lead, $subjectTeacher, $student] = $this->seedBatchWithStaffAndStudent();
+        $examType = ActivityType::query()->where('slug', 'exam')->firstOrFail();
+        $service = app(ExamWindowService::class);
+
+        $window = $service->create([
+            'batch_id' => $batch->id,
+            'activity_type_id' => $examType->id,
+            'test_name' => 'Draft Exam',
+            'session_date' => '2026-09-10',
+            'open_immediately' => false,
+        ], $admin);
+
+        $session = ActivitySession::query()->findOrFail($window->subjects->first()->activity_session_id);
+
+        try {
+            app(ActivityAttendanceService::class)->saveMarks(
+                $session,
+                [$student->id => true],
+                $subjectTeacher,
+                [$student->id => ['marks_obtained' => 70]],
+            );
+            $this->fail('Teacher should not be able to save marks on a Draft exam.');
+        } catch (ValidationException $exception) {
+            $this->assertNotEmpty($exception->errors());
+        }
+
+        $service->open($window->fresh(), $admin);
+
+        try {
+            $service->submit($window->fresh(), $lead);
+            $this->fail('Lead teacher should not be able to submit with zero subjects entered.');
+        } catch (ValidationException $exception) {
+            $this->assertNotEmpty($exception->errors());
+        }
+
+        app(ActivityAttendanceService::class)->saveMarks(
+            $session,
+            [$student->id => true],
+            $subjectTeacher,
+            [$student->id => ['marks_obtained' => 70]],
+        );
+
+        $service->submit($window->fresh(), $lead);
+        $this->assertSame(ExamWindowStatus::Submitted, $window->fresh()->status);
+
+        $service->reopen($window->fresh(), $admin);
+        $this->assertSame(ExamWindowStatus::Open, $window->fresh()->status);
+    }
+
     /**
      * @return array{0: User, 1: Batch}
      */

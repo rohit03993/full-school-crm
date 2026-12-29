@@ -40,7 +40,11 @@ class ExamWindowPage extends Page
             return false;
         }
 
-        return CrmAccess::hasPanelAccess(Auth::user());
+        return CrmAccess::canAny(
+            Auth::user(),
+            CrmPermission::AcademicsManage,
+            CrmPermission::MarksImport,
+        );
     }
 
     public function mount(): void
@@ -142,6 +146,23 @@ class ExamWindowPage extends Page
         }
     }
 
+    public function reopenForTeachers(ExamWindowService $service): void
+    {
+        abort_unless($this->window, 404);
+
+        try {
+            $service->reopen($this->window, Auth::user());
+            $this->refreshWindow();
+            Notification::make()->title('Returned to teachers for corrections')->success()->send();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('Could not reopen')
+                ->body(collect($exception->errors())->flatten()->first())
+                ->danger()
+                ->send();
+        }
+    }
+
     public function content(Schema $schema): Schema
     {
         $service = app(ExamWindowService::class);
@@ -169,6 +190,9 @@ class ExamWindowPage extends Page
                     'canApprove' => $this->window?->status === ExamWindowStatus::Submitted
                         && $user
                         && $service->canUserApprove($user),
+                    'canReopen' => $this->window && $user
+                        ? $service->canUserReopen($user, $this->window)
+                        : false,
                     'canEnterMarks' => fn (\App\Models\ExamWindowSubject $row): bool => $this->window && $user
                         ? $service->canUserEnterSubject($user, $this->window, $row)
                         : false,

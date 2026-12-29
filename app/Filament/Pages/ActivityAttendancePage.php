@@ -121,6 +121,7 @@ class ActivityAttendancePage extends Page
 
         $activity = app(ActivityAttendanceService::class)->resolve($id);
         $this->abortUnlessAssignedSubject($activity);
+        $this->abortUnlessWindowAllowsEntry($activity);
         $activity->loadMissing(['batch.academicSession', 'batch.course']);
 
         $this->activityTitle = $activity->displayTitle();
@@ -237,6 +238,21 @@ class ActivityAttendancePage extends Page
             || ($subjectName !== '' && in_array($subjectName, $scope['subject_names'], true));
 
         abort_unless($batchAllowed && $subjectAllowed, 403);
+    }
+
+    protected function abortUnlessWindowAllowsEntry(ActivitySession $activity): void
+    {
+        $user = Auth::user();
+
+        if (! $user) {
+            abort(403);
+        }
+
+        try {
+            app(ExamWindowService::class)->assertSessionEditableByUser($activity, $user);
+        } catch (\Illuminate\Validation\ValidationException) {
+            abort(403, 'This exam is not open for teacher marks entry.');
+        }
     }
 
     public function getHeading(): string

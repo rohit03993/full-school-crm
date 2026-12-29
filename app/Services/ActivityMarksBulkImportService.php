@@ -20,9 +20,11 @@ class ActivityMarksBulkImportService
         protected AuditService $audit,
     ) {}
 
-    public function buildTestKey(string $testName, string $sessionDate): string
+    public function buildTestKey(string $testName, string $sessionDate, ?int $batchId = null): string
     {
-        return Str::slug($testName).'-'.Carbon::parse($sessionDate)->format('Y-m-d');
+        $base = Str::slug($testName).'-'.Carbon::parse($sessionDate)->format('Y-m-d');
+
+        return $batchId !== null ? "{$base}-b{$batchId}" : $base;
     }
 
     /**
@@ -261,8 +263,13 @@ class ActivityMarksBulkImportService
         }
 
         $reuseExistingKey = filled($existingTestKey);
-        $testKey = $reuseExistingKey ? trim((string) $existingTestKey) : $this->buildTestKey($testName, $sessionDate);
-        PublishedResultsGate::assertMarksEditableForGroupKey($testKey);
+        $fallbackTestKey = $reuseExistingKey
+            ? trim((string) $existingTestKey)
+            : $this->buildTestKey($testName, $sessionDate);
+
+        if ($reuseExistingKey) {
+            PublishedResultsGate::assertMarksEditableForGroupKey($fallbackTestKey);
+        }
 
         $readyRows = collect($previewRows)->where('status', 'ready')->values();
 
@@ -285,8 +292,19 @@ class ActivityMarksBulkImportService
         $sessionsUpdated = 0;
         $marksSaved = 0;
         $errors = [];
+        $firstTestKey = null;
 
         foreach ($batchSubjectScores as $batchId => $subjects) {
+            $testKey = $reuseExistingKey
+                ? $fallbackTestKey
+                : $this->buildTestKey($testName, $sessionDate, (int) $batchId);
+
+            if (! $reuseExistingKey) {
+                PublishedResultsGate::assertMarksEditableForGroupKey($testKey);
+            }
+
+            $firstTestKey ??= $testKey;
+
             foreach ($subjects as $subject => $studentScores) {
                 try {
                     [$session, $created] = $this->findOrCreateSession(
@@ -318,13 +336,15 @@ class ActivityMarksBulkImportService
             }
         }
 
+        $reportedKey = $firstTestKey ?? $fallbackTestKey;
+
         if ($marksSaved > 0) {
             $this->audit->log(
                 'activity_marks_imported',
                 null,
                 null,
                 [
-                    'test_key' => $testKey,
+                    'test_key' => $reportedKey,
                     'test_name' => $testName,
                     'session_date' => $sessionDate,
                     'marks_saved' => $marksSaved,
@@ -336,7 +356,7 @@ class ActivityMarksBulkImportService
         }
 
         return [
-            'test_key' => $testKey,
+            'test_key' => $reportedKey,
             'test_name' => $testName,
             'session_date' => $sessionDate,
             'sessions_created' => $sessionsCreated,

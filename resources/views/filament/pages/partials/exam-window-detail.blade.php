@@ -69,6 +69,16 @@
                         Approve exam
                     </button>
                 @endif
+                @if ($canReopen ?? false)
+                    <button
+                        type="button"
+                        wire:click="reopenForTeachers"
+                        wire:confirm="Return this exam to teachers so they can edit marks again?"
+                        class="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                    >
+                        Return to teachers
+                    </button>
+                @endif
                 @if ($canPublish)
                     <a
                         href="{{ $reviewUrl }}"

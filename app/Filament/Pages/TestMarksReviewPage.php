@@ -477,6 +477,11 @@ class TestMarksReviewPage extends Page
 
     public function savePrincipalRemarks(ResultDeclarationService $declarations): void
     {
+        abort_unless(
+            CrmAccess::canAny(Auth::user(), CrmPermission::MarksPublish, CrmPermission::AcademicsManage),
+            403,
+        );
+
         if (blank($this->groupKey)) {
             return;
         }
@@ -556,6 +561,31 @@ class TestMarksReviewPage extends Page
         } catch (\Illuminate\Validation\ValidationException $exception) {
             Notification::make()
                 ->title('Could not unlock marks')
+                ->body(collect($exception->errors())->flatten()->first())
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function resyncResults(ResultDeclarationService $declarations): void
+    {
+        abort_unless(CrmAccess::can(Auth::user(), CrmPermission::MarksPublish), 403);
+
+        if (blank($this->groupKey)) {
+            return;
+        }
+
+        try {
+            $declaration = $declarations->resyncSnapshots((string) $this->groupKey, Auth::user());
+
+            Notification::make()
+                ->title('Results refreshed and locked')
+                ->body("Updated {$declaration->studentMarksheets()->count()} student portal snapshot(s).")
+                ->success()
+                ->send();
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            Notification::make()
+                ->title('Could not refresh results')
                 ->body(collect($exception->errors())->flatten()->first())
                 ->danger()
                 ->send();
@@ -751,7 +781,10 @@ class TestMarksReviewPage extends Page
             return false;
         }
 
-        $window = app(ExamWindowService::class)->findForGroupKey((string) $this->groupKey);
+        $batchId = is_array($this->markSheet) && isset($this->markSheet['batch_id'])
+            ? (int) $this->markSheet['batch_id']
+            : null;
+        $window = app(ExamWindowService::class)->findForGroupKey((string) $this->groupKey, $batchId);
 
         if (! $window) {
             return true;
@@ -769,7 +802,10 @@ class TestMarksReviewPage extends Page
             return ['exists' => false, 'label' => null, 'url' => null];
         }
 
-        $window = app(ExamWindowService::class)->findForGroupKey((string) $this->groupKey);
+        $batchId = is_array($this->markSheet) && isset($this->markSheet['batch_id'])
+            ? (int) $this->markSheet['batch_id']
+            : null;
+        $window = app(ExamWindowService::class)->findForGroupKey((string) $this->groupKey, $batchId);
 
         if (! $window) {
             return ['exists' => false, 'label' => null, 'url' => null];

@@ -78,7 +78,7 @@ class ResultDeclarationService
             ]);
         }
 
-        app(ExamWindowService::class)->assertApprovedForPublish($groupKey);
+        app(ExamWindowService::class)->assertApprovedForPublish($groupKey, (int) $declaration->batch_id);
 
         $markSheet = ExamTestGroupMatrix::markSheetForGroup($groupKey);
 
@@ -94,59 +94,7 @@ class ResultDeclarationService
             $batchId = (int) $markSheet['batch_id'];
             $activityTypeId = (int) $markSheet['activity_type_id'];
 
-            $students = BatchStudent::query()
-                ->where('batch_id', $batchId)
-                ->where('is_active', true)
-                ->with('student.activeEnrollment')
-                ->get()
-                ->pluck('student')
-                ->filter();
-
-            $sheetIds = [];
-
-            foreach ($students as $student) {
-                if (! $student instanceof Student) {
-                    continue;
-                }
-
-                if (! app(StudentRecordGuard::class)->allows($student)) {
-                    continue;
-                }
-
-                $snapshot = $this->snapshotForStudent($student, $groupKey, $activityTypeId);
-
-                if ($snapshot === null) {
-                    continue;
-                }
-
-                $total = $snapshot['total'] ?? [];
-
-                $existing = StudentMarksheet::query()
-                    ->where('result_declaration_id', $declaration->id)
-                    ->where('student_id', $student->id)
-                    ->first();
-
-                $sheet = StudentMarksheet::query()->updateOrCreate(
-                    [
-                        'result_declaration_id' => $declaration->id,
-                        'student_id' => $student->id,
-                    ],
-                    [
-                        'marksheet_serial' => $existing?->marksheet_serial ?? $this->nextMarksheetSerial(),
-                        'total_obtained' => $total['marks'] ?? null,
-                        'total_max' => $total['max'] ?? null,
-                        'percentage' => $total['percentage'] ?? null,
-                        'division' => MarksheetDivision::fromPercentage(
-                            isset($total['percentage']) ? (float) $total['percentage'] : null,
-                        ),
-                        'snapshot' => $snapshot,
-                    ],
-                );
-
-                $sheetIds[] = $sheet->id;
-            }
-
-            $this->assignRanks($declaration->fresh(['studentMarksheets']));
+            $this->syncStudentMarksheets($declaration, $groupKey, $batchId, $activityTypeId);
 
             $declaration->update([
                 'status' => ResultDeclarationStatus::Published,
@@ -288,6 +236,106 @@ class ResultDeclarationService
         $this->audit->log('marks_unlocked', $declaration, null, ['group_key' => $groupKey], user: $staff);
 
         return $declaration->fresh();
+    }
+
+    public function resyncSnapshots(string $groupKey, User $staff): ResultDeclaration
+    {
+        $declaration = $this->findForGroupKey($groupKey);
+
+        if (! $declaration || ! $declaration->isPublished()) {
+            throw ValidationException::withMessages([
+                'status' => 'Only published results can be refreshed.',
+            ]);
+        }
+
+        $markSheet = ExamTestGroupMatrix::markSheetForGroup($groupKey);
+
+        if (! $markSheet || ($markSheet['rows'] ?? []) === []) {
+            throw ValidationException::withMessages([
+                'marks' => 'No marks found for this test.',
+            ]);
+        }
+
+        DB::transaction(function () use ($declaration, $groupKey, $staff, $markSheet): void {
+            $this->syncStudentMarksheets(
+                $declaration,
+                $groupKey,
+                (int) $markSheet['batch_id'],
+                (int) $markSheet['activity_type_id'],
+            );
+
+            $declaration->update([
+                'marks_locked_at' => now(),
+                'marks_locked_by_user_id' => $staff->id,
+            ]);
+
+            $this->audit->log(
+                'result_snapshots_resynced',
+                $declaration,
+                null,
+                ['group_key' => $groupKey, 'marks_locked' => true],
+                user: $staff,
+            );
+        });
+
+        return $declaration->fresh(['studentMarksheets']);
+    }
+
+    protected function syncStudentMarksheets(
+        ResultDeclaration $declaration,
+        string $groupKey,
+        int $batchId,
+        int $activityTypeId,
+    ): void {
+        $students = BatchStudent::query()
+            ->where('batch_id', $batchId)
+            ->where('is_active', true)
+            ->with('student.activeEnrollment')
+            ->get()
+            ->pluck('student')
+            ->filter();
+
+        foreach ($students as $student) {
+            if (! $student instanceof Student) {
+                continue;
+            }
+
+            if (! app(StudentRecordGuard::class)->allows($student)) {
+                continue;
+            }
+
+            $snapshot = $this->snapshotForStudent($student, $groupKey, $activityTypeId);
+
+            if ($snapshot === null) {
+                continue;
+            }
+
+            $total = $snapshot['total'] ?? [];
+
+            $existing = StudentMarksheet::query()
+                ->where('result_declaration_id', $declaration->id)
+                ->where('student_id', $student->id)
+                ->first();
+
+            StudentMarksheet::query()->updateOrCreate(
+                [
+                    'result_declaration_id' => $declaration->id,
+                    'student_id' => $student->id,
+                ],
+                [
+                    'marksheet_serial' => $existing?->marksheet_serial ?? $this->nextMarksheetSerial(),
+                    'total_obtained' => $total['marks'] ?? null,
+                    'total_max' => $total['max'] ?? null,
+                    'percentage' => $total['percentage'] ?? null,
+                    'division' => MarksheetDivision::fromPercentage(
+                        isset($total['percentage']) ? (float) $total['percentage'] : null,
+                    ),
+                    'snapshot' => $snapshot,
+                ],
+            );
+        }
+
+        $this->assignRanks($declaration->fresh(['studentMarksheets']));
     }
 
     public function issueMarksheets(string $groupKey, User $staff, ?string $issueDate = null): ResultDeclaration

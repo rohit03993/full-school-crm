@@ -51,7 +51,7 @@ class ExamWindowService
 
         $testName = trim((string) $data['test_name']);
         $sessionDate = (string) $data['session_date'];
-        $testKey = $this->marksImport->buildTestKey($testName, $sessionDate);
+        $testKey = $this->marksImport->buildTestKey($testName, $sessionDate, $batch->id);
 
         if (ExamWindow::query()->where('batch_id', $batch->id)->where('test_key', $testKey)->exists()) {
             throw ValidationException::withMessages([
@@ -156,6 +156,14 @@ class ExamWindowService
             ]);
         }
 
+        $hasAnyMarks = $window->subjects()->whereNotNull('marks_entered_at')->exists();
+
+        if (! $hasAnyMarks) {
+            throw ValidationException::withMessages([
+                'status' => 'Enter marks for at least one subject before submitting for approval.',
+            ]);
+        }
+
         $window->update([
             'status' => ExamWindowStatus::Submitted,
             'submitted_by_user_id' => $user->id,
@@ -188,6 +196,75 @@ class ExamWindowService
         return $window->fresh();
     }
 
+    public function reopen(ExamWindow $window, User $admin): ExamWindow
+    {
+        $this->assertAdmin($admin);
+
+        if (! in_array($window->status, [ExamWindowStatus::Submitted, ExamWindowStatus::Approved], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Only submitted or approved exams can be returned to teachers.',
+            ]);
+        }
+
+        if (filled($window->test_key) && PublishedResultsGate::isPublishedGroupKey((string) $window->test_key)) {
+            throw ValidationException::withMessages([
+                'status' => 'Unpublish results before returning this exam to teachers.',
+            ]);
+        }
+
+        $window->update([
+            'status' => ExamWindowStatus::Open,
+            'submitted_by_user_id' => null,
+            'submitted_at' => null,
+            'approved_by_user_id' => null,
+            'approved_at' => null,
+        ]);
+
+        $this->audit->log('exam_window_reopened', $window, null, [], user: $admin);
+
+        return $window->fresh();
+    }
+
+    public function canUserReopen(User $user, ExamWindow $window): bool
+    {
+        if (! $this->isAdmin($user)) {
+            return false;
+        }
+
+        if (! in_array($window->status, [ExamWindowStatus::Submitted, ExamWindowStatus::Approved], true)) {
+            return false;
+        }
+
+        return ! (filled($window->test_key) && PublishedResultsGate::isPublishedGroupKey((string) $window->test_key));
+    }
+
+    public function assertSessionEditableByUser(ActivitySession $session, User $user): void
+    {
+        if ($this->isAdmin($user)) {
+            return;
+        }
+
+        $windowId = (int) ($session->metadataValue('exam_window_id') ?? 0);
+
+        $window = $windowId > 0
+            ? ExamWindow::query()->find($windowId)
+            : ExamWindowSubject::query()
+                ->where('activity_session_id', $session->id)
+                ->with('examWindow')
+                ->first()
+                ?->examWindow;
+
+        if (! $window) {
+            return;
+        }
+
+        if (! $window->status->allowsTeacherEntry()) {
+            throw ValidationException::withMessages([
+                'status' => 'This exam is not open for teacher marks entry.',
+            ]);
+        }
+    }
+
     public function findForGroupKey(string $groupKey, ?int $batchId = null): ?ExamWindow
     {
         return ExamWindow::query()
@@ -197,9 +274,9 @@ class ExamWindowService
             ->first();
     }
 
-    public function assertApprovedForPublish(string $groupKey): void
+    public function assertApprovedForPublish(string $groupKey, ?int $batchId = null): void
     {
-        $window = $this->findForGroupKey($groupKey);
+        $window = $this->findForGroupKey($groupKey, $batchId);
 
         if (! $window) {
             return;

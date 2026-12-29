@@ -57,6 +57,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-amber-100 bg-amber-50/70 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 sm:px-5">
                 <p>Marks unlocked. Re-publish after corrections.</p>
                 <div class="flex flex-wrap gap-2">
+                    <button type="button" wire:click="resyncResults" class="rounded-md bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-500">
+                        Refresh &amp; lock
+                    </button>
                     <button type="button" wire:click="lockMarks" class="rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-500">
                         Lock
                     </button>
