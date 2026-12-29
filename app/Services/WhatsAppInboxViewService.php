@@ -38,6 +38,7 @@ class WhatsAppInboxViewService
                 'meta_whatsapp_message_id' => $messageId,
                 'seen_at' => now(),
             ]);
+            app(WhatsAppConversationIndexService::class)->refreshPhone($phone);
         } catch (UniqueConstraintViolationException) {
             return false;
         }

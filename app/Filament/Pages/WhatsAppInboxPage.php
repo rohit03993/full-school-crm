@@ -153,10 +153,8 @@ class WhatsAppInboxPage extends Page
 
         $this->listFilter = ($next !== 'all' && $this->listFilter === $next) ? 'all' : $next;
         $this->leadStatusFilter = '';
-
-        if ($this->hasMoreConversations && $this->listFilter !== 'all') {
-            $this->loadInbox();
-        }
+        $this->chatLimit = 60;
+        $this->loadInbox();
     }
 
     /**
@@ -218,10 +216,8 @@ class WhatsAppInboxPage extends Page
 
         $this->leadStatusFilter = ($next !== '' && $this->leadStatusFilter === $next) ? '' : $next;
         $this->listFilter = 'all';
-
-        if ($this->hasMoreConversations && $this->leadStatusFilter !== '') {
-            $this->loadInbox();
-        }
+        $this->chatLimit = 60;
+        $this->loadInbox();
     }
 
     /**
@@ -299,24 +295,18 @@ class WhatsAppInboxPage extends Page
 
         try {
             $service = app(MetaWhatsAppConversationService::class);
-            $hasActiveFilter = filled(trim($this->search)) || $this->listFilter !== 'all' || $this->leadStatusFilter !== '';
-            $fetchCount = $hasActiveFilter
-                ? max(500, $this->chatLimit)
-                : $this->chatLimit;
+            $result = $service->queryFromIndex(
+                $this->contactKind(),
+                $this->search,
+                $this->listFilter,
+                $this->leadStatusFilter,
+                $this->chatLimit,
+            );
 
-            $fetched = $service->recentConversations($this->search, $fetchCount + 1);
-            $this->hasMoreConversations = $fetched->count() > $fetchCount && $fetchCount < 2000;
-            $this->conversations = $fetched
-                ->take($fetchCount)
-                ->map(fn (MetaWhatsAppConversation $conversation): array => $conversation->toArray())
-                ->values()
-                ->all();
-
-            $newStamp = $service->inboxChangeStamp();
-            if ($this->summaryCounts === [] || $newStamp !== $this->inboxChangeStamp) {
-                $this->summaryCounts = $service->inboxSummaryCounts($this->contactKind());
-            }
-            $this->inboxChangeStamp = $newStamp;
+            $this->conversations = $result['conversations'];
+            $this->hasMoreConversations = $result['has_more'];
+            $this->summaryCounts = $result['summary'];
+            $this->inboxChangeStamp = $service->inboxChangeStamp();
         } catch (\Throwable $exception) {
             report($exception);
             $this->conversations = [];
@@ -324,7 +314,9 @@ class WhatsAppInboxPage extends Page
             $this->summaryCounts = [];
         }
 
-        $this->afterInboxLoaded();
+        if (! \Illuminate\Support\Facades\Schema::hasTable('whatsapp_conversations')) {
+            $this->afterInboxLoaded();
+        }
     }
 
     protected function afterInboxLoaded(): void

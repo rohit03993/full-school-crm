@@ -17,6 +17,16 @@ class Enquiry extends Model
 {
     use SoftDeletes;
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $enquiry): void {
+            if ($enquiry->student_id && ($enquiry->wasRecentlyCreated || $enquiry->wasChanged('latest_visit_status'))) {
+                app(\App\Services\WhatsAppConversationIndexService::class)
+                    ->refreshLeadStatusForStudent((int) $enquiry->student_id);
+            }
+        });
+    }
+
     protected $fillable = [
         'student_id',
         'enquiry_number',

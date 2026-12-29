@@ -10,6 +10,18 @@ class WhatsAppCampaignRecipient extends Model
 {
     protected $table = 'whatsapp_campaign_recipients';
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $recipient): void {
+            if ($recipient->status === WhatsAppRecipientStatus::Sent && ! filled($recipient->meta_whatsapp_message_id)) {
+                $phone = $recipient->phone ?: $recipient->student?->mobile;
+                if (filled($phone)) {
+                    app(\App\Services\WhatsAppConversationIndexService::class)->refreshPhone((string) $phone);
+                }
+            }
+        });
+    }
+
     protected $fillable = [
         'whatsapp_campaign_id',
         'student_id',

@@ -868,11 +868,14 @@ class WhatsAppCampaignService
         }
 
         DB::transaction(function () use ($campaign): void {
+            $affectedPhones = [];
+
             if (Schema::hasTable('meta_whatsapp_messages')) {
                 $campaign->recipients()
-                    ->select('id')
-                    ->chunkById(500, function (Collection $chunk): void {
+                    ->select(['id', 'phone'])
+                    ->chunkById(500, function (Collection $chunk) use (&$affectedPhones): void {
                         $ids = $chunk->pluck('id')->all();
+                        $affectedPhones = array_merge($affectedPhones, $chunk->pluck('phone')->filter()->all());
                         if ($ids !== []) {
                             MetaWhatsAppMessage::query()
                                 ->whereIn('whatsapp_campaign_recipient_id', $ids)
@@ -883,6 +886,13 @@ class WhatsAppCampaignService
 
             $campaign->recipients()->delete();
             $campaign->delete();
+
+            if ($affectedPhones !== []) {
+                $index = app(WhatsAppConversationIndexService::class);
+                foreach (array_unique($affectedPhones) as $phone) {
+                    $index->refreshPhone((string) $phone);
+                }
+            }
         });
     }
 }

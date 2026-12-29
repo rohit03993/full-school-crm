@@ -10,6 +10,21 @@ class MetaWhatsAppMessage extends Model
 {
     protected $table = 'meta_whatsapp_messages';
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $message): void {
+            if (filled($message->phone)) {
+                app(\App\Services\WhatsAppConversationIndexService::class)->refreshPhone($message->phone);
+            }
+        });
+
+        static::deleted(function (self $message): void {
+            if (filled($message->phone)) {
+                app(\App\Services\WhatsAppConversationIndexService::class)->refreshPhone($message->phone);
+            }
+        });
+    }
+
     protected $fillable = [
         'wamid',
         'direction',

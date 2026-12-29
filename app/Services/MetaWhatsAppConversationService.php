@@ -12,6 +12,7 @@ use App\Models\Enquiry;
 use App\Models\MetaWhatsAppMessage;
 use App\Models\Student;
 use App\Models\WhatsAppCampaignRecipient;
+use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppInboxView;
 use App\Support\MetaWhatsAppConversation;
 use App\Support\MetaWhatsAppInboundMessageParser;
@@ -267,6 +268,108 @@ class MetaWhatsAppConversationService
             });
 
         return $map;
+    }
+
+    /**
+     * Fast indexed SQL query for 10k-100k+ conversations.
+     *
+     * @return array{
+     *     conversations: list<array<string, mixed>>,
+     *     has_more: bool,
+     *     summary: array{total: int, pending: int, failed: int, lead_statuses: array<string, int>}
+     * }
+     */
+    public function queryFromIndex(
+        ?string $contactKind = null,
+        ?string $search = null,
+        string $listFilter = 'all',
+        string $leadStatusFilter = '',
+        int $limit = 60,
+    ): array {
+        if (! Schema::hasTable('whatsapp_conversations')) {
+            $fetched = $this->recentConversations($search, $limit + 1);
+            $hasMore = $fetched->count() > $limit;
+
+            return [
+                'conversations' => $fetched->take($limit)->map(fn (MetaWhatsAppConversation $c): array => $c->toArray())->values()->all(),
+                'has_more' => $hasMore,
+                'summary' => $this->inboxSummaryCounts($contactKind),
+            ];
+        }
+
+        if (! WhatsAppConversation::query()->exists()
+            && ((Schema::hasTable('meta_whatsapp_messages') && MetaWhatsAppMessage::query()->exists())
+                || (Schema::hasTable('whatsapp_campaign_recipients') && WhatsAppCampaignRecipient::query()->exists()))) {
+            app(WhatsAppConversationIndexService::class)->syncAllChunked();
+        }
+
+        $baseQuery = WhatsAppConversation::query()
+            ->when($contactKind !== null, fn ($q) => $q->where('contact_kind', $contactKind));
+
+        $agg = (clone $baseQuery)
+            ->selectRaw('COUNT(*) as total_count, SUM(CASE WHEN needs_reply = 1 THEN 1 ELSE 0 END) as pending_count, SUM(CASE WHEN last_send_failed = 1 THEN 1 ELSE 0 END) as failed_count')
+            ->first();
+
+        $leadStatuses = [];
+        foreach (VisitStatus::cases() as $status) {
+            $leadStatuses[$status->value] = 0;
+        }
+
+        if ($contactKind === WhatsAppContactKind::Lead->value) {
+            $statusRows = (clone $baseQuery)
+                ->whereNotNull('lead_status')
+                ->where('lead_status', '!=', '')
+                ->selectRaw('lead_status, COUNT(*) as total')
+                ->groupBy('lead_status')
+                ->pluck('total', 'lead_status');
+
+            foreach ($statusRows as $statusKey => $count) {
+                if (array_key_exists((string) $statusKey, $leadStatuses)) {
+                    $leadStatuses[(string) $statusKey] = (int) $count;
+                }
+            }
+        }
+
+        $listQuery = clone $baseQuery;
+
+        if ($listFilter === 'pending') {
+            $listQuery->where('needs_reply', true);
+        } elseif ($listFilter === 'failed') {
+            $listQuery->where('last_send_failed', true);
+        }
+
+        if ($leadStatusFilter !== '') {
+            $listQuery->where('lead_status', $leadStatusFilter);
+        }
+
+        $needle = trim((string) $search);
+        if ($needle !== '') {
+            $like = '%'.mb_strtolower($needle).'%';
+            $listQuery->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(contact_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(phone) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(last_preview) LIKE ?', [$like]);
+            });
+        }
+
+        $rows = $listQuery
+            ->orderByDesc('last_at')
+            ->orderByDesc('id')
+            ->limit($limit + 1)
+            ->get();
+
+        $hasMore = $rows->count() > $limit;
+
+        return [
+            'conversations' => $rows->take($limit)->map(fn (WhatsAppConversation $row): array => $row->toInboxArray())->values()->all(),
+            'has_more' => $hasMore,
+            'summary' => [
+                'total' => (int) ($agg->total_count ?? 0),
+                'pending' => (int) ($agg->pending_count ?? 0),
+                'failed' => (int) ($agg->failed_count ?? 0),
+                'lead_statuses' => $leadStatuses,
+            ],
+        ];
     }
 
     /**
