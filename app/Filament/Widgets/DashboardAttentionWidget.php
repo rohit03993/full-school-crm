@@ -16,6 +16,7 @@ use App\Filament\Pages\MyLeadsPage;
 use App\Filament\Pages\MyMeetingsPage;
 use App\Filament\Pages\ParentFeeNoticesPage;
 use App\Filament\Pages\PaymentCancellationRequestsPage;
+use App\Filament\Pages\StudentFollowUpsPage;
 use App\Filament\Pages\WhatsAppHubPage;
 use App\Filament\Pages\WhatsAppInboxPage;
 use App\Filament\Resources\Admissions\AdmissionResource;
@@ -172,6 +173,15 @@ class DashboardAttentionWidget extends Widget
                 'tone' => $data['follow_ups_due'] > 0 ? 'warning' : 'neutral',
                 'url' => FollowUpsPage::canAccess() ? FollowUpsPage::getUrl() : null,
                 'show' => FeatureGate::enabled(LicenseFeature::Enquiries) && FollowUpsPage::canAccess(),
+            ],
+            [
+                'key' => 'student_follow_ups',
+                'label' => 'Student follow-ups',
+                'value' => (string) ($data['student_follow_ups_due'] ?? 0),
+                'meta' => 'Enrolled callbacks due',
+                'tone' => ($data['student_follow_ups_due'] ?? 0) > 0 ? 'warning' : 'neutral',
+                'url' => StudentFollowUpsPage::canAccess() ? StudentFollowUpsPage::getUrl() : null,
+                'show' => StudentFollowUpsPage::canAccess(),
             ],
             [
                 'key' => 'uncalled',
@@ -334,6 +344,15 @@ class DashboardAttentionWidget extends Widget
                 'tone' => 'success',
                 'url' => FeesDashboardPage::canAccess() ? FeesDashboardPage::getUrl() : (FeesHubPage::canAccess() ? FeesHubPage::getUrl() : null),
                 'show' => FeatureGate::enabled(LicenseFeature::Fees) && CrmAccess::canViewFees($user),
+            ],
+            [
+                'key' => 'student_follow_ups',
+                'label' => 'Student follow-ups',
+                'value' => (string) ($data['student_follow_ups_due'] ?? 0),
+                'meta' => 'Enrolled callbacks due',
+                'tone' => ($data['student_follow_ups_due'] ?? 0) > 0 ? 'warning' : 'success',
+                'url' => StudentFollowUpsPage::canAccess() ? StudentFollowUpsPage::getUrl() : null,
+                'show' => StudentFollowUpsPage::canAccess(),
             ],
         ];
     }

@@ -36,6 +36,7 @@ class DashboardOpsService
      *     payment_cancellations_pending: int,
      *     homework_awaiting_approve: int,
      *     follow_ups_due: int,
+     *     student_follow_ups_due: int,
      *     uncalled_leads: int,
      *     open_cases: int,
      *     open_meetings: int,
@@ -75,6 +76,10 @@ class DashboardOpsService
                 $followUps = FeatureGate::enabled(LicenseFeature::Enquiries)
                     ? CrmNavBadges::followUpsDue($user)
                     : 0;
+                $studentFollowUps = (FeatureGate::enabled(LicenseFeature::Calls) || FeatureGate::enabled(LicenseFeature::Admissions))
+                    && CrmAccess::canAccessEnrolledStudents($user)
+                    ? CrmNavBadges::studentFollowUpsDue($user)
+                    : 0;
                 $uncalled = FeatureGate::enabled(LicenseFeature::Enquiries)
                     ? ($isOwner ? $this->instituteUncalledAssignedCount() : CrmNavBadges::myLeadsUncalled($user))
                     : 0;
@@ -107,6 +112,7 @@ class DashboardOpsService
                     'payment_cancellations_pending' => $paymentCancellations,
                     'homework_awaiting_approve' => $homeworkAwaiting,
                     'follow_ups_due' => $followUps,
+                    'student_follow_ups_due' => $studentFollowUps,
                     'uncalled_leads' => $uncalled,
                     'open_cases' => $openCases,
                     'open_meetings' => $openMeetings,

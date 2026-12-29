@@ -16,6 +16,7 @@ use App\Filament\Pages\HomeworkCheckPage;
 use App\Filament\Pages\MyLeadsPage;
 use App\Filament\Pages\MyMeetingsPage;
 use App\Filament\Pages\ParentFeeNoticesPage;
+use App\Filament\Pages\StudentFollowUpsPage;
 use App\Filament\Pages\StudentSearchPage;
 use App\Filament\Pages\SubmitHomeworkPage;
 use App\Filament\Pages\WhatsAppInboxPage;
@@ -40,14 +41,15 @@ final class CrmMobileBottomNav
         }
 
         $dueCount = CrmNavBadges::followUpsDue();
+        $studentDueCount = StudentFollowUpsPage::canAccess() ? CrmNavBadges::studentFollowUpsDue($user) : 0;
 
         $tabs = match (self::profileFor($user)) {
-            'calling' => self::callingTabs($currentPath, $dueCount),
+            'calling' => self::callingTabs($currentPath, $dueCount, $studentDueCount),
             'academic' => self::academicTabs($user, $currentPath),
             'hybrid' => self::hybridTabs($currentPath, $dueCount),
-            'finance' => self::financeTabs($user, $currentPath),
+            'finance' => self::financeTabs($user, $currentPath, $studentDueCount),
             'messaging' => self::messagingTabs($user, $currentPath),
-            'admissions' => self::admissionsTabs($user, $currentPath),
+            'admissions' => self::admissionsTabs($user, $currentPath, $studentDueCount),
             default => self::defaultTabs($user, $currentPath, $dueCount),
         };
 
@@ -122,11 +124,15 @@ final class CrmMobileBottomNav
      *
      * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
      */
-    private static function financeTabs(User $user, string $currentPath): array
+    private static function financeTabs(User $user, string $currentPath, int $studentDueCount): array
     {
+        $canStudentFollowUps = StudentFollowUpsPage::canAccess();
+
         return [
             self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
-            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            $canStudentFollowUps
+                ? self::tab('Follow-ups', StudentFollowUpsPage::getUrl(), 'heroicon-o-phone-arrow-up-right', $currentPath, 'student-follow-ups', badge: $studentDueCount > 0 ? $studentDueCount : null, visible: true)
+                : self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
             self::tab('Fees', FeesDashboardPage::getUrl(), 'heroicon-o-banknotes', $currentPath, 'fees-dashboard', visible: FeesDashboardPage::canAccess()),
             self::tab('Students', StudentResource::getUrl('index'), 'heroicon-o-users', $currentPath, 'students', visible: StudentResource::canAccess()),
             self::callOrCasesTab($user, $currentPath),
@@ -159,11 +165,15 @@ final class CrmMobileBottomNav
      *
      * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
      */
-    private static function admissionsTabs(User $user, string $currentPath): array
+    private static function admissionsTabs(User $user, string $currentPath, int $studentDueCount): array
     {
+        $canStudentFollowUps = StudentFollowUpsPage::canAccess();
+
         return [
             self::tab('Home', Dashboard::getUrl(), 'heroicon-o-home', $currentPath, isHome: true),
-            self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
+            $canStudentFollowUps
+                ? self::tab('Follow-ups', StudentFollowUpsPage::getUrl(), 'heroicon-o-phone-arrow-up-right', $currentPath, 'student-follow-ups', badge: $studentDueCount > 0 ? $studentDueCount : null, visible: true)
+                : self::tab('Search', StudentSearchPage::getUrl(), 'heroicon-o-magnifying-glass', $currentPath, 'student-search-page', visible: StudentSearchPage::canAccess()),
             self::tab('Admissions', AdmissionResource::getUrl('index'), 'heroicon-o-clipboard-document-check', $currentPath, 'admissions', visible: AdmissionResource::canAccess()),
             self::tab('Students', StudentResource::getUrl('index'), 'heroicon-o-users', $currentPath, 'students', visible: StudentResource::canAccess()),
             self::callOrCasesTab($user, $currentPath),
@@ -173,7 +183,7 @@ final class CrmMobileBottomNav
     /**
      * @return list<array{label: string, url: string, icon: string, active: bool, badge: ?int, visible: bool}>
      */
-    private static function callingTabs(string $currentPath, int $dueCount): array
+    private static function callingTabs(string $currentPath, int $dueCount, int $studentDueCount): array
     {
         $leftToday = 0;
         $staff = Auth::user();
@@ -186,6 +196,7 @@ final class CrmMobileBottomNav
             self::tab('Calls', CallQueuePage::getUrl(), 'heroicon-o-phone', $currentPath, 'call-queue-page', badge: $leftToday > 0 ? $leftToday : null, visible: CallQueuePage::canAccess()),
             self::tab('My Leads', MyLeadsPage::getUrl(), 'heroicon-o-user-group', $currentPath, 'my-leads-page', visible: MyLeadsPage::canAccess()),
             self::tab('Follow-ups', FollowUpsPage::getUrl(), 'heroicon-o-bell-alert', $currentPath, 'follow-ups-page', badge: $dueCount > 0 ? $dueCount : null, visible: FeatureGate::enabled(LicenseFeature::Enquiries)),
+            self::tab('Stu. calls', StudentFollowUpsPage::getUrl(), 'heroicon-o-phone-arrow-up-right', $currentPath, 'student-follow-ups', badge: $studentDueCount > 0 ? $studentDueCount : null, visible: StudentFollowUpsPage::canAccess()),
         ];
     }
 

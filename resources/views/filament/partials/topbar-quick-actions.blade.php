@@ -4,6 +4,7 @@
     use App\Filament\Pages\CallQueuePage;
     use App\Filament\Pages\FeesDashboardPage;
     use App\Filament\Pages\MyLeadsPage;
+    use App\Filament\Pages\StudentFollowUpsPage;
     use App\Filament\Pages\StudentSearchPage;
     use App\Filament\Pages\SubmitHomeworkPage;
     use App\Filament\Pages\WhatsAppInboxPage;
@@ -68,6 +69,17 @@
                 'url' => FeesDashboardPage::getUrl(),
                 'icon' => 'heroicon-o-banknotes',
                 'tone' => 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+            ];
+        }
+
+        if (StudentFollowUpsPage::canAccess()) {
+            $studentDue = \App\Support\CrmNavBadges::studentFollowUpsDue(auth()->user());
+            $quickItems[] = [
+                'label' => 'Student follow-ups',
+                'hint' => $studentDue > 0 ? "{$studentDue} enrolled callback(s) due" : 'Enrolled student callbacks',
+                'url' => StudentFollowUpsPage::getUrl(),
+                'icon' => 'heroicon-o-phone-arrow-up-right',
+                'tone' => 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
             ];
         }
 

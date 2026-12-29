@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Services\FollowUpWorklistService;
 use App\Services\WebPushService;
+use App\Support\CrmAccess;
 use Illuminate\Console\Command;
 
 class SendPushFollowUpDigestCommand extends Command
@@ -28,12 +29,19 @@ class SendPushFollowUpDigestCommand extends Command
             try {
                 $due = $followUps->dueCount($user) + $followUps->dueCallFollowUpCount($user);
 
-                if ($due < 1) {
-                    continue;
+                if ($due >= 1) {
+                    $result = $push->notifyStaffFollowUpDigest($user, $due);
+                    $sent += $result['sent'];
                 }
 
-                $result = $push->notifyStaffFollowUpDigest($user, $due);
-                $sent += $result['sent'];
+                if (CrmAccess::canAccessEnrolledStudents($user)) {
+                    $studentDue = $followUps->studentDueCount($user);
+
+                    if ($studentDue >= 1) {
+                        $result = $push->notifyStaffStudentFollowUpDigest($user, $studentDue);
+                        $sent += $result['sent'];
+                    }
+                }
             } catch (\Throwable $exception) {
                 report($exception);
             }

@@ -323,6 +323,103 @@ class FollowUpWorklistTest extends TestCase
             ->assertDontSee('Open Lead Prospect');
     }
 
+    public function test_accountant_with_multiple_roles_sees_student_followups_on_mobile_and_dashboard(): void
+    {
+        $accountant = User::factory()->create(['is_active' => true, 'name' => 'Accounts Multi']);
+        $accountant->assignRole([
+            StaffJobRole::Accountant->value,
+            StaffJobRole::Counsellor->value,
+        ]);
+
+        $course = Course::query()->create([
+            'name' => 'Class 11',
+            'code' => 'CLS-11-ACC',
+            'programme_category' => 'school',
+            'duration' => 1,
+            'duration_type' => 'years',
+            'fee' => 45000,
+            'status' => CourseStatus::Active,
+        ]);
+        $session = AcademicSession::query()->create([
+            'name' => '2026-27',
+            'code' => '2026-27-ACC',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2027-03-31',
+            'is_current' => true,
+            'is_active' => true,
+        ]);
+        $student = Student::query()->create([
+            'name' => 'Aarav Enrolled',
+            'mobile' => '9876543210',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enrolled,
+            'next_call_followup_at' => today(),
+            'total_calls' => 1,
+        ]);
+        $enquiry = Enquiry::query()->create([
+            'student_id' => $student->id,
+            'enquiry_number' => 'ENQ-ACC-001',
+            'course_id' => $course->id,
+            'lead_source' => LeadSource::DirectAdmission,
+            'latest_visit_status' => VisitStatus::Joined,
+        ]);
+        $admission = Admission::query()->create([
+            'student_id' => $student->id,
+            'enquiry_id' => $enquiry->id,
+            'admission_number' => 'ADM-ACC-001',
+            'course_fee' => 45000,
+            'discount_amount' => 0,
+            'net_fee' => 45000,
+            'use_installment_plan' => false,
+            'status' => AdmissionStatus::Approved,
+            'approved_at' => now(),
+            'submitted_at' => now(),
+        ]);
+        Enrollment::query()->create([
+            'student_id' => $student->id,
+            'admission_id' => $admission->id,
+            'course_id' => $course->id,
+            'academic_session_id' => $session->id,
+            'enrollment_number' => 'ROLL-9002',
+            'enrolled_at' => now(),
+            'status' => EnrollmentStatus::Enrolled,
+            'is_active' => true,
+        ]);
+
+        \App\Models\StudentCall::query()->create([
+            'student_id' => $student->id,
+            'user_id' => $accountant->id,
+            'call_status' => \App\Enums\CallStatus::Connected,
+            'call_direction' => \App\Enums\CallDirection::Outgoing,
+            'next_followup_at' => today(),
+            'called_at' => now()->subHour(),
+        ]);
+
+        $this->actingAs($accountant);
+
+        $snapshot = app(\App\Services\DashboardOpsService::class)->attentionSnapshot(null, $accountant);
+        $this->assertSame(1, $snapshot['student_follow_ups_due']);
+
+        Livewire::actingAs($accountant)
+            ->test(\App\Filament\Widgets\DashboardAttentionWidget::class)
+            ->assertOk()
+            ->assertSee('Student follow-ups');
+
+        $tabs = \App\Support\CrmMobileBottomNav::tabs($accountant, 'admin');
+        $studentTab = collect($tabs)->firstWhere('url', StudentFollowUpsPage::getUrl());
+        $this->assertNotNull($studentTab);
+        $this->assertSame(1, $studentTab['badge']);
+
+        $accountantOnly = User::factory()->create(['is_active' => true, 'name' => 'Accounts Only']);
+        $accountantOnly->assignRole(StaffJobRole::Accountant->value);
+        $this->actingAs($accountantOnly);
+
+        $financeTabs = \App\Support\CrmMobileBottomNav::tabs($accountantOnly, 'admin');
+        $financeStudentTab = collect($financeTabs)->firstWhere('url', StudentFollowUpsPage::getUrl());
+        $this->assertNotNull($financeStudentTab);
+        $this->assertSame('Follow-ups', $financeStudentTab['label']);
+    }
+
     protected function createCounsellorUser(string $name = 'Counsellor'): User
     {
         $user = User::factory()->create(['is_active' => true, 'name' => $name]);

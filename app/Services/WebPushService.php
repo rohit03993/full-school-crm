@@ -276,6 +276,25 @@ class WebPushService
         ]);
     }
 
+    /**
+     * Morning digest for staff with due enrolled-student follow-ups.
+     */
+    public function notifyStaffStudentFollowUpDigest(User $user, int $dueCount): array
+    {
+        if ($dueCount < 1 || ! PushSettings::followUpDigestEnabled()) {
+            return ['sent' => 0, 'failed' => 0];
+        }
+
+        return $this->sendToUser($user, [
+            'title' => 'Student follow-ups due today',
+            'body' => $dueCount === 1
+                ? '1 enrolled student follow-up needs attention.'
+                : "{$dueCount} enrolled student follow-ups need attention.",
+            'url' => url('/admin/student-follow-ups'),
+            'tag' => 'student-followups-due',
+        ]);
+    }
+
     public function notifyLeadAssigned(User $staff, string $studentName, ?string $profileUrl = null): array
     {
         if (! PushSettings::leadAssignedEnabled()) {
