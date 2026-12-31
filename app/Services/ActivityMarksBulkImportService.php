@@ -141,6 +141,7 @@ class ActivityMarksBulkImportService
             $subjectMarks = [];
             $subjectParts = [];
             $subjectErrors = [];
+            $sawAbsentMarker = false;
 
             foreach ($mapping['subject_columns'] ?? [] as $columnIndex) {
                 $colInfo = $columnParts[$columnIndex] ?? ['subject' => ($subjectLabels[$columnIndex] ?? 'Subject'), 'part' => null];
@@ -153,7 +154,11 @@ class ActivityMarksBulkImportService
                     : ($subjectMaxMarks[$colLabel] ?? $subjectMaxMarks[$subject] ?? $defaultMaxMarks);
                 $rawMark = $this->cell($row, $columnIndex);
 
-                if ($rawMark === '') {
+                if ($rawMark === '' || $this->isAbsentMarker($rawMark)) {
+                    if ($rawMark !== '') {
+                        $sawAbsentMarker = true;
+                    }
+
                     continue;
                 }
 
@@ -182,7 +187,7 @@ class ActivityMarksBulkImportService
                 }
             }
 
-            if ($subjectMarks === [] && $errors === []) {
+            if ($subjectMarks === [] && $errors === [] && ! $sawAbsentMarker) {
                 $errors[] = 'No subject marks found on this row.';
             }
 
@@ -403,6 +408,15 @@ class ActivityMarksBulkImportService
     /**
      * @param  list<string|null>  $row
      */
+    protected function isAbsentMarker(string $rawMark): bool
+    {
+        return in_array(
+            strtoupper(trim($rawMark)),
+            ['AB', 'ABS', 'ABSENT', 'A', '-', '--', 'NA', 'N/A'],
+            true,
+        );
+    }
+
     protected function cell(array $row, ?int $index): string
     {
         if ($index === null) {
