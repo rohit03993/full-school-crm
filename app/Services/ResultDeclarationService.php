@@ -170,6 +170,9 @@ class ResultDeclarationService
                 'declared_by_user_id' => null,
                 'marks_locked_at' => null,
                 'marks_locked_by_user_id' => null,
+                'marksheet_issue_date' => null,
+                'marksheet_issued_by_user_id' => null,
+                'marksheet_issued_at' => null,
                 'unpublished_at' => now(),
                 'unpublished_by_user_id' => $staff->id,
             ]);
@@ -424,9 +427,16 @@ class ResultDeclarationService
         User $staff,
         string $issueDate,
     ): ResultDeclaration {
-        $declaration->load(['studentMarksheets.student.activeEnrollment.course', 'batch', 'activityType']);
-
         DB::transaction(function () use ($declaration, $staff, $issueDate): void {
+            $this->syncStudentMarksheets(
+                $declaration,
+                $declaration->group_key,
+                (int) $declaration->batch_id,
+                (int) $declaration->activity_type_id,
+            );
+
+            $declaration->load(['studentMarksheets.student.activeEnrollment.course', 'batch', 'activityType']);
+
             foreach ($declaration->studentMarksheets as $marksheet) {
                 $this->marksheets->generate($marksheet, $declaration, $staff);
             }
@@ -587,6 +597,16 @@ class ResultDeclarationService
             ];
         }
 
+        if (! $declaration->isPublished()) {
+            return [
+                'status' => 'draft',
+                'label' => $declaration->unpublished_at ? 'Unpublished (Draft)' : 'Draft',
+                'color' => 'warning',
+                'declaration' => $declaration,
+                'marks_locked' => false,
+            ];
+        }
+
         if ($declaration->marksheetsIssued()) {
             return [
                 'status' => 'issued',
@@ -597,22 +617,12 @@ class ResultDeclarationService
             ];
         }
 
-        if ($declaration->isPublished()) {
-            return [
-                'status' => 'published',
-                'label' => $declaration->marksAreLocked() ? 'Published · marks locked' : 'Published online',
-                'color' => 'success',
-                'declaration' => $declaration,
-                'marks_locked' => $declaration->marksAreLocked(),
-            ];
-        }
-
         return [
-            'status' => 'draft',
-            'label' => 'Draft',
-            'color' => 'warning',
+            'status' => 'published',
+            'label' => $declaration->marksAreLocked() ? 'Published · marks locked' : 'Published online',
+            'color' => 'success',
             'declaration' => $declaration,
-            'marks_locked' => false,
+            'marks_locked' => $declaration->marksAreLocked(),
         ];
     }
 }

@@ -62,7 +62,7 @@ class ExamTestGroupService
             $blockedByResults = ResultDeclaration::query()
                 ->whereIn('group_key', $groupKeys)
                 ->get()
-                ->filter(fn (ResultDeclaration $declaration): bool => $declaration->isPublished() || $declaration->marksheetsIssued())
+                ->filter(fn (ResultDeclaration $declaration): bool => $declaration->isPublished())
                 ->mapWithKeys(fn (ResultDeclaration $declaration): array => [$declaration->group_key => true])
                 ->all();
         }

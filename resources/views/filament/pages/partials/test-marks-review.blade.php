@@ -33,7 +33,7 @@
                     <label for="issue-date" class="sr-only">Issue date</label>
                     <input id="issue-date" type="date" wire:model="marksheetIssueDate" class="fi-input min-w-0 flex-1 rounded-lg border-gray-300 py-1.5 text-sm sm:max-w-[11rem] dark:border-white/10 dark:bg-white/5" />
                     <button type="button" wire:click="issueMarksheets" class="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-primary-600 px-3 text-xs font-semibold text-white hover:bg-primary-500">
-                        PDFs
+                        Generate PDFs
                     </button>
                 </div>
             @endif
@@ -55,7 +55,7 @@
             </div>
         @elseif (in_array($status['status'] ?? 'none', ['published', 'issued'], true) && ($canManagePublish ?? false))
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-amber-100 bg-amber-50/70 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 sm:px-5">
-                <p>Marks unlocked. Re-publish after corrections.</p>
+                <p>Marks unlocked for editing. Click <strong>Refresh &amp; lock</strong> after corrections to update student portal &amp; ranks.</p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" wire:click="resyncResults" class="rounded-md bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-500">
                         Refresh &amp; lock
