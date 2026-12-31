@@ -295,6 +295,25 @@ class WebPushService
         ]);
     }
 
+    /**
+     * Exact-time reminder when a scheduled same-day callback is due now.
+     */
+    public function notifyStaffCallReminder(User $user, Student $student, string $url, bool $isEnrolled = false): array
+    {
+        if (! PushSettings::followUpDigestEnabled()) {
+            return ['sent' => 0, 'failed' => 0];
+        }
+
+        $timeLabel = $student->next_call_followup_at?->format('h:i A') ?? 'now';
+
+        return $this->sendToUser($user, [
+            'title' => $isEnrolled ? 'Student callback due now' : 'Lead callback due now',
+            'body' => "{$student->name} — scheduled for {$timeLabel}.",
+            'url' => $url,
+            'tag' => 'call-reminder-'.$student->id,
+        ]);
+    }
+
     public function notifyLeadAssigned(User $staff, string $studentName, ?string $profileUrl = null): array
     {
         if (! PushSettings::leadAssignedEnabled()) {

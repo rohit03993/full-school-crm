@@ -323,7 +323,26 @@ class LeadAssignmentService
      */
     public static function activeStaffOptions(): array
     {
-        return \App\Support\StaffOptions::assignableStaffOptions();
+        $options = \App\Support\StaffOptions::assignableStaffOptions();
+
+        if ($options === []) {
+            return [];
+        }
+
+        $users = User::query()
+            ->whereIn('id', array_keys($options))
+            ->get()
+            ->keyBy('id');
+
+        $filtered = [];
+        foreach ($options as $id => $name) {
+            $user = $users->get($id);
+            if ($user instanceof User && CrmAccess::can($user, CrmPermission::LeadsCall)) {
+                $filtered[$id] = $name;
+            }
+        }
+
+        return $filtered;
     }
 
     /**

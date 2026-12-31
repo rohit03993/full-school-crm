@@ -165,7 +165,9 @@ class CallLogService
             $lockedStudent->last_call_at = $call->called_at;
             $lockedStudent->last_call_status = $call->call_status;
             $lockedStudent->last_call_notes = filled($call->call_notes) ? $call->call_notes : $lockedStudent->last_call_notes;
-            $lockedStudent->next_call_followup_at = $nextFollowup;
+            if ($nextFollowup !== null || $connected) {
+                $lockedStudent->next_call_followup_at = $nextFollowup;
+            }
             $lockedStudent->save();
 
             $this->audit->log(
@@ -262,6 +264,10 @@ class CallLogService
             } elseif ($this->requiresFollowUpDate($connected, $visitStatus, $callStatus, $lockedStudent)) {
                 Validator::make($validated, [
                     'next_followup_at' => 'required|date|after:now',
+                ], [], ['next_followup_at' => 'follow-up date'])->validate();
+            } elseif (filled($validated['next_followup_at'] ?? null)) {
+                Validator::make($validated, [
+                    'next_followup_at' => 'date|after:now',
                 ], [], ['next_followup_at' => 'follow-up date'])->validate();
             }
 
@@ -434,12 +440,20 @@ class CallLogService
 
     protected function resolveEnquiry(Student $student, User $staff): ?Enquiry
     {
-        $enquiry = $student->enquiries()
+        $assigned = $student->enquiries()
+            ->whereDoesntHave('admission')
+            ->whereNotNull('calling_assigned_at')
+            ->latest('calling_assigned_at')
+            ->first();
+
+        if ($assigned) {
+            return $assigned;
+        }
+
+        return $student->enquiries()
             ->whereDoesntHave('admission')
             ->latest()
             ->first();
-
-        return $enquiry;
     }
 
     /**
@@ -449,6 +463,8 @@ class CallLogService
     {
         $query = StudentCall::query()
             ->where('student_id', $student->id)
+            ->whereNull('call_purpose')
+            ->whereNull('student_case_id')
             ->whereIn('call_status', CallStatus::notConnectedValues());
 
         $reopenedAt = is_array($student->custom_data)
@@ -559,7 +575,7 @@ class CallLogService
             return null;
         }
 
-        if ($callStatus->isConnected() && $visitStatus && in_array($visitStatus, self::FOLLOWUP_VISIT_STATUSES, true)) {
+        if ($callStatus->isConnected() && $visitStatus && ! in_array($visitStatus, self::TERMINAL_VISIT_STATUSES, true)) {
             return $this->suggestFollowUp($visitStatus, true);
         }
 

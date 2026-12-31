@@ -140,10 +140,8 @@ class CallQueueService
 
         return $this->assignedLeadQuery($staff)
             ->where(function ($query) use ($now, $today): void {
-                $query->where(function ($inner): void {
-                    $inner->whereNull('next_call_followup_at')
-                        ->where('total_calls', 0);
-                })->orWhere(function ($inner) use ($today): void {
+                $query->whereNull('next_call_followup_at')
+                    ->orWhere(function ($inner) use ($today): void {
                     $inner->whereNotNull('next_call_followup_at')
                         ->whereDate('next_call_followup_at', '<', $today);
                 })->orWhere(function ($inner) use ($now, $today): void {

@@ -233,6 +233,51 @@ class CallLogServiceTest extends TestCase
         $this->assertNull($student->next_call_followup_at);
     }
 
+    public function test_enrolled_call_without_followup_preserves_existing_followup_and_does_not_block(): void
+    {
+        $staff = $this->createStaffUser();
+        [$student] = $this->createEnrolledStudentWithEnquiry($staff);
+        $service = app(CallLogService::class);
+
+        $scheduled = now()->addDays(2)->setTime(14, 30);
+
+        $service->log($student->fresh(), $staff, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'call_purpose' => EnrolledCallPurpose::FeeQuery->value,
+            'call_notes' => 'Parent requested callback on fee installment.',
+            'next_followup_at' => $scheduled->toDateTimeString(),
+        ]);
+
+        // Subsequent 5 unanswered enrolled calls should neither wipe the scheduled follow-up nor block the enrolled student.
+        for ($i = 1; $i <= 5; $i++) {
+            $service->log($student->fresh(), $staff, [
+                'call_connected' => false,
+                'call_status' => 'no_answer',
+                'call_purpose' => EnrolledCallPurpose::FeeQuery->value,
+            ]);
+        }
+
+        $student->refresh();
+        $this->assertFalse($student->is_call_blocked);
+        $this->assertNotNull($student->next_call_followup_at);
+        $this->assertSame($scheduled->format('Y-m-d H:i'), $student->next_call_followup_at->format('Y-m-d H:i'));
+    }
+
+    public function test_lead_call_rejects_backdated_followup_even_when_not_connected(): void
+    {
+        $staff = $this->createStaffUser();
+        $student = $this->createLeadStudent($staff);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+
+        app(CallLogService::class)->log($student, $staff, [
+            'call_connected' => false,
+            'call_status' => 'no_answer',
+            'next_followup_at' => now()->subDay()->toDateTimeString(),
+        ]);
+    }
+
     protected function createStaffUser(string $name = 'Telecaller One'): User
     {
         Role::query()->firstOrCreate(['name' => RoleName::Staff->value, 'guard_name' => 'web']);

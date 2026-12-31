@@ -62,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('crm:send-fee-reminders')->everyMinute()->withoutOverlapping();
         $schedule->command('crm:send-occasion-wishes')->everyMinute()->withoutOverlapping();
         $schedule->command('crm:send-push-followup-digest')->dailyAt('08:30');
+        $schedule->command('crm:send-push-followup-reminders')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('attendance:process-punches')->everyMinute()->withoutOverlapping();
         $schedule->command('attendance:auto-out')->everyMinute()->withoutOverlapping();
         $schedule->command('face-verify:sweep')->everyMinute()->withoutOverlapping();
