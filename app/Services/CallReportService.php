@@ -879,9 +879,15 @@ class CallReportService
 
             $total = (clone $query)->count();
             $rows = $query->orderByDesc('called_at')->limit($limit)->get()->map(function (StudentCall $call) use ($viewer): array {
+                $followUpAt = $call->next_followup_at ?? $call->student?->next_call_followup_at;
+                $meta = trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: ''));
+                if ($followUpAt) {
+                    $meta .= ' · Next: '.$followUpAt->format('d M, h:i A');
+                }
+
                 return $this->callerListRow(
                     $call->student,
-                    trim(($call->called_at?->format('d M, h:i A') ?: '').' · '.($call->call_status?->label() ?: '')),
+                    $meta,
                     viewer: $viewer,
                 );
             })->all();
