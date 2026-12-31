@@ -154,14 +154,17 @@
     @endphp
 
     @if ($canSendWhatsApp ?? false)
-        <details class="mb-3 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-            <summary class="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/5 sm:px-5">
-                <span>Send marks via WhatsApp</span>
-                <span class="text-[11px] font-normal text-gray-500 dark:text-gray-400">
+        <details class="mb-3 overflow-hidden rounded-2xl border border-emerald-200/80 bg-emerald-50/30 shadow-sm dark:border-emerald-500/20 dark:bg-emerald-500/5">
+            <summary class="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-50/70 dark:text-emerald-200 dark:hover:bg-emerald-500/10 sm:px-5">
+                <span class="inline-flex items-center gap-2">
+                    <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                    Send marks via WhatsApp
+                </span>
+                <span class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                     @if (($whatsappSendHistory['has_prior_class_send'] ?? false))
                         Already sent · Click to view or resend
                     @else
-                        Click to queue WhatsApp
+                        Click to open &amp; queue
                     @endif
                 </span>
             </summary>
