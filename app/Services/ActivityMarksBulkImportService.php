@@ -263,13 +263,11 @@ class ActivityMarksBulkImportService
         }
 
         $reuseExistingKey = filled($existingTestKey);
-        $fallbackTestKey = $reuseExistingKey
+        $testKey = $reuseExistingKey
             ? trim((string) $existingTestKey)
             : $this->buildTestKey($testName, $sessionDate);
 
-        if ($reuseExistingKey) {
-            PublishedResultsGate::assertMarksEditableForGroupKey($fallbackTestKey);
-        }
+        PublishedResultsGate::assertMarksEditableForGroupKey($testKey);
 
         $readyRows = collect($previewRows)->where('status', 'ready')->values();
 
@@ -292,19 +290,8 @@ class ActivityMarksBulkImportService
         $sessionsUpdated = 0;
         $marksSaved = 0;
         $errors = [];
-        $firstTestKey = null;
 
         foreach ($batchSubjectScores as $batchId => $subjects) {
-            $testKey = $reuseExistingKey
-                ? $fallbackTestKey
-                : $this->buildTestKey($testName, $sessionDate, (int) $batchId);
-
-            if (! $reuseExistingKey) {
-                PublishedResultsGate::assertMarksEditableForGroupKey($testKey);
-            }
-
-            $firstTestKey ??= $testKey;
-
             foreach ($subjects as $subject => $studentScores) {
                 try {
                     [$session, $created] = $this->findOrCreateSession(
@@ -336,15 +323,13 @@ class ActivityMarksBulkImportService
             }
         }
 
-        $reportedKey = $firstTestKey ?? $fallbackTestKey;
-
         if ($marksSaved > 0) {
             $this->audit->log(
                 'activity_marks_imported',
                 null,
                 null,
                 [
-                    'test_key' => $reportedKey,
+                    'test_key' => $testKey,
                     'test_name' => $testName,
                     'session_date' => $sessionDate,
                     'marks_saved' => $marksSaved,
@@ -356,7 +341,7 @@ class ActivityMarksBulkImportService
         }
 
         return [
-            'test_key' => $reportedKey,
+            'test_key' => $testKey,
             'test_name' => $testName,
             'session_date' => $sessionDate,
             'sessions_created' => $sessionsCreated,

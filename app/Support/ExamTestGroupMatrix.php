@@ -82,6 +82,7 @@ class ExamTestGroupMatrix
                     'label' => StudentExamMarksMatrix::testLabelForSession($session),
                     'date' => $session->session_date,
                     'batch' => $session->batch?->name,
+                    'batch_names' => array_filter([$session->batch?->name => $session->batch?->name]),
                     'batch_id' => $session->batch_id,
                     'type' => $session->activityType?->name,
                     'activity_type_id' => $session->activity_type_id,
@@ -93,26 +94,37 @@ class ExamTestGroupMatrix
                 ];
             }
 
+            if (filled($session->batch?->name)) {
+                $grouped[$groupKey]['batch_names'][$session->batch->name] = $session->batch->name;
+            }
+
             $existingSubject = $grouped[$groupKey]['subjects'][$subject] ?? null;
+            $batchKey = (int) ($session->batch_id ?? 0);
             $marksCount = (int) $session->marks_count;
             $presentCount = (int) $session->present_count;
 
-            if ($existingSubject !== null) {
-                $marksCount = max((int) $existingSubject['marks_count'], $marksCount);
-                $presentCount = max((int) $existingSubject['present_count'], $presentCount);
-            }
+            $marksByBatch = $existingSubject['marks_by_batch'] ?? [];
+            $presentByBatch = $existingSubject['present_by_batch'] ?? [];
+            $marksByBatch[$batchKey] = max((int) ($marksByBatch[$batchKey] ?? 0), $marksCount);
+            $presentByBatch[$batchKey] = max((int) ($presentByBatch[$batchKey] ?? 0), $presentCount);
+
+            $totalMarksCount = array_sum($marksByBatch);
+            $totalPresentCount = array_sum($presentByBatch);
 
             $useThisSession = $existingSubject === null
-                || $marksCount > (int) $existingSubject['marks_count']
+                || $marksCount > (int) ($existingSubject['max_session_marks_count'] ?? -1)
                 || ! filled($existingSubject['max_marks']);
 
             $grouped[$groupKey]['subjects'][$subject] = [
-                'marks_count' => $marksCount,
+                'marks_count' => $totalMarksCount,
+                'present_count' => $totalPresentCount,
+                'marks_by_batch' => $marksByBatch,
+                'present_by_batch' => $presentByBatch,
+                'max_session_marks_count' => max($marksCount, (int) ($existingSubject['max_session_marks_count'] ?? 0)),
                 'session_id' => $useThisSession ? $session->id : $existingSubject['session_id'],
                 'max_marks' => $useThisSession
                     ? $session->metadataValue('max_marks')
                     : $existingSubject['max_marks'],
-                'present_count' => $presentCount,
             ];
 
             if (! $grouped[$groupKey]['tracks_marks']) {
@@ -132,6 +144,15 @@ class ExamTestGroupMatrix
             ->map(function (array $row): array {
                 $subjectCells = $row['subjects'];
                 uksort($subjectCells, fn (string $a, string $b): int => strnatcasecmp($a, $b));
+
+                $batchNames = array_values($row['batch_names'] ?? []);
+
+                if (count($batchNames) > 1) {
+                    $row['batch'] = implode(', ', array_slice($batchNames, 0, 2))
+                        .(count($batchNames) > 2 ? ' +'.(count($batchNames) - 2) : '');
+                }
+
+                unset($row['batch_names']);
 
                 $row['subjects'] = $subjectCells;
                 $row['subject_names'] = array_keys($subjectCells);
@@ -252,9 +273,11 @@ class ExamTestGroupMatrix
         /** @var array<int, array{student_id: int, roll_number: string, student_name: string, scores: array<string, string>, cells: array<string, array{marks: ?float, max: ?float, display: string}>}> $studentRows */
         $studentRows = [];
 
-        if ($first->batch_id) {
+        $batchIds = $sessions->pluck('batch_id')->filter()->unique()->values()->all();
+
+        if ($batchIds !== []) {
             $batchStudents = BatchStudent::query()
-                ->where('batch_id', $first->batch_id)
+                ->whereIn('batch_id', $batchIds)
                 ->where('is_active', true)
                 ->with(['student.activeEnrollment'])
                 ->get();

@@ -107,7 +107,7 @@
                 <tr>
                     <td class="subject">{{ $subject }}</td>
                     <td>
-                        {{ $cell['marks'] !== null ? rtrim(rtrim(number_format((float) $cell['marks'], 2), '0'), '.') : '—' }}
+                        {{ $cell['marks'] !== null ? rtrim(rtrim(number_format((float) $cell['marks'], 2), '0'), '.') : ($cell['display'] ?? 'Absent') }}
                         @if (! empty($cell['has_practical']) && ($cell['theory_marks'] !== null || $cell['practical_marks'] !== null))
                             <span style="font-size: 9px; color: #555;">(Th {{ rtrim(rtrim(number_format((float) ($cell['theory_marks'] ?? 0), 2), '0'), '.') }} + Pr {{ rtrim(rtrim(number_format((float) ($cell['practical_marks'] ?? 0), 2), '0'), '.') }})</span>
                         @endif

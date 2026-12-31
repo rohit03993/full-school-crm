@@ -290,13 +290,56 @@ class ResultDeclarationService
         int $batchId,
         int $activityTypeId,
     ): void {
-        $students = BatchStudent::query()
-            ->where('batch_id', $batchId)
+        $markSheet = ExamTestGroupMatrix::markSheetForGroup($groupKey);
+        $sessionsQuery = ActivitySession::query();
+
+        if (! str_contains($groupKey, '|')) {
+            $sessionsQuery->where('metadata->test_key', $groupKey);
+        } else {
+            $parts = explode('|', $groupKey, 4);
+
+            if (count($parts) === 4) {
+                [$typeId, $partBatchId, $date, $testLabel] = $parts;
+                $sessionsQuery
+                    ->where('activity_type_id', (int) $typeId)
+                    ->where('batch_id', (int) $partBatchId)
+                    ->whereDate('session_date', $date)
+                    ->where('metadata->test_name', $testLabel);
+            }
+        }
+
+        $sessions = $sessionsQuery->get(['id', 'batch_id']);
+        $sessionIds = $sessions->pluck('id')->all();
+        $batchIds = $sessions->pluck('batch_id')->filter()->unique()->values()->all();
+
+        if ($batchIds === []) {
+            $batchIds = [$batchId];
+        }
+
+        $batchStudentIds = BatchStudent::query()
+            ->whereIn('batch_id', $batchIds)
             ->where('is_active', true)
-            ->with('student.activeEnrollment')
-            ->get()
-            ->pluck('student')
-            ->filter();
+            ->pluck('student_id');
+
+        $markedStudentIds = $sessionIds === []
+            ? collect()
+            : ActivityAttendance::query()
+                ->where('attendable_type', (new ActivitySession)->getMorphClass())
+                ->whereIn('attendable_id', $sessionIds)
+                ->where('is_present', true)
+                ->pluck('student_id');
+
+        $studentIds = $batchStudentIds
+            ->merge($markedStudentIds)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $students = Student::query()
+            ->whereIn('id', $studentIds)
+            ->with('activeEnrollment')
+            ->get();
 
         foreach ($students as $student) {
             if (! $student instanceof Student) {
@@ -307,7 +350,7 @@ class ResultDeclarationService
                 continue;
             }
 
-            $snapshot = $this->snapshotForStudent($student, $groupKey, $activityTypeId);
+            $snapshot = $this->snapshotForStudent($student, $groupKey, $activityTypeId, $markSheet);
 
             if ($snapshot === null) {
                 continue;
@@ -494,10 +537,15 @@ class ResultDeclarationService
     }
 
     /**
+     * @param  array<string, mixed>|null  $markSheet
      * @return array<string, mixed>|null
      */
-    protected function snapshotForStudent(Student $student, string $groupKey, int $activityTypeId): ?array
-    {
+    protected function snapshotForStudent(
+        Student $student,
+        string $groupKey,
+        int $activityTypeId,
+        ?array $markSheet = null,
+    ): ?array {
         $records = $this->attendance
             ->presentRecordsForStudent($student, $activityTypeId)
             ->filter(function (ActivityAttendance $record) use ($groupKey): bool {
@@ -508,7 +556,43 @@ class ResultDeclarationService
             });
 
         if ($records->isEmpty()) {
-            return null;
+            $subjects = is_array($markSheet['subjects'] ?? null) ? $markSheet['subjects'] : [];
+
+            if ($subjects === []) {
+                return null;
+            }
+
+            $subjectMax = is_array($markSheet['subject_max'] ?? null) ? $markSheet['subject_max'] : [];
+            $scores = [];
+
+            foreach ($subjects as $subject) {
+                $scores[$subject] = [
+                    'marks' => null,
+                    'max' => $subjectMax[$subject] ?? null,
+                    'display' => 'Absent',
+                ];
+            }
+
+            $total = [
+                'marks' => null,
+                'max' => null,
+                'percentage' => null,
+                'display' => 'Absent',
+            ];
+
+            return [
+                'subjects' => $subjects,
+                'row' => [
+                    'label' => (string) ($markSheet['test_label'] ?? ''),
+                    'date' => $markSheet['date'] ?? null,
+                    'batch' => $markSheet['batch'] ?? null,
+                    'scores' => $scores,
+                    'total' => $total,
+                ],
+                'total' => $total,
+                'attendance_percentage' => $this->classAttendance->percentageForStudent($student),
+                'subject_remarks' => [],
+            ];
         }
 
         $matrix = StudentExamMarksMatrix::fromRecords($records);
