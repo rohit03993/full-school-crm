@@ -126,9 +126,34 @@
         $sheetRows = is_array($markSheet['rows'] ?? null) ? $markSheet['rows'] : [];
         $sheetSubjects = is_array($markSheet['subjects'] ?? null) ? $markSheet['subjects'] : [];
         $examDateLabel = \App\Support\StudentExamMarksMatrix::formatDateLabel($markSheet['date'] ?? null);
+
+        $totalStudents = count($sheetRows);
+        $appearedStudents = 0;
+        $subjectPresentCounts = array_fill_keys($sheetSubjects, 0);
+
+        foreach ($sheetRows as $summaryRow) {
+            if (! is_array($summaryRow)) {
+                continue;
+            }
+
+            $studentAppeared = false;
+
+            foreach ($sheetSubjects as $summarySubject) {
+                $summaryCell = \App\Support\StudentExamMarksMatrix::sheetCell($summaryRow, (string) $summarySubject);
+
+                if ($summaryCell['marks'] !== null) {
+                    $subjectPresentCounts[$summarySubject] = ($subjectPresentCounts[$summarySubject] ?? 0) + 1;
+                    $studentAppeared = true;
+                }
+            }
+
+            if ($studentAppeared) {
+                $appearedStudents++;
+            }
+        }
     @endphp
 
-    <div class="mb-3 text-xs text-gray-500 dark:text-gray-400">
+    <div class="mb-3 space-y-2 text-xs text-gray-500 dark:text-gray-400">
         <p>
             {{ $markSheet['batch'] ?? '—' }}
             @if ($examDateLabel !== '—')
@@ -138,6 +163,18 @@
                 · Marks locked
             @endif
         </p>
+        @if ($totalStudents > 0)
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 font-semibold text-gray-800 dark:bg-white/10 dark:text-gray-200">
+                    Total students: {{ $totalStudents }} ({{ $appearedStudents }} appeared, {{ $totalStudents - $appearedStudents }} absent)
+                </span>
+                @foreach ($sheetSubjects as $summarySubject)
+                    <span class="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-800 ring-1 ring-sky-200/70 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20">
+                        {{ $summarySubject }}: {{ $subjectPresentCounts[$summarySubject] ?? 0 }}/{{ $totalStudents }}
+                    </span>
+                @endforeach
+            </div>
+        @endif
     </div>
 
     <div @class(['mb-4 space-y-3 lg:hidden', 'crm-sticky-above-nav-pad' => $editing])>
