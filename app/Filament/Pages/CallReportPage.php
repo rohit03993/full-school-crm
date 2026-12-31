@@ -205,6 +205,23 @@ class CallReportPage extends Page
         $this->loadReport(app(CallReportService::class));
     }
 
+    public function setDatePreset(string $preset): void
+    {
+        [$from, $to] = match ($preset) {
+            'today' => [today()->toDateString(), today()->toDateString()],
+            'yesterday' => [today()->subDay()->toDateString(), today()->subDay()->toDateString()],
+            '7d' => [today()->subDays(6)->toDateString(), today()->toDateString()],
+            '30d' => [today()->subDays(29)->toDateString(), today()->toDateString()],
+            'month' => [today()->startOfMonth()->toDateString(), today()->toDateString()],
+            default => [$this->dateFrom, $this->dateTo],
+        };
+
+        $this->dateFrom = $from;
+        $this->dateTo = $to;
+        $this->resetPage();
+        $this->loadReport(app(CallReportService::class));
+    }
+
     public function updatedPurposeFilter(): void
     {
         if (filled($this->purposeFilter) && $this->callScope === 'leads') {

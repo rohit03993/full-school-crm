@@ -84,7 +84,7 @@ class LeadsCallingDashboardPage extends Page
 
     public function setDatePreset(string $preset): void
     {
-        if (! in_array($preset, ['today', '7d', '30d', 'month', 'all', 'custom'], true)) {
+        if (! in_array($preset, ['today', 'yesterday', '7d', '30d', 'month', 'all', 'custom'], true)) {
             return;
         }
 

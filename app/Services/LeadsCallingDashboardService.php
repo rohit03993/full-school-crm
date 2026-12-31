@@ -66,6 +66,11 @@ class LeadsCallingDashboardService
                 'to' => today()->endOfDay(),
                 'label' => 'Today ('.today()->format('d M Y').')',
             ],
+            'yesterday' => [
+                'from' => today()->subDay()->startOfDay(),
+                'to' => today()->subDay()->endOfDay(),
+                'label' => 'Yesterday ('.today()->subDay()->format('d M Y').')',
+            ],
             '7d' => [
                 'from' => today()->subDays(6)->startOfDay(),
                 'to' => today()->endOfDay(),

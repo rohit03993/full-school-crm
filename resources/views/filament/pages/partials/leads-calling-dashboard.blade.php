@@ -10,6 +10,7 @@
         <div class="flex flex-wrap items-center gap-1.5">
             @foreach ([
                 'today' => 'Today',
+                'yesterday' => 'Yesterday',
                 '7d' => '7 Days',
                 '30d' => '30 Days',
                 'month' => 'This Month',

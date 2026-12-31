@@ -57,6 +57,39 @@
     </div>
 
     <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+        @php
+            $todayStr = today()->toDateString();
+            $yesterdayStr = today()->subDay()->toDateString();
+            $activePreset = match (true) {
+                $dateFrom === $todayStr && $dateTo === $todayStr => 'today',
+                $dateFrom === $yesterdayStr && $dateTo === $yesterdayStr => 'yesterday',
+                $dateFrom === today()->subDays(6)->toDateString() && $dateTo === $todayStr => '7d',
+                $dateFrom === today()->subDays(29)->toDateString() && $dateTo === $todayStr => '30d',
+                $dateFrom === today()->startOfMonth()->toDateString() && $dateTo === $todayStr => 'month',
+                default => 'custom',
+            };
+        @endphp
+        <div class="mb-3 flex flex-wrap items-center gap-1.5">
+            @foreach ([
+                'today' => 'Today',
+                'yesterday' => 'Yesterday',
+                '7d' => '7 Days',
+                '30d' => '30 Days',
+                'month' => 'This Month',
+            ] as $presetKey => $presetLabel)
+                <button
+                    type="button"
+                    wire:click="setDatePreset('{{ $presetKey }}')"
+                    @class([
+                        'rounded-full px-3 py-1 text-xs font-semibold transition',
+                        'bg-amber-500 text-white shadow-2xs' => $activePreset === $presetKey,
+                        'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10' => $activePreset !== $presetKey,
+                    ])
+                >
+                    {{ $presetLabel }}
+                </button>
+            @endforeach
+        </div>
         <div class="fi-crm-form grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
                 <label class="text-xs font-semibold text-gray-600 dark:text-gray-400">From</label>
