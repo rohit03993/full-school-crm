@@ -106,6 +106,8 @@
                                     'canRename' => $canRenameExams ?? false,
                                     'examLabel' => (string) ($row['label'] ?? ''),
                                     'canDelete' => ($canDeleteExams ?? false) && ($deleteEligibility[$groupKey]['allowed'] ?? false),
+                                    'canShowDeleteReason' => ($canDeleteExams ?? false) && ! ($deleteEligibility[$groupKey]['allowed'] ?? false) && filled($deleteEligibility[$groupKey]['reason'] ?? null),
+                                    'deleteReason' => $deleteEligibility[$groupKey]['reason'] ?? null,
                                     'groupKey' => $groupKey,
                                     'stacked' => true,
                                 ])
@@ -181,6 +183,8 @@
                                             'canRename' => $canRenameExams ?? false,
                                             'examLabel' => (string) ($row['label'] ?? ''),
                                             'canDelete' => ($canDeleteExams ?? false) && ($deleteEligibility[$groupKey]['allowed'] ?? false),
+                                            'canShowDeleteReason' => ($canDeleteExams ?? false) && ! ($deleteEligibility[$groupKey]['allowed'] ?? false) && filled($deleteEligibility[$groupKey]['reason'] ?? null),
+                                            'deleteReason' => $deleteEligibility[$groupKey]['reason'] ?? null,
                                             'groupKey' => $groupKey,
                                             'stacked' => false,
                                         ])
