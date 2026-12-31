@@ -420,6 +420,93 @@ class FollowUpWorklistTest extends TestCase
         $this->assertSame('Follow-ups', $financeStudentTab['label']);
     }
 
+    public function test_two_staff_can_have_independent_followups_on_same_enrolled_student(): void
+    {
+        $accountant = User::factory()->create(['is_active' => true, 'name' => 'Accountant One']);
+        $accountant->assignRole(StaffJobRole::Accountant->value);
+
+        $coordinator = User::factory()->create(['is_active' => true, 'name' => 'Coordinator One']);
+        $coordinator->assignRole(StaffJobRole::AcademicCoordinator->value);
+
+        $course = Course::query()->create([
+            'name' => 'Class 12',
+            'code' => 'CLS-12-MULTI',
+            'programme_category' => 'school',
+            'duration' => 1,
+            'duration_type' => 'years',
+            'fee' => 50000,
+            'status' => CourseStatus::Active,
+        ]);
+        $session = AcademicSession::query()->create([
+            'name' => '2026-27',
+            'code' => '2026-27-MULTI',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2027-03-31',
+            'is_current' => true,
+            'is_active' => true,
+        ]);
+        $student = Student::query()->create([
+            'name' => 'Shared Enrolled Student',
+            'mobile' => '9876543299',
+            'portal_password' => 'secret',
+            'status' => StudentStatus::Enrolled,
+        ]);
+        $enquiry = Enquiry::query()->create([
+            'student_id' => $student->id,
+            'enquiry_number' => 'ENQ-MULTI-001',
+            'course_id' => $course->id,
+            'lead_source' => LeadSource::DirectAdmission,
+            'latest_visit_status' => VisitStatus::Joined,
+        ]);
+        $admission = Admission::query()->create([
+            'student_id' => $student->id,
+            'enquiry_id' => $enquiry->id,
+            'admission_number' => 'ADM-MULTI-001',
+            'course_fee' => 50000,
+            'discount_amount' => 0,
+            'net_fee' => 50000,
+            'use_installment_plan' => false,
+            'status' => AdmissionStatus::Approved,
+            'approved_at' => now(),
+            'submitted_at' => now(),
+        ]);
+        Enrollment::query()->create([
+            'student_id' => $student->id,
+            'admission_id' => $admission->id,
+            'course_id' => $course->id,
+            'academic_session_id' => $session->id,
+            'enrollment_number' => 'ROLL-9009',
+            'enrolled_at' => now(),
+            'status' => EnrollmentStatus::Enrolled,
+            'is_active' => true,
+        ]);
+
+        $callLog = app(\App\Services\CallLogService::class);
+
+        // Accountant schedules a fee follow-up for tomorrow
+        $callLog->logForEnrolledStudent($student->fresh(), $accountant, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'call_purpose' => \App\Enums\EnrolledCallPurpose::FeeQuery->value,
+            'call_notes' => 'Father asked to call tomorrow for installment.',
+            'next_followup_at' => now()->addDay()->setTime(11, 0)->toDateTimeString(),
+        ]);
+
+        // Coordinator later logs an attendance call without any follow-up date
+        $callLog->logForEnrolledStudent($student->fresh(), $coordinator, [
+            'call_connected' => true,
+            'who_answered' => 'mother',
+            'call_purpose' => \App\Enums\EnrolledCallPurpose::Attendance->value,
+            'call_notes' => 'Informed mother about morning attendance.',
+        ]);
+
+        $worklist = app(FollowUpWorklistService::class);
+
+        // Accountant STILL sees her upcoming follow-up even though Coordinator logged a newer call!
+        $this->assertSame(1, $worklist->upcomingEnrolledCallFollowUpsCount($accountant));
+        $this->assertSame(0, $worklist->upcomingEnrolledCallFollowUpsCount($coordinator));
+    }
+
     protected function createCounsellorUser(string $name = 'Counsellor'): User
     {
         $user = User::factory()->create(['is_active' => true, 'name' => $name]);

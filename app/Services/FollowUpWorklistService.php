@@ -218,9 +218,8 @@ class FollowUpWorklistService
      */
     public function dueEnrolledCallFollowUps(User $viewer, int $limit = self::LIST_LIMIT): EloquentCollection
     {
-        return $this->enrolledCallFollowUpBaseQuery($viewer)
-            ->whereDate('next_call_followup_at', '<=', today())
-            ->orderBy('next_call_followup_at')
+        return $this->applyEnrolledCallWindow($this->enrolledCallFollowUpBaseQuery($viewer), $viewer, 'due')
+            ->orderByRaw('COALESCE(next_call_followup_at, updated_at)')
             ->limit($limit)
             ->get();
     }
@@ -230,31 +229,59 @@ class FollowUpWorklistService
      */
     public function upcomingEnrolledCallFollowUps(User $viewer, int $days = 7, int $limit = self::LIST_LIMIT): EloquentCollection
     {
-        $until = today()->addDays($days);
-
-        return $this->enrolledCallFollowUpBaseQuery($viewer)
-            ->whereDate('next_call_followup_at', '>', today())
-            ->whereDate('next_call_followup_at', '<=', $until)
-            ->orderBy('next_call_followup_at')
+        return $this->applyEnrolledCallWindow($this->enrolledCallFollowUpBaseQuery($viewer), $viewer, 'upcoming', $days)
+            ->orderByRaw('COALESCE(next_call_followup_at, updated_at)')
             ->limit($limit)
             ->get();
     }
 
     public function dueEnrolledCallFollowUpCount(User $viewer): int
     {
-        return $this->enrolledCallFollowUpCountQuery($viewer)
-            ->whereDate('next_call_followup_at', '<=', today())
+        return $this->applyEnrolledCallWindow($this->enrolledCallFollowUpCountQuery($viewer), $viewer, 'due')
             ->count();
     }
 
     public function upcomingEnrolledCallFollowUpsCount(User $viewer, int $days = 7): int
     {
-        $until = today()->addDays($days);
-
-        return $this->enrolledCallFollowUpCountQuery($viewer)
-            ->whereDate('next_call_followup_at', '>', today())
-            ->whereDate('next_call_followup_at', '<=', $until)
+        return $this->applyEnrolledCallWindow($this->enrolledCallFollowUpCountQuery($viewer), $viewer, 'upcoming', $days)
             ->count();
+    }
+
+    /**
+     * @param  Builder<Student>  $query
+     * @return Builder<Student>
+     */
+    protected function applyEnrolledCallWindow(Builder $query, User $viewer, string $window, int $days = 7): Builder
+    {
+        $today = today();
+        $until = today()->addDays($days);
+        $viewAll = $this->canViewAllStudentFollowUps($viewer);
+
+        $matchDate = static function (Builder $q, string $column) use ($window, $today, $until): void {
+            if ($window === 'due') {
+                $q->whereDate($column, '<=', $today);
+            } else {
+                $q->whereDate($column, '>', $today)->whereDate($column, '<=', $until);
+            }
+        };
+
+        return $query->where(function (Builder $outer) use ($viewer, $viewAll, $matchDate): void {
+            $outer->whereHas('calls', function (Builder $c) use ($viewer, $viewAll, $matchDate): void {
+                $c->whereNotNull('next_followup_at')
+                    ->whereNull('followup_resolved_at');
+                if (! $viewAll) {
+                    $c->where('user_id', $viewer->id);
+                }
+                $matchDate($c, 'next_followup_at');
+            })->orWhere(function (Builder $legacy) use ($matchDate): void {
+                $legacy->whereNotNull('next_call_followup_at')
+                    ->whereDoesntHave('calls', function (Builder $c): void {
+                        $c->whereNotNull('next_followup_at')
+                            ->whereNull('followup_resolved_at');
+                    });
+                $matchDate($legacy, 'next_call_followup_at');
+            });
+        });
     }
 
     public function leadDueCount(User $viewer): int
@@ -475,14 +502,35 @@ class FollowUpWorklistService
     {
         $query = Student::query()
             ->where('is_call_blocked', false)
-            ->whereNotNull('next_call_followup_at')
             ->whereHas('activeEnrollment');
 
         if ($this->canViewAllStudentFollowUps($viewer)) {
-            return $query;
+            return $query->where(function (Builder $q): void {
+                $q->whereNotNull('next_call_followup_at')
+                    ->orWhereHas('calls', function (Builder $c): void {
+                        $c->whereNotNull('next_followup_at')
+                            ->whereNull('followup_resolved_at');
+                    });
+            });
         }
 
-        return $query->whereHas('lastCall', fn (Builder $callQuery) => $callQuery->where('user_id', $viewer->id));
+        return $query->where(function (Builder $q) use ($viewer): void {
+            $q->whereHas('calls', function (Builder $c) use ($viewer): void {
+                $c->where('user_id', $viewer->id)
+                    ->whereNotNull('next_followup_at')
+                    ->whereNull('followup_resolved_at');
+            })->orWhere(function (Builder $legacy) use ($viewer): void {
+                $legacy->whereNotNull('next_call_followup_at')
+                    ->whereDoesntHave('calls', function (Builder $c): void {
+                        $c->whereNotNull('next_followup_at')
+                            ->whereNull('followup_resolved_at');
+                    })
+                    ->where(function (Builder $owner) use ($viewer): void {
+                        $owner->whereHas('lastCall', fn (Builder $callQuery) => $callQuery->where('user_id', $viewer->id))
+                            ->orWhereDoesntHave('lastCall');
+                    });
+            });
+        });
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\Concerns\BlocksInactiveStudentWrites;
 use App\Enums\CallDirection;
 use App\Enums\CallStatus;
 use App\Enums\EnrolledCallPurpose;
+use App\Enums\LostReason;
 use App\Enums\VisitStatus;
 use App\Enums\WhatsAppAutoStatus;
 use App\Enums\WhoAnswered;
@@ -31,7 +32,9 @@ class StudentCall extends Model
         'tags',
         'call_purpose',
         'visit_status_changed_to',
+        'lost_reason',
         'next_followup_at',
+        'followup_resolved_at',
         'called_at',
     ];
 
@@ -44,7 +47,9 @@ class StudentCall extends Model
             'who_answered' => WhoAnswered::class,
             'call_purpose' => EnrolledCallPurpose::class,
             'visit_status_changed_to' => VisitStatus::class,
+            'lost_reason' => LostReason::class,
             'next_followup_at' => 'datetime',
+            'followup_resolved_at' => 'datetime',
             'called_at' => 'datetime',
             'duration_minutes' => 'integer',
             'duration_seconds' => 'integer',

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CallStatus;
 use App\Enums\LeadSource;
+use App\Enums\LostReason;
 use App\Enums\VisitStatus;
 use App\Filament\Pages\StudentProfilePage;
 use App\Models\Enquiry;
@@ -122,13 +123,13 @@ class LeadsCallingDashboardService
      *     closed_lost: int
      * }
      */
-    public function funnel(?Carbon $from, ?Carbon $to, ?string $sourceFilter = null): array
+    public function funnel(?Carbon $from, ?Carbon $to, ?string $sourceFilter = null, ?int $importId = null): array
     {
         return Cache::remember(
-            $this->cacheKey('funnel', $from, $to, $sourceFilter),
+            $this->cacheKey('funnel', $from, $to, ($sourceFilter ?? 'all').'.import.'.($importId ?? 'all')),
             self::CACHE_SECONDS,
-            function () use ($from, $to, $sourceFilter): array {
-                $base = $this->cohortQuery($from, $to, $sourceFilter);
+            function () use ($from, $to, $sourceFilter, $importId): array {
+                $base = $this->cohortQuery($from, $to, $sourceFilter, $importId);
 
                 $totalLeads = (clone $base)->count();
                 $unassigned = (clone $base)->openPipelineLeads()->whereNull('calling_assigned_at')->count();
@@ -560,19 +561,62 @@ class LeadsCallingDashboardService
     }
 
     /**
+     * Breakdown of Not Interested leads by structured LostReason.
+     *
+     * @return list<array{reason: string, label: string, count: int, pct: int}>
+     */
+    public function lostReasonBreakdown(?Carbon $from, ?Carbon $to, ?int $importId = null): array
+    {
+        return Cache::remember(
+            $this->cacheKey('lost_reasons', $from, $to, 'import.'.($importId ?? 'all')),
+            self::CACHE_SECONDS,
+            function () use ($from, $to, $importId): array {
+                $rows = $this->cohortQuery($from, $to, null, $importId)
+                    ->where('latest_visit_status', VisitStatus::NotInterested->value)
+                    ->selectRaw("COALESCE(lost_reason, 'unspecified') as reason_key, COUNT(*) as cnt")
+                    ->groupBy('reason_key')
+                    ->orderByDesc('cnt')
+                    ->toBase()
+                    ->get();
+
+                $total = (int) $rows->sum('cnt');
+
+                if ($total === 0) {
+                    return [];
+                }
+
+                return $rows->map(function ($row) use ($total): array {
+                    $key = (string) $row->reason_key;
+                    $enum = LostReason::tryFrom($key);
+
+                    return [
+                        'reason' => $key,
+                        'label' => $enum?->label() ?? 'Not specified',
+                        'count' => (int) $row->cnt,
+                        'pct' => (int) round(((int) $row->cnt / $total) * 100),
+                    ];
+                })->values()->all();
+            },
+        );
+    }
+
+    /**
      * Base lead cohort excluding system-only student imports/direct admissions
      * (unless matched with Central Team) so marketing metrics stay true.
      *
      * @return Builder<Enquiry>
      */
-    protected function cohortQuery(?Carbon $from, ?Carbon $to, ?string $sourceFilter = null): Builder
+    protected function cohortQuery(?Carbon $from, ?Carbon $to, ?string $sourceFilter = null, ?int $importId = null): Builder
     {
         $query = Enquiry::query()
-            ->where(function (Builder $realLead): void {
-                $realLead->whereNotIn('lead_source', [
-                    LeadSource::BulkImport->value,
-                    LeadSource::DirectAdmission->value,
-                ])->orWhereNotNull('leadsquared_prospect_id');
+            ->when($importId !== null, fn (Builder $q) => $q->where('lead_import_id', $importId))
+            ->when($importId === null, function (Builder $q): void {
+                $q->where(function (Builder $realLead): void {
+                    $realLead->whereNotIn('lead_source', [
+                        LeadSource::BulkImport->value,
+                        LeadSource::DirectAdmission->value,
+                    ])->orWhereNotNull('leadsquared_prospect_id');
+                });
             });
 
         if ($from && $to) {

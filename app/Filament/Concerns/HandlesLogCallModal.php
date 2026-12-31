@@ -7,6 +7,7 @@ use App\Enums\CallQuickTag;
 use App\Enums\CallStatus;
 use App\Enums\EnrolledCallPurpose;
 use App\Enums\LicenseFeature;
+use App\Enums\LostReason;
 use App\Enums\VisitStatus;
 use App\Enums\WhoAnswered;
 use App\Models\Student;
@@ -53,6 +54,7 @@ trait HandlesLogCallModal
         'call_status' => null,
         'who_answered' => null,
         'visit_status' => null,
+        'lost_reason' => null,
         'call_purpose' => null,
         'duration_minutes' => null,
         'duration_seconds' => null,
@@ -172,6 +174,7 @@ trait HandlesLogCallModal
         $this->logCallForm['call_status'] = null;
         $this->logCallForm['who_answered'] = null;
         $this->logCallForm['visit_status'] = null;
+        $this->logCallForm['lost_reason'] = null;
         $this->logCallForm['call_purpose'] = null;
         $this->logCallForm['tags'] = [];
         $this->logCallTagPick = null;
@@ -356,6 +359,23 @@ trait HandlesLogCallModal
 
         $this->logCallForm['visit_status'] = $value;
         $this->updatedLogCallFormVisitStatus($value);
+        $this->logCallStepError = null;
+
+        if ($value === VisitStatus::NotInterested->value) {
+            return;
+        }
+
+        $this->logCallForm['lost_reason'] = null;
+        $this->logCallStep = 'notes';
+    }
+
+    public function pickLostReason(string $value): void
+    {
+        if (! LostReason::tryFrom($value)) {
+            return;
+        }
+
+        $this->logCallForm['lost_reason'] = $value;
         $this->logCallStepError = null;
         $this->logCallStep = 'notes';
     }
@@ -557,6 +577,14 @@ trait HandlesLogCallModal
             return;
         }
 
+        if ($this->logCallStep === 'visit_status'
+            && ($this->logCallForm['visit_status'] ?? null) === VisitStatus::NotInterested->value
+            && blank($this->logCallForm['lost_reason'] ?? null)) {
+            $this->logCallStepError = 'Choose why this lead is not interested.';
+
+            return;
+        }
+
         if ($this->logCallStep === 'purpose' && blank($this->logCallForm['call_purpose'] ?? null)) {
             $this->logCallStepError = 'Choose the call purpose.';
 
@@ -630,6 +658,7 @@ trait HandlesLogCallModal
             'call_status' => null,
             'who_answered' => null,
             'visit_status' => null,
+            'lost_reason' => null,
             'call_purpose' => null,
             'duration_minutes' => null,
             'duration_seconds' => null,

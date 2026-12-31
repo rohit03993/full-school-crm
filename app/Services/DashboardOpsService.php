@@ -38,6 +38,7 @@ class DashboardOpsService
      *     follow_ups_due: int,
      *     student_follow_ups_due: int,
      *     uncalled_leads: int,
+     *     unassigned_stale_leads: int,
      *     open_cases: int,
      *     open_meetings: int,
      *     staff_work_total: int,
@@ -83,6 +84,14 @@ class DashboardOpsService
                 $uncalled = FeatureGate::enabled(LicenseFeature::Enquiries)
                     ? ($isOwner ? $this->instituteUncalledAssignedCount() : CrmNavBadges::myLeadsUncalled($user))
                     : 0;
+                $unassignedStale = FeatureGate::enabled(LicenseFeature::Enquiries)
+                    && ($isOwner || CrmAccess::can($user, CrmPermission::LeadsReassign))
+                    ? Enquiry::query()
+                        ->openPipelineLeads()
+                        ->whereNull('calling_assigned_at')
+                        ->where('created_at', '<=', now()->subMinutes(30))
+                        ->count()
+                    : 0;
                 $openCases = FeatureGate::enabled(LicenseFeature::Cases)
                     ? ($isOwner ? CrmNavBadges::allCasesOpen() : CrmNavBadges::myCasesOpen($user))
                     : 0;
@@ -114,6 +123,7 @@ class DashboardOpsService
                     'follow_ups_due' => $followUps,
                     'student_follow_ups_due' => $studentFollowUps,
                     'uncalled_leads' => $uncalled,
+                    'unassigned_stale_leads' => $unassignedStale,
                     'open_cases' => $openCases,
                     'open_meetings' => $openMeetings,
                     'staff_work_total' => $staffWork,

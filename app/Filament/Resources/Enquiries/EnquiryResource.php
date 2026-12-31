@@ -883,6 +883,44 @@ class EnquiryResource extends Resource
                             ($notice['warning'] ? $notification->warning() : $notification->success())->send();
                         })
                         ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('bulkReopenLeads')
+                        ->label('Reopen for calling')
+                        ->icon(Heroicon::OutlinedArrowPath)
+                        ->color('success')
+                        ->visible(fn (): bool => CrmAccess::can(Auth::user(), CrmPermission::LeadsReassign))
+                        ->requiresConfirmation()
+                        ->modalHeading('Reopen selected closed leads?')
+                        ->modalDescription('Unblocks calling and moves selected closed/lost leads back to Active Leads.')
+                        ->modalSubmitActionLabel('Reopen leads')
+                        ->action(function (Collection $records): void {
+                            $actor = Auth::user();
+
+                            if (! $actor instanceof User) {
+                                return;
+                            }
+
+                            $callLog = app(CallLogService::class);
+                            $reopened = 0;
+
+                            foreach ($records as $record) {
+                                if (! $record instanceof Enquiry || ! $record->student) {
+                                    continue;
+                                }
+
+                                if ($record->latest_visit_status?->isClosed() || $record->student->is_call_blocked) {
+                                    $callLog->reopenLead($record->student, $actor, 'Bulk reopened from All Leads');
+                                    $reopened++;
+                                }
+                            }
+
+                            ListEnquiries::flushTabCountsCache();
+
+                            Notification::make()
+                                ->title($reopened > 0 ? "{$reopened} lead(s) reopened" : 'No closed leads selected')
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
                 ]),
             ])
             ->recordActions([

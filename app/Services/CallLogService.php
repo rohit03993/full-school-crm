@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\CallDirection;
 use App\Enums\CallStatus;
 use App\Enums\EnrolledCallPurpose;
+use App\Enums\LostReason;
 use App\Enums\VisitStatus;
 use App\Enums\WhoAnswered;
 use App\Models\Enquiry;
@@ -170,6 +171,16 @@ class CallLogService
             }
             $lockedStudent->save();
 
+            if ($connected || $nextFollowup !== null) {
+                StudentCall::query()
+                    ->where('student_id', $lockedStudent->id)
+                    ->where('user_id', $staff->id)
+                    ->where('id', '!=', $call->id)
+                    ->whereNotNull('next_followup_at')
+                    ->whereNull('followup_resolved_at')
+                    ->update(['followup_resolved_at' => now()]);
+            }
+
             $this->audit->log(
                 action: 'Enrolled Student Call Logged',
                 auditable: $call,
@@ -217,6 +228,7 @@ class CallLogService
             'duration_seconds' => 'nullable|integer|min:0|max:59',
             'tags' => 'nullable|array',
             'tags.*' => 'string|max:50',
+            'lost_reason' => 'nullable|in:'.implode(',', array_column(LostReason::cases(), 'value')),
             'next_followup_at' => 'nullable|date',
         ];
 
@@ -242,13 +254,19 @@ class CallLogService
             ? VisitStatus::from($validated['visit_status'])
             : ($callStatus === CallStatus::WrongNumber ? VisitStatus::NotInterested : null);
 
+        $lostReason = $visitStatus === VisitStatus::NotInterested
+            ? (filled($validated['lost_reason'] ?? null)
+                ? LostReason::from($validated['lost_reason'])
+                : ($callStatus === CallStatus::WrongNumber ? LostReason::WrongEnquiry : null))
+            : null;
+
         if ($student->is_call_blocked) {
             throw ValidationException::withMessages([
                 'student' => 'This number is blocked from calling after repeated failed attempts.',
             ]);
         }
 
-        $call = DB::transaction(function () use ($student, $staff, $validated, $connected, $direction, $callStatus, $visitStatus): StudentCall {
+        $call = DB::transaction(function () use ($student, $staff, $validated, $connected, $direction, $callStatus, $visitStatus, $lostReason): StudentCall {
             $lockedStudent = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             $enquiry = $this->resolveEnquiry($lockedStudent, $staff);
 
@@ -287,12 +305,13 @@ class CallLogService
                 'call_notes' => $validated['call_notes'] ?? null,
                 'tags' => $validated['tags'] ?? [],
                 'visit_status_changed_to' => $visitStatus,
+                'lost_reason' => $lostReason?->value,
                 'next_followup_at' => $nextFollowup,
                 'called_at' => now(),
             ]);
 
             $this->syncStudentSummary($lockedStudent, $call, $visitStatus, $nextFollowup);
-            $this->syncEnquiryAndVisit($enquiry, $staff, $call, $visitStatus, $nextFollowup);
+            $this->syncEnquiryAndVisit($enquiry, $staff, $call, $visitStatus, $nextFollowup, $lostReason);
 
             $this->audit->log(
                 action: 'Call Logged',
@@ -309,6 +328,7 @@ class CallLogService
         });
 
         $this->postCallWhatsApp->maybeQueueAfterConnectedCall($call, $staff);
+        $this->postCallWhatsApp->maybeQueueUnreachableRecovery($call, $staff);
 
         CrmCacheInvalidator::afterCallLogged(
             $staff->id,
@@ -629,13 +649,22 @@ class CallLogService
         StudentCall $call,
         ?VisitStatus $visitStatus,
         ?Carbon $nextFollowup,
+        ?LostReason $lostReason = null,
     ): void {
         if (! $enquiry) {
             return;
         }
 
         if ($visitStatus) {
-            $enquiry->update(['latest_visit_status' => $visitStatus]);
+            $updates = ['latest_visit_status' => $visitStatus];
+
+            if ($visitStatus === VisitStatus::NotInterested && $lostReason !== null) {
+                $updates['lost_reason'] = $lostReason->value;
+            } elseif ($visitStatus !== VisitStatus::NotInterested) {
+                $updates['lost_reason'] = null;
+            }
+
+            $enquiry->update($updates);
         }
     }
 

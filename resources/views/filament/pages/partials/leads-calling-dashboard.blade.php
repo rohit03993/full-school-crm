@@ -31,6 +31,14 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @if (! empty($importOptions))
+                <select wire:model.live="importId" class="fi-crm-input min-h-9 max-w-[210px] rounded-lg text-xs" aria-label="Filter by import batch">
+                    <option value="">All batches / sources</option>
+                    @foreach ($importOptions as $impId => $impName)
+                        <option value="{{ $impId }}">{{ \Illuminate\Support\Str::limit($impName, 28) }}</option>
+                    @endforeach
+                </select>
+            @endif
             @if ($datePreset === 'custom')
                 <input type="date" wire:model.live="customFrom" class="fi-crm-input min-h-9 rounded-lg text-xs" aria-label="From date" />
                 <span class="text-xs text-slate-400">to</span>
@@ -116,6 +124,23 @@
                 </div>
             @endforeach
         </div>
+
+        @if (! empty($lostReasons))
+            <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80 dark:bg-gray-900 dark:ring-white/10">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Lost Reason Breakdown (Not Interested)</h3>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ number_format($funnel['closed_lost'] ?? 0) }} total closed/lost</span>
+                </div>
+                <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach ($lostReasons as $lr)
+                        <div class="flex items-center justify-between rounded-xl bg-rose-50/60 px-3 py-2 ring-1 ring-rose-200/60 dark:bg-rose-500/10 dark:ring-rose-500/20">
+                            <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">{{ $lr['label'] }}</span>
+                            <span class="text-xs font-bold text-rose-700 dark:text-rose-300">{{ $lr['count'] }} ({{ $lr['pct'] }}%)</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         {{-- Pipeline Snapshot Pills --}}
         <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 px-4 py-2.5 text-xs text-slate-700 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:text-slate-300 dark:ring-white/10">

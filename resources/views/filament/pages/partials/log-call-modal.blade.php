@@ -369,6 +369,32 @@
                                     </button>
                                 @endforeach
                             </div>
+
+                            @if ($visitStatusVal === VisitStatus::NotInterested->value)
+                                @php $lostReasonVal = (string) ($logCallForm['lost_reason'] ?? ''); @endphp
+                                <div class="mt-5 rounded-2xl border border-rose-200 bg-rose-50/60 p-3.5">
+                                    <p class="text-xs font-bold uppercase tracking-wider text-rose-700">Why not interested?</p>
+                                    <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        @foreach (\App\Enums\LostReason::cases() as $lr)
+                                            @php $lrSelected = $lostReasonVal === $lr->value; @endphp
+                                            <button
+                                                type="button"
+                                                wire:click="pickLostReason('{{ $lr->value }}')"
+                                                @class([
+                                                    'flex min-h-10 touch-manipulation items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition',
+                                                    'border-rose-500 bg-white text-rose-900 shadow-2xs' => $lrSelected,
+                                                    'border-rose-200/80 bg-white/80 text-slate-700 hover:border-rose-400' => ! $lrSelected,
+                                                ])
+                                            >
+                                                <span>{{ $lr->label() }}</span>
+                                                @if ($lrSelected)
+                                                    <span class="text-rose-600">✓</span>
+                                                @endif
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                         </div>
 
                     {{-- STEP 4B: Enrolled Call Purpose --}}

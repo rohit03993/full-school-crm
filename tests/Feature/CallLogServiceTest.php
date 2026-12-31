@@ -278,6 +278,28 @@ class CallLogServiceTest extends TestCase
         ]);
     }
 
+    public function test_not_interested_call_stores_lost_reason_for_breakdown(): void
+    {
+        $staff = $this->createStaffUser();
+        $student = $this->createLeadStudent($staff);
+
+        $call = app(CallLogService::class)->log($student, $staff, [
+            'call_connected' => true,
+            'who_answered' => 'father',
+            'visit_status' => VisitStatus::NotInterested->value,
+            'lost_reason' => \App\Enums\LostReason::FeeTooHigh->value,
+            'call_notes' => 'Parent felt annual fee is beyond budget.',
+        ]);
+
+        $this->assertSame(\App\Enums\LostReason::FeeTooHigh, $call->lost_reason);
+        $this->assertSame(\App\Enums\LostReason::FeeTooHigh, $student->enquiries()->latest()->firstOrFail()->lost_reason);
+
+        $breakdown = app(\App\Services\LeadsCallingDashboardService::class)->lostReasonBreakdown(null, null);
+        $this->assertNotEmpty($breakdown);
+        $this->assertSame('fee_too_high', $breakdown[0]['reason']);
+        $this->assertSame(1, $breakdown[0]['count']);
+    }
+
     protected function createStaffUser(string $name = 'Telecaller One'): User
     {
         Role::query()->firstOrCreate(['name' => RoleName::Staff->value, 'guard_name' => 'web']);

@@ -20,6 +20,7 @@ use App\Filament\Pages\StudentFollowUpsPage;
 use App\Filament\Pages\WhatsAppHubPage;
 use App\Filament\Pages\WhatsAppInboxPage;
 use App\Filament\Resources\Admissions\AdmissionResource;
+use App\Filament\Resources\Enquiries\EnquiryResource;
 use App\Filament\Resources\WhatsAppCampaigns\WhatsAppCampaignResource;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
 use App\Services\DashboardOpsService;
@@ -191,6 +192,17 @@ class DashboardAttentionWidget extends Widget
                 'tone' => $data['uncalled_leads'] > 0 ? 'warning' : 'neutral',
                 'url' => MyLeadsPage::canAccess() ? MyLeadsPage::getUrl() : null,
                 'show' => FeatureGate::enabled(LicenseFeature::Enquiries),
+            ],
+            [
+                'key' => 'unassigned_stale',
+                'label' => 'Unassigned > 30m',
+                'value' => (string) ($data['unassigned_stale_leads'] ?? 0),
+                'meta' => 'Needs caller assignment',
+                'tone' => 'danger',
+                'url' => EnquiryResource::canAccess() ? EnquiryResource::getUrl('index', ['activeTab' => 'unassigned']) : null,
+                'show' => FeatureGate::enabled(LicenseFeature::Enquiries)
+                    && ($data['unassigned_stale_leads'] ?? 0) > 0
+                    && EnquiryResource::canAccess(),
             ],
             [
                 'key' => 'open_cases',

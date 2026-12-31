@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\CrmPermission;
 use App\Enums\LicenseFeature;
 use App\Filament\Resources\Enquiries\EnquiryResource;
+use App\Models\LeadImport;
 use App\Models\User;
 use App\Services\CallReportService;
 use App\Services\LeadsCallingDashboardService;
@@ -48,6 +49,8 @@ class LeadsCallingDashboardPage extends Page
     public string $slaMode = 'untouched';
 
     public ?int $slaStaffId = null;
+
+    public ?int $importId = null;
 
     public static function getNavigationLabel(): string
     {
@@ -170,7 +173,15 @@ class LeadsCallingDashboardPage extends Page
                     $from = $range['from'];
                     $to = $range['to'];
 
-                    $funnel = $service->funnel($from, $to);
+                    $funnel = $service->funnel($from, $to, importId: $this->importId);
+                    $lostReasons = $this->activeSection === 'overview'
+                        ? $service->lostReasonBreakdown($from, $to, $this->importId)
+                        : [];
+                    $importOptions = LeadImport::query()
+                        ->latest()
+                        ->limit(50)
+                        ->pluck('filename', 'id')
+                        ->all();
                     $sla = $service->slaSummary();
                     $visitBooked = $service->visitBookedLeads(
                         $this->activeSection === 'visits_booked' ? $this->search : null,
@@ -207,6 +218,9 @@ class LeadsCallingDashboardPage extends Page
                         'rangeLabel' => $range['label'],
                         'activeSection' => $this->activeSection,
                         'funnel' => $funnel,
+                        'lostReasons' => $lostReasons,
+                        'importOptions' => $importOptions,
+                        'importId' => $this->importId,
                         'sources' => $sources,
                         'teamBoard' => $teamBoard,
                         'visitBooked' => $visitBooked,

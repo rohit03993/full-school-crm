@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LeadSource;
+use App\Enums\LostReason;
 use App\Enums\VisitStatus;
 use App\Enums\VisitType;
 use App\Support\LeadClassName;
@@ -49,6 +50,7 @@ class Enquiry extends Model
         'visit_type',
         'follow_up_reason',
         'latest_visit_status',
+        'lost_reason',
         'custom_data',
     ];
 
@@ -58,6 +60,7 @@ class Enquiry extends Model
             'lead_source' => LeadSource::class,
             'visit_type' => VisitType::class,
             'latest_visit_status' => VisitStatus::class,
+            'lost_reason' => LostReason::class,
             'calling_assigned_at' => 'datetime',
             'custom_data' => 'array',
             'leadsquared_meta' => 'array',
