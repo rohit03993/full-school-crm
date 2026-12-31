@@ -42,7 +42,7 @@
                     @endif
                 </p>
                 <p class="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-sm dark:bg-gray-900 dark:text-gray-300">
-                    {{ $stats['queue_count'] ?? 0 }} left · {{ $stats['calls_today'] ?? 0 }} logged
+                    {{ $stats['queue_count'] ?? 0 }} left · {{ $stats['calls_today'] ?? 0 }} calls ({{ $stats['unique_today'] ?? 0 }} unique · {{ $stats['connect_rate_today'] ?? 0 }}% pickup)
                 </p>
             </div>
 
@@ -249,10 +249,11 @@
         </div>
     @endif
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-6">
         @foreach ([
-            ['label' => 'Calls today', 'value' => $stats['calls_today'] ?? 0, 'danger' => false],
-            ['label' => 'Connected', 'value' => $stats['connected_today'] ?? 0, 'danger' => false],
+            ['label' => 'Calls today', 'value' => ($stats['calls_today'] ?? 0).' ('.($stats['unique_today'] ?? 0).' uniq)', 'danger' => false],
+            ['label' => 'Connected', 'value' => ($stats['connected_today'] ?? 0).' ('.($stats['connect_rate_today'] ?? 0).'%)', 'danger' => false],
+            ['label' => 'Talk time', 'value' => $stats['talk_time_today'] ?? '0s', 'danger' => false],
             ['label' => 'Due now', 'value' => $stats['queue_count'] ?? 0, 'danger' => false],
             ['label' => 'Overdue', 'value' => $stats['overdue_count'] ?? 0, 'danger' => ($stats['overdue_count'] ?? 0) > 0],
             ['label' => 'Scheduled', 'value' => $stats['scheduled_count'] ?? 0, 'danger' => false],

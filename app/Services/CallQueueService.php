@@ -218,11 +218,27 @@ class CallQueueService
             ->whereNull('call_purpose')
             ->whereNull('student_case_id');
 
+        $callsToday = (clone $leadCallsToday)->count();
+        $connectedToday = (clone $leadCallsToday)
+            ->where('call_status', CallStatus::Connected)
+            ->count();
+        $uniqueToday = (clone $leadCallsToday)
+            ->distinct('student_id')
+            ->count('student_id');
+        $talkSecondsToday = (int) (clone $leadCallsToday)
+            ->where('call_status', CallStatus::Connected)
+            ->selectRaw('COALESCE(SUM(COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)), 0) as secs')
+            ->value('secs');
+        $talkLabel = $talkSecondsToday >= 3600
+            ? intdiv($talkSecondsToday, 3600).'h '.intdiv($talkSecondsToday % 3600, 60).'m'
+            : ($talkSecondsToday >= 60 ? intdiv($talkSecondsToday, 60).'m' : $talkSecondsToday.'s');
+
         return [
-            'calls_today' => (clone $leadCallsToday)->count(),
-            'connected_today' => (clone $leadCallsToday)
-                ->where('call_status', CallStatus::Connected)
-                ->count(),
+            'calls_today' => $callsToday,
+            'unique_today' => $uniqueToday,
+            'connected_today' => $connectedToday,
+            'connect_rate_today' => $callsToday > 0 ? (int) round(($connectedToday / $callsToday) * 100) : 0,
+            'talk_time_today' => $talkLabel,
             'pending_followups' => $dueCount,
             'queue_count' => $dueCount,
             'overdue_count' => $this->overdueQueueCount($staff),

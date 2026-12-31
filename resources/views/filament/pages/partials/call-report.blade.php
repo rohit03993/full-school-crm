@@ -229,13 +229,16 @@
                                     @else
                                         <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
                                     @endif
+                                    @if (($caller['active_days'] ?? 0) > 0)
+                                        <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">{{ $caller['active_days'] }}d · {{ $caller['calls_per_day'] ?? 0 }}/day</p>
+                                    @endif
                                 </td>
                                 @foreach ([
-                                    'assigned' => ['value' => $caller['assigned'], 'class' => 'text-gray-950 dark:text-white'],
-                                    'waiting' => ['value' => $caller['waiting'], 'class' => $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white'],
-                                    'followups_due' => ['value' => $caller['followups_due'], 'class' => $caller['followups_due'] > 0 ? 'text-danger-600 dark:text-danger-400' : 'text-gray-950 dark:text-white'],
-                                    'student_followups_due' => ['value' => $caller['student_followups_due'], 'class' => $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white'],
-                                    'calls' => ['value' => $caller['calls'], 'class' => 'text-gray-950 dark:text-white'],
+                                    'assigned' => ['value' => $caller['assigned'], 'class' => 'text-gray-950 dark:text-white', 'sub' => null],
+                                    'waiting' => ['value' => $caller['waiting'], 'class' => $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white', 'sub' => null],
+                                    'followups_due' => ['value' => $caller['followups_due'], 'class' => $caller['followups_due'] > 0 ? 'text-danger-600 dark:text-danger-400' : 'text-gray-950 dark:text-white', 'sub' => ($caller['followups_upcoming'] ?? 0) > 0 ? ($caller['followups_upcoming'].' next 7d') : null],
+                                    'student_followups_due' => ['value' => $caller['student_followups_due'], 'class' => $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white', 'sub' => null],
+                                    'calls' => ['value' => $caller['calls'], 'class' => 'text-gray-950 dark:text-white', 'sub' => ($caller['unique_leads'] ?? 0) > 0 ? ($caller['unique_leads'].' unique') : null],
                                 ] as $metric => $cell)
                                     <td class="px-3.5 py-3 text-right">
                                         <button
@@ -249,6 +252,9 @@
                                                 'cursor-default' => (int) $cell['value'] === 0,
                                             ])
                                         >{{ number_format($cell['value']) }}</button>
+                                        @if (filled($cell['sub']))
+                                            <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{{ $cell['sub'] }}</p>
+                                        @endif
                                     </td>
                                 @endforeach
                                 <td class="px-3.5 py-3 text-right">
@@ -270,19 +276,19 @@
                                     <p class="text-sm font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">{{ $caller['talk_time_label'] ?? '0m' }}</p>
                                     <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">Avg {{ $caller['avg_talk_label'] ?? '—' }}</p>
                                     @if (($caller['short_connected_calls'] ?? 0) >= 3)
-                                        <p class="mt-0.5 text-[10px] font-semibold text-amber-600" title="Connected calls under 15 seconds">{{ $caller['short_connected_calls'] }} very short</p>
+                                        <p class="mt-0.5 text-[10px] font-semibold text-amber-600" title="Connected calls under 15 seconds">{{ $caller['short_connected_calls'] }} short ({{ $caller['very_short_pct'] ?? 0 }}%)</p>
                                     @endif
                                 </td>
                                 <td class="whitespace-nowrap px-3.5 py-3 text-right">
                                     <span @class(['text-sm font-semibold tabular-nums', $speedTone])>{{ $caller['speed_to_lead_label'] ?? '—' }}</span>
                                 </td>
                                 @foreach ([
-                                    'visit_scheduled' => ['value' => $caller['visit_scheduled'] ?? 0, 'class' => 'text-amber-700 dark:text-amber-300'],
-                                    'campus_visits' => ['value' => $caller['campus_visits'] ?? 0, 'class' => 'text-sky-700 dark:text-sky-300'],
-                                    'admissions' => ['value' => $caller['admissions'] ?? 0, 'class' => 'text-emerald-700 dark:text-emerald-400'],
-                                    'interested' => ['value' => $caller['interested'], 'class' => 'text-gray-800 dark:text-gray-100'],
-                                    'admission_ready' => ['value' => $caller['admission_ready'], 'class' => 'text-primary-700 dark:text-primary-300'],
-                                    'not_interested' => ['value' => $caller['not_interested'], 'class' => 'text-gray-600 dark:text-gray-300'],
+                                    'visit_scheduled' => ['value' => $caller['visit_scheduled'] ?? 0, 'class' => 'text-amber-700 dark:text-amber-300', 'sub' => null],
+                                    'campus_visits' => ['value' => $caller['campus_visits'] ?? 0, 'class' => 'text-sky-700 dark:text-sky-300', 'sub' => ($caller['visit_scheduled'] ?? 0) > 0 ? (($caller['show_up_pct'] ?? 0).'% show-up') : null],
+                                    'admissions' => ['value' => $caller['admissions'] ?? 0, 'class' => 'text-emerald-700 dark:text-emerald-400', 'sub' => null],
+                                    'interested' => ['value' => $caller['interested'], 'class' => 'text-gray-800 dark:text-gray-100', 'sub' => null],
+                                    'admission_ready' => ['value' => $caller['admission_ready'], 'class' => 'text-primary-700 dark:text-primary-300', 'sub' => null],
+                                    'not_interested' => ['value' => $caller['not_interested'], 'class' => 'text-gray-600 dark:text-gray-300', 'sub' => ($caller['unreachable'] ?? 0) > 0 ? ('+'.($caller['unreachable']).' unreach') : null],
                                 ] as $metric => $cell)
                                     <td class="px-3.5 py-3 text-right">
                                         <button
@@ -291,6 +297,9 @@
                                             @disabled((int) $cell['value'] === 0)
                                             @class(['text-sm font-semibold tabular-nums', $cell['class'], 'hover:underline' => (int) $cell['value'] > 0])
                                         >{{ number_format($cell['value']) }}</button>
+                                        @if (filled($cell['sub']))
+                                            <p class="mt-0.5 text-[10px] tabular-nums text-gray-500 dark:text-gray-400">{{ $cell['sub'] }}</p>
+                                        @endif
                                     </td>
                                 @endforeach
                             </tr>
