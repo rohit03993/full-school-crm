@@ -236,10 +236,11 @@ class ActivityMarksWhatsAppService
                 'has_prior_class_send' => false,
                 'button_label' => $queueLabel,
                 'sends' => [],
+                'individual_sends' => [],
             ];
         }
 
-        $campaigns = WhatsAppCampaign::query()
+        $allCampaigns = WhatsAppCampaign::query()
             ->with(['createdBy', 'shotBy'])
             ->where('campaign_variables->audience_source', 'activity_marks')
             ->where('campaign_variables->test_key', $marksKey)
@@ -254,11 +255,9 @@ class ActivityMarksWhatsAppService
                     ->orWhere('sent_count', '>', 0);
             })
             ->orderByDesc('id')
-            ->get()
-            ->filter(fn (WhatsAppCampaign $campaign): bool => (int) $campaign->campaignVariable('only_student_id') === 0)
-            ->values();
+            ->get();
 
-        $sends = $campaigns->map(function (WhatsAppCampaign $campaign): array {
+        $mapCampaign = function (WhatsAppCampaign $campaign): array {
             $total = (int) $campaign->total_recipients;
             $sent = (int) $campaign->sent_count;
             $failed = (int) $campaign->failed_count;
@@ -273,6 +272,7 @@ class ActivityMarksWhatsAppService
 
             return [
                 'campaign_id' => (int) $campaign->id,
+                'name' => (string) $campaign->name,
                 'at' => $at?->timezone((string) config('app.timezone'))->format('d M Y, h:i A') ?? '—',
                 'at_iso' => $at?->toIso8601String(),
                 'staff_name' => (string) $staffName,
@@ -285,7 +285,19 @@ class ActivityMarksWhatsAppService
                     ? $campaign->status->value
                     : (string) $campaign->status,
             ];
-        })->all();
+        };
+
+        $sends = $allCampaigns
+            ->filter(fn (WhatsAppCampaign $campaign): bool => (int) $campaign->campaignVariable('only_student_id') === 0)
+            ->values()
+            ->map($mapCampaign)
+            ->all();
+
+        $individualSends = $allCampaigns
+            ->filter(fn (WhatsAppCampaign $campaign): bool => (int) $campaign->campaignVariable('only_student_id') > 0)
+            ->values()
+            ->map($mapCampaign)
+            ->all();
 
         $hasPrior = $sends !== [];
 
@@ -294,6 +306,7 @@ class ActivityMarksWhatsAppService
             'has_prior_class_send' => $hasPrior,
             'button_label' => $hasPrior ? $resendLabel : $queueLabel,
             'sends' => $sends,
+            'individual_sends' => $individualSends,
         ];
     }
 

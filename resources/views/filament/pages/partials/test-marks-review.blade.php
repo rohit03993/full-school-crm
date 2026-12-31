@@ -162,7 +162,9 @@
                 </span>
                 <span class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                     @if (($whatsappSendHistory['has_prior_class_send'] ?? false))
-                        Already sent · Click to view or resend
+                        Already sent to class · Click to view or resend
+                    @elseif (! empty($whatsappSendHistory['individual_sends'] ?? []))
+                        {{ count($whatsappSendHistory['individual_sends']) }} individual send(s) · Click to send to all
                     @else
                         Click to open &amp; queue
                     @endif

@@ -5,8 +5,10 @@
             'has_prior_class_send' => false,
             'button_label' => 'Queue WhatsApp to all students with marks',
             'sends' => [],
+            'individual_sends' => [],
         ];
         $whatsappSends = $whatsappSendHistory['sends'] ?? [];
+        $individualSends = $whatsappSendHistory['individual_sends'] ?? [];
     @endphp
     <div class="mt-6 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
         <div class="border-b border-gray-100 px-4 py-4 dark:border-white/10 sm:px-6">
@@ -41,22 +43,37 @@
                 </x-crm.select-input>
             @endif
 
-            @if ($whatsappSends !== [])
+            @if ($whatsappSends !== [] || $individualSends !== [])
                 <div class="rounded-xl bg-gray-50 px-3 py-3 text-sm text-gray-700 ring-1 ring-gray-950/5 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10">
                     <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Messages sent for this exam</p>
                     <p class="mt-1">
                         Eligible students with marks and mobile numbers:
                         <span class="font-semibold text-gray-950 dark:text-white">{{ $whatsappSendHistory['eligible_now'] }}</span>
                     </p>
-                    <ul class="mt-2 space-y-1.5">
-                        @foreach ($whatsappSends as $send)
-                            <li>
-                                <span class="font-semibold text-gray-950 dark:text-white">{{ $send['staff_name'] }}</span>
-                                · {{ $send['at'] }}
-                                · {{ $send['result_line'] }}
-                            </li>
-                        @endforeach
-                    </ul>
+                    @if ($whatsappSends !== [])
+                        <ul class="mt-2 space-y-1.5">
+                            @foreach ($whatsappSends as $send)
+                                <li>
+                                    <span class="font-semibold text-gray-950 dark:text-white">{{ $send['staff_name'] }}</span>
+                                    · {{ $send['at'] }}
+                                    · {{ $send['result_line'] }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    @if ($individualSends !== [])
+                        <p class="mt-2 text-xs font-semibold text-gray-600 dark:text-gray-300">Individual student sends ({{ count($individualSends) }}):</p>
+                        <ul class="mt-1 space-y-1 text-xs">
+                            @foreach ($individualSends as $send)
+                                <li>
+                                    <span class="font-semibold text-gray-950 dark:text-white">{{ $send['staff_name'] }}</span>
+                                    · {{ $send['name'] ?? 'Student' }}
+                                    · {{ $send['at'] }}
+                                    · {{ $send['result_line'] }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </div>
             @endif
 
