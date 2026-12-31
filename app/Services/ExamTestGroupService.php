@@ -356,13 +356,12 @@ class ExamTestGroupService
 
         $campaigns = WhatsAppCampaign::query()
             ->where('campaign_variables->audience_source', 'activity_marks')
-            ->where(function ($query) use ($groupKeys): void {
-                $query->whereIn('status', [
-                    WhatsAppCampaignStatus::Queued,
-                    WhatsAppCampaignStatus::Running,
-                    WhatsAppCampaignStatus::Paused,
-                    WhatsAppCampaignStatus::Completed,
-                ])->orWhere('sent_count', '>', 0);
+            ->where(function ($query): void {
+                $query->where('sent_count', '>', 0)
+                    ->orWhereIn('status', [
+                        WhatsAppCampaignStatus::Queued,
+                        WhatsAppCampaignStatus::Running,
+                    ]);
             })
             ->get(['id', 'campaign_variables', 'status', 'sent_count']);
 

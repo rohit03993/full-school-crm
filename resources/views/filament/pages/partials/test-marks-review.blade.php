@@ -153,6 +153,31 @@
         }
     @endphp
 
+    @if ($canSendWhatsApp ?? false)
+        <details class="mb-3 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <summary class="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/5 sm:px-5">
+                <span>Send marks via WhatsApp</span>
+                <span class="text-[11px] font-normal text-gray-500 dark:text-gray-400">
+                    @if (($whatsappSendHistory['has_prior_class_send'] ?? false))
+                        Already sent · Click to view or resend
+                    @else
+                        Click to queue WhatsApp
+                    @endif
+                </span>
+            </summary>
+            <div class="border-t border-gray-100 p-4 dark:border-white/10 sm:px-5 [&>div]:mt-0 [&>div]:border-0 [&>div]:p-0 [&>div]:shadow-none [&>div]:ring-0">
+                @include('filament.pages.partials.exam-marks-whatsapp-send', [
+                    'canSendWhatsApp' => $canSendWhatsApp ?? false,
+                    'defaultMarksTemplateName' => $defaultMarksTemplateName ?? null,
+                    'examMarksAutomationsUrl' => $examMarksAutomationsUrl ?? null,
+                    'whatsappTemplateOptions' => $whatsappTemplateOptions ?? [],
+                    'whatsappTemplateInputId' => 'wa-template-review',
+                ])
+            </div>
+        </details>
+    @endif
+
+    <div x-data="{ q: '', statusFilter: 'all' }" class="space-y-3">
     <div class="mb-3 space-y-2 text-xs text-gray-500 dark:text-gray-400">
         <p>
             {{ $markSheet['batch'] ?? '—' }}
@@ -174,6 +199,21 @@
                     </span>
                 @endforeach
             </div>
+            @if (! $editing)
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                        type="search"
+                        x-model="q"
+                        placeholder="Search student or roll no…"
+                        class="fi-input w-full rounded-lg border-gray-300 py-1.5 text-xs sm:w-64 dark:border-white/10 dark:bg-white/5"
+                    />
+                    <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-white/10">
+                        <button type="button" @click="statusFilter = 'all'" :class="statusFilter === 'all' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-300'" class="rounded-md px-2.5 py-1 text-xs font-medium">All ({{ $totalStudents }})</button>
+                        <button type="button" @click="statusFilter = 'appeared'" :class="statusFilter === 'appeared' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-300'" class="rounded-md px-2.5 py-1 text-xs font-medium">Appeared ({{ $appearedStudents }})</button>
+                        <button type="button" @click="statusFilter = 'absent'" :class="statusFilter === 'absent' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-300'" class="rounded-md px-2.5 py-1 text-xs font-medium">Absent ({{ $totalStudents - $appearedStudents }})</button>
+                    </div>
+                </div>
+            @endif
         @endif
     </div>
 
@@ -263,11 +303,11 @@
         @endforeach
     </div>
 
-    <div class="hidden overflow-x-auto rounded-xl bg-white ring-1 ring-gray-200 lg:block dark:bg-gray-900 dark:ring-white/10">
+    <div class="hidden max-h-[65vh] overflow-auto rounded-xl bg-white ring-1 ring-gray-200 lg:block dark:bg-gray-900 dark:ring-white/10">
         <table class="w-full min-w-[32rem] text-left text-sm">
-            <thead class="bg-gray-50 text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/5 dark:text-gray-400">
+            <thead class="sticky top-0 z-20 bg-gray-50 text-[10px] font-semibold uppercase tracking-wide text-gray-500 shadow-sm dark:bg-gray-800 dark:text-gray-400">
                 <tr>
-                    <th class="sticky left-0 z-10 bg-gray-50 px-4 py-2.5 dark:bg-gray-900">Roll No.</th>
+                    <th class="sticky left-0 z-30 bg-gray-50 px-4 py-2.5 dark:bg-gray-800">Roll No.</th>
                     <th class="px-4 py-2.5">Student</th>
                     @foreach ($sheetSubjects as $subject)
                         <th class="px-4 py-2.5 text-center">{{ $subject }}</th>
@@ -283,7 +323,20 @@
             <tbody class="divide-y divide-gray-100 dark:divide-white/10">
                 @foreach ($sheetRows as $row)
                     @continue(! is_array($row))
-                    <tr class="group bg-white hover:bg-gray-50 dark:bg-gray-900 dark:hover:bg-white/5">
+                    @php
+                        $rowHasMarks = false;
+                        foreach ($sheetSubjects as $sub) {
+                            if (\App\Support\StudentExamMarksMatrix::sheetCell($row, (string) $sub)['marks'] !== null) {
+                                $rowHasMarks = true;
+                                break;
+                            }
+                        }
+                        $searchBlob = strtolower(trim(($row['roll_number'] ?? '').' '.($row['student_name'] ?? '')));
+                    @endphp
+                    <tr
+                        x-show="(q === '' || {{ \Illuminate\Support\Js::from($searchBlob) }}.includes(q.toLowerCase())) && (statusFilter === 'all' || (statusFilter === 'appeared' && {{ $rowHasMarks ? 'true' : 'false' }}) || (statusFilter === 'absent' && {{ $rowHasMarks ? 'false' : 'true' }}))"
+                        class="group bg-white hover:bg-gray-50 dark:bg-gray-900 dark:hover:bg-white/5"
+                    >
                         <td class="sticky left-0 z-10 bg-white px-4 py-2.5 font-mono text-xs text-gray-600 group-hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:group-hover:bg-white/5">
                             {{ $row['roll_number'] ?? '—' }}
                         </td>
@@ -371,23 +424,23 @@
     @endif
 
     @if (! empty($auditTrailEntries))
-        <div class="mt-6 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-            <div class="border-b border-gray-100 px-4 py-4 dark:border-white/10 sm:px-6">
-                <h3 class="text-base font-bold text-gray-950 dark:text-white">Result audit trail</h3>
-                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Publish, lock, import, and post-publish mark changes for this exam.</p>
-            </div>
-            <div class="divide-y divide-gray-100 dark:divide-white/10">
+        <details class="mt-4 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <summary class="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-bold text-gray-950 hover:bg-gray-50 dark:text-white dark:hover:bg-white/5 sm:px-6">
+                <span>Result audit trail ({{ count($auditTrailEntries) }})</span>
+                <span class="text-xs font-normal text-gray-500 dark:text-gray-400">Click to expand</span>
+            </summary>
+            <div class="max-h-72 divide-y divide-gray-100 overflow-y-auto border-t border-gray-100 dark:divide-white/10 dark:border-white/10">
                 @foreach ($auditTrailEntries as $entry)
-                    <div class="px-4 py-3 sm:px-6">
+                    <div class="px-4 py-2.5 sm:px-6">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <p class="text-sm font-semibold text-gray-950 dark:text-white">
+                            <p class="text-xs font-semibold text-gray-950 dark:text-white">
                                 {{ \App\Support\ResultAuditTrail::labelForAction($entry->action) }}
                             </p>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                            <p class="text-[11px] text-gray-500 dark:text-gray-400">
                                 {{ $entry->created_at?->format('d M Y H:i') ?? '—' }}
                             </p>
                         </div>
-                        <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                        <p class="mt-0.5 text-[11px] text-gray-600 dark:text-gray-400">
                             {{ $entry->user_name }}
                             @if (filled($entry->detail))
                                 · {{ $entry->detail }}
@@ -396,14 +449,7 @@
                     </div>
                 @endforeach
             </div>
-        </div>
+        </details>
     @endif
-
-    @include('filament.pages.partials.exam-marks-whatsapp-send', [
-        'canSendWhatsApp' => $canSendWhatsApp ?? false,
-        'defaultMarksTemplateName' => $defaultMarksTemplateName ?? null,
-        'examMarksAutomationsUrl' => $examMarksAutomationsUrl ?? null,
-        'whatsappTemplateOptions' => $whatsappTemplateOptions ?? [],
-        'whatsappTemplateInputId' => 'wa-template-review',
-    ])
+    </div>
 @endif
