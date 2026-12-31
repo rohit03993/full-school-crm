@@ -95,6 +95,45 @@ class CallQueuePage extends Page
 
     public bool $dayListPassed = false;
 
+    public string $mobileFilter = 'all';
+
+    public function setMobileFilter(string $filter): void
+    {
+        if (! in_array($filter, ['all', 'overdue', 'new'], true)) {
+            return;
+        }
+
+        $this->mobileFilter = $filter;
+        $this->dayListPassed = false;
+
+        $filtered = $this->filteredTodayList();
+        $first = $filtered[0] ?? null;
+
+        if ($first) {
+            $this->currentStudentId = (int) $first['id'];
+            $this->currentLead = $first;
+            $this->recentCalls = $this->recentCallsForCurrent();
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function filteredTodayList(): array
+    {
+        $list = $this->todayList();
+
+        if ($this->mobileFilter === 'overdue') {
+            return array_values(array_filter($list, fn (array $row): bool => ! empty($row['is_overdue'])));
+        }
+
+        if ($this->mobileFilter === 'new') {
+            return array_values(array_filter($list, fn (array $row): bool => ! empty($row['is_new_today'])));
+        }
+
+        return $list;
+    }
+
     public function mount(CallQueueService $queue): void
     {
         $this->refreshQueue($queue);
@@ -485,7 +524,9 @@ class CallQueuePage extends Page
                     'stats' => $this->stats,
                     'currentLead' => $this->currentLead,
                     'scheduledLeads' => collect($this->scheduledLeads),
-                    'todayList' => $this->todayList(),
+                    'todayList' => $this->filteredTodayList(),
+                    'allTodayCount' => count($this->todayList()),
+                    'mobileFilter' => $this->mobileFilter,
                     'recentCalls' => $this->recentCalls,
                     'dayListPassed' => $this->dayListPassed,
                     'showDayList' => $this->counsellorOnPhoneQueue(),

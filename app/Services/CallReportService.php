@@ -224,6 +224,8 @@ class CallReportService
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('COUNT(DISTINCT student_id) as unique_leads')
             ->selectRaw('COUNT(DISTINCT DATE(called_at)) as active_days')
+            ->selectRaw('MIN(called_at) as first_call_at')
+            ->selectRaw('MAX(called_at) as last_call_at')
             ->selectRaw('SUM(CASE WHEN call_status = ? THEN 1 ELSE 0 END) as connected', [CallStatus::Connected->value])
             ->selectRaw('SUM(CASE WHEN call_status = ? THEN (COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)) ELSE 0 END) as talk_seconds', [CallStatus::Connected->value])
             ->selectRaw('SUM(CASE WHEN call_status = ? AND (COALESCE(duration_minutes, 0) * 60 + COALESCE(duration_seconds, 0)) < 15 THEN 1 ELSE 0 END) as short_connected_calls', [CallStatus::Connected->value])
@@ -364,6 +366,27 @@ class CallReportService
                 ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_due')
                 ->pluck('student_followups_due', 'user_id');
 
+        $studentFollowupsUpcoming = $isLeadsOnly
+            ? collect()
+            : DB::table('students as s')
+                ->joinSub($latestCalls, 'latest', 'latest.student_id', '=', 's.id')
+                ->join('student_calls as sc', 'sc.id', '=', 'latest.last_call_id')
+                ->whereNull('s.deleted_at')
+                ->where('s.is_call_blocked', false)
+                ->whereNotNull('s.next_call_followup_at')
+                ->whereDate('s.next_call_followup_at', '>', $today)
+                ->whereDate('s.next_call_followup_at', '<=', $until7d)
+                ->when($onlyUserId, fn ($query) => $query->where('sc.user_id', $onlyUserId))
+                ->whereExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('enrollments')
+                        ->whereColumn('enrollments.student_id', 's.id')
+                        ->where('enrollments.is_active', true);
+                })
+                ->groupBy('sc.user_id')
+                ->selectRaw('sc.user_id as user_id, COUNT(DISTINCT s.id) as student_followups_upcoming')
+                ->pluck('student_followups_upcoming', 'user_id');
+
         $campusVisits = Visit::query()
             ->realCampusVisits()
             ->whereDate('visits.visit_date', '>=', $from->toDateString())
@@ -425,6 +448,13 @@ class CallReportService
             $speedMinutes = $speedToLeadMinutes[$userId] ?? null;
             $visitScheduled = (int) ($callRow->visit_scheduled ?? 0);
             $campusVisitCount = (int) ($campusVisits[$userId] ?? 0);
+            $firstCallAt = $callRow?->first_call_at ? Carbon::parse($callRow->first_call_at) : null;
+            $lastCallAt = $callRow?->last_call_at ? Carbon::parse($callRow->last_call_at) : null;
+            $activeWindowLabel = $firstCallAt && $lastCallAt
+                ? ($firstCallAt->equalTo($lastCallAt)
+                    ? $firstCallAt->format('h:i A')
+                    : $firstCallAt->format('h:i A').' – '.$lastCallAt->format('h:i A'))
+                : null;
 
             $rows[] = [
                 'user_id' => $userId,
@@ -434,6 +464,8 @@ class CallReportService
                 'followups_due' => (int) ($followupsDue[$userId] ?? 0),
                 'followups_upcoming' => (int) ($followupsUpcoming[$userId] ?? 0),
                 'student_followups_due' => (int) ($studentFollowupsDue[$userId] ?? 0),
+                'student_followups_upcoming' => (int) ($studentFollowupsUpcoming[$userId] ?? 0),
+                'active_window_label' => $activeWindowLabel,
                 'calls' => $callCount,
                 'unique_leads' => $uniqueLeads,
                 'active_days' => $activeDays,
@@ -756,7 +788,8 @@ class CallReportService
             'waiting' => 'Still to call',
             'followups_due' => 'Lead follow-ups (Due / Overdue)',
             'followups_upcoming' => 'Lead follow-ups (Next 7 days)',
-            'student_followups_due' => 'Student follow-ups',
+            'student_followups_due' => 'Student follow-ups (Due)',
+            'student_followups_upcoming' => 'Student follow-ups (Next 7 days)',
             'calls' => 'Calls',
             'connected' => 'Connected calls',
             'visit_scheduled' => 'Visits scheduled',
@@ -903,11 +936,17 @@ class CallReportService
             ->where('is_call_blocked', false)
             ->whereNull('deleted_at');
 
-        if ($metric === 'student_followups_due') {
+        if (in_array($metric, ['student_followups_due', 'student_followups_upcoming'], true)) {
             $students->whereHas('activeEnrollment')
                 ->whereNotNull('next_call_followup_at')
-                ->whereDate('next_call_followup_at', '<=', today())
                 ->whereHas('lastCall', fn (Builder $query) => $query->where('user_id', $userId));
+
+            if ($metric === 'student_followups_due') {
+                $students->whereDate('next_call_followup_at', '<=', today());
+            } else {
+                $students->whereDate('next_call_followup_at', '>', today())
+                    ->whereDate('next_call_followup_at', '<=', today()->addDays(7));
+            }
         } else {
             $students->where('status', '!=', StudentStatus::Enrolled)
                 ->whereDoesntHave('activeEnrollment')
@@ -964,7 +1003,7 @@ class CallReportService
 
                 $meta = match ($metric) {
                     'followups_due', 'student_followups_due' => $when ? 'Due '.$when : 'Due',
-                    'followups_upcoming' => $when ? 'Scheduled '.$when : 'Scheduled',
+                    'followups_upcoming', 'student_followups_upcoming' => $when ? 'Scheduled '.$when : 'Scheduled',
                     'waiting' => $student->total_calls === 0 ? 'Not called yet' : ($when ? 'Callback '.$when : 'Waiting'),
                     default => 'On this caller’s list',
                 };

@@ -263,15 +263,20 @@
                                         <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
                                     @endif
                                     @if (($caller['active_days'] ?? 0) > 0)
-                                        <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">{{ $caller['active_days'] }}d · {{ $caller['calls_per_day'] ?? 0 }}/day</p>
+                                        <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                                            {{ $caller['active_days'] }}d · {{ $caller['calls_per_day'] ?? 0 }}/day
+                                            @if (filled($caller['active_window_label'] ?? null))
+                                                · {{ $caller['active_window_label'] }}
+                                            @endif
+                                        </p>
                                     @endif
                                 </td>
                                 @foreach ([
-                                    'assigned' => ['value' => $caller['assigned'], 'class' => 'text-gray-950 dark:text-white', 'sub' => null],
-                                    'waiting' => ['value' => $caller['waiting'], 'class' => $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white', 'sub' => null],
-                                    'followups_due' => ['value' => $caller['followups_due'], 'class' => $caller['followups_due'] > 0 ? 'text-danger-600 dark:text-danger-400' : 'text-gray-950 dark:text-white', 'sub' => ($caller['followups_upcoming'] ?? 0) > 0 ? ($caller['followups_upcoming'].' next 7d') : null],
-                                    'student_followups_due' => ['value' => $caller['student_followups_due'], 'class' => $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white', 'sub' => null],
-                                    'calls' => ['value' => $caller['calls'], 'class' => 'text-gray-950 dark:text-white', 'sub' => ($caller['unique_leads'] ?? 0) > 0 ? ($caller['unique_leads'].' unique') : null],
+                                    'assigned' => ['value' => $caller['assigned'], 'class' => 'text-gray-950 dark:text-white', 'sub' => null, 'subMetric' => null],
+                                    'waiting' => ['value' => $caller['waiting'], 'class' => $caller['waiting'] > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-950 dark:text-white', 'sub' => null, 'subMetric' => null],
+                                    'followups_due' => ['value' => $caller['followups_due'], 'class' => $caller['followups_due'] > 0 ? 'text-danger-600 dark:text-danger-400' : 'text-gray-950 dark:text-white', 'sub' => ($caller['followups_upcoming'] ?? 0) > 0 ? ($caller['followups_upcoming'].' next 7d') : null, 'subMetric' => 'followups_upcoming'],
+                                    'student_followups_due' => ['value' => $caller['student_followups_due'], 'class' => $caller['student_followups_due'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-950 dark:text-white', 'sub' => ($caller['student_followups_upcoming'] ?? 0) > 0 ? ($caller['student_followups_upcoming'].' next 7d') : null, 'subMetric' => 'student_followups_upcoming'],
+                                    'calls' => ['value' => $caller['calls'], 'class' => 'text-gray-950 dark:text-white', 'sub' => ($caller['unique_leads'] ?? 0) > 0 ? ($caller['unique_leads'].' unique') : null, 'subMetric' => null],
                                 ] as $metric => $cell)
                                     <td class="px-3.5 py-3 text-right">
                                         <button
@@ -286,10 +291,10 @@
                                             ])
                                         >{{ number_format($cell['value']) }}</button>
                                         @if (filled($cell['sub']))
-                                            @if ($metric === 'followups_due' && ($caller['followups_upcoming'] ?? 0) > 0)
+                                            @if (filled($cell['subMetric']))
                                                 <button
                                                     type="button"
-                                                    wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, 'followups_upcoming')"
+                                                    wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, '{{ $cell['subMetric'] }}')"
                                                     class="mt-0.5 block w-full text-right text-[11px] font-medium tabular-nums text-sky-700 hover:underline dark:text-sky-400"
                                                 >{{ $cell['sub'] }}</button>
                                             @else

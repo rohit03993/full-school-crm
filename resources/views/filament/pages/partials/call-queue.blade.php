@@ -52,19 +52,31 @@
                 </div>
             </div>
 
-            <div class="flex items-center justify-between gap-3 px-1">
-                <p class="text-sm font-bold text-slate-800 dark:text-gray-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div class="flex items-center gap-1.5">
+                    @foreach ([
+                        'all' => 'All ('.($allTodayCount ?? $phoneTotal).')',
+                        'overdue' => 'Overdue ('.($stats['overdue_count'] ?? 0).')',
+                        'new' => 'New',
+                    ] as $fKey => $fLabel)
+                        <button
+                            type="button"
+                            wire:click="setMobileFilter('{{ $fKey }}')"
+                            @class([
+                                'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
+                                'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950' => ($mobileFilter ?? 'all') === $fKey,
+                                'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-gray-900 dark:text-slate-300 dark:ring-white/10' => ($mobileFilter ?? 'all') !== $fKey,
+                            ])
+                        >
+                            {{ $fLabel }}
+                        </button>
+                    @endforeach
+                </div>
+                <p class="text-xs font-bold text-slate-700 dark:text-gray-200">
                     @if ($phoneTotal > 0 && ! ($dayListPassed ?? false))
-                        Lead {{ $phonePlace }} of {{ $phoneTotal }}
-                    @else
-                        Today
+                        {{ $phonePlace }} / {{ $phoneTotal }}
                     @endif
                 </p>
-                @if (($stats['scheduled_count'] ?? 0) > 0)
-                    <p class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 shadow-2xs dark:bg-gray-900 dark:text-gray-300">
-                        {{ $stats['scheduled_count'] }} scheduled later
-                    </p>
-                @endif
             </div>
 
             @if ($phoneTotal === 0)
@@ -147,6 +159,11 @@
                                     Last call @if (filled($phoneLead['last_call_at'] ?? null)) · {{ $phoneLead['last_call_at'] }} @endif
                                 </p>
                                 <p class="mt-0.5 line-clamp-2 text-xs font-medium text-slate-700 dark:text-slate-200">{{ $phoneLead['last_call_notes'] }}</p>
+                            </div>
+                        @elseif (filled($phoneLead['enquiry_summary'] ?? null) || filled($phoneLead['follow_up_reason'] ?? null))
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/5">
+                                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Enquiry details</p>
+                                <p class="mt-0.5 line-clamp-2 text-xs font-medium text-slate-700 dark:text-slate-200">{{ $phoneLead['follow_up_reason'] ?? $phoneLead['enquiry_summary'] }}</p>
                             </div>
                         @endif
 
@@ -251,6 +268,29 @@
                         </div>
                     @endif
                 </div>
+
+                @if ($phoneTotal > 1)
+                    <details class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-gray-900 dark:ring-white/10">
+                        <summary class="cursor-pointer list-none bg-slate-50 px-4 py-3 text-xs font-bold uppercase tracking-wide text-slate-600 dark:bg-white/5 dark:text-slate-300">
+                            Jump to another lead ({{ $phoneTotal - 1 }} waiting) ▾
+                        </summary>
+                        <div class="max-h-60 divide-y divide-gray-100 overflow-y-auto dark:divide-white/10">
+                            @foreach (collect($todayList ?? [])->where('id', '!=', $phoneLead['id'])->take(15) as $jumpLead)
+                                <button
+                                    type="button"
+                                    wire:click="selectQueueLead({{ (int) $jumpLead['id'] }})"
+                                    class="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-white/5"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="truncate text-sm font-semibold text-gray-900 dark:text-white">{{ $jumpLead['name'] }}</p>
+                                        <p class="truncate text-[11px] text-gray-500">{{ $jumpLead['course'] }} · {{ $jumpLead['follow_up_queue_label'] ?? $jumpLead['status_label'] }}</p>
+                                    </div>
+                                    <span class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Call</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </details>
+                @endif
 
                 {{-- Sticky Thumb-Zone Action Bar (Mobile) --}}
                 <div class="fixed inset-x-0 bottom-16 z-30 border-t border-slate-200/90 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md lg:hidden dark:border-white/10 dark:bg-gray-900/95">
