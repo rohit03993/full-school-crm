@@ -415,9 +415,16 @@ class ExamTestGroupMatrix
             })
             ->all();
 
+        $batchLabel = $sessions
+            ->map(fn (ActivitySession $session): ?string => $session->batch?->name)
+            ->filter()
+            ->unique()
+            ->values()
+            ->implode(', ');
+
         return [
             'test_label' => StudentExamMarksMatrix::testLabelForSession($first),
-            'batch' => $first->batch?->name,
+            'batch' => $batchLabel !== '' ? $batchLabel : $first->batch?->name,
             'batch_id' => $first->batch_id,
             'activity_type_id' => $first->activity_type_id,
             'date' => $first->session_date?->toDateString(),
