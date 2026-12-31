@@ -286,7 +286,15 @@
                                             ])
                                         >{{ number_format($cell['value']) }}</button>
                                         @if (filled($cell['sub']))
-                                            <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{{ $cell['sub'] }}</p>
+                                            @if ($metric === 'followups_due' && ($caller['followups_upcoming'] ?? 0) > 0)
+                                                <button
+                                                    type="button"
+                                                    wire:click="openCallerDetail({{ (int) $caller['user_id'] }}, 'followups_upcoming')"
+                                                    class="mt-0.5 block w-full text-right text-[11px] font-medium tabular-nums text-sky-700 hover:underline dark:text-sky-400"
+                                                >{{ $cell['sub'] }}</button>
+                                            @else
+                                                <p class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{{ $cell['sub'] }}</p>
+                                            @endif
                                         @endif
                                     </td>
                                 @endforeach

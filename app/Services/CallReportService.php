@@ -754,7 +754,8 @@ class CallReportService
         $labels = [
             'assigned' => 'Assigned leads',
             'waiting' => 'Still to call',
-            'followups_due' => 'Lead follow-ups',
+            'followups_due' => 'Lead follow-ups (Due / Overdue)',
+            'followups_upcoming' => 'Lead follow-ups (Next 7 days)',
             'student_followups_due' => 'Student follow-ups',
             'calls' => 'Calls',
             'connected' => 'Connected calls',
@@ -916,6 +917,10 @@ class CallReportService
             if ($metric === 'followups_due') {
                 $students->whereNotNull('next_call_followup_at')
                     ->whereDate('next_call_followup_at', '<=', today());
+            } elseif ($metric === 'followups_upcoming') {
+                $students->whereNotNull('next_call_followup_at')
+                    ->whereDate('next_call_followup_at', '>', today())
+                    ->whereDate('next_call_followup_at', '<=', today()->addDays(7));
             } elseif ($metric === 'waiting') {
                 $now = now();
                 $today = today()->toDateString();
@@ -953,6 +958,7 @@ class CallReportService
 
                 $meta = match ($metric) {
                     'followups_due', 'student_followups_due' => $when ? 'Due '.$when : 'Due',
+                    'followups_upcoming' => $when ? 'Scheduled '.$when : 'Scheduled',
                     'waiting' => $student->total_calls === 0 ? 'Not called yet' : ($when ? 'Callback '.$when : 'Waiting'),
                     default => 'On this caller’s list',
                 };
