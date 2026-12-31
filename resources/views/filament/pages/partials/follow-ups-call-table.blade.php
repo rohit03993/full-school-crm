@@ -94,12 +94,22 @@
                                 @endif
                             </td>
                             <td class="crm-responsive-table__actions whitespace-nowrap px-4 py-3 text-right" data-label="">
-                                <a
-                                    href="{{ StudentProfilePage::getUrl(['record' => $student->id]) }}"
-                                    class="inline-flex items-center rounded-lg bg-primary-50 px-2.5 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-primary-200 hover:bg-primary-100 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-500/30"
-                                >
-                                    Open profile
-                                </a>
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    @if (\App\Support\CrmAccess::canViewStudentMobile(auth()->user()) && filled($student->dialableMobile()))
+                                        <a
+                                            href="tel:+91{{ substr($student->dialableMobile(), -10) }}"
+                                            class="inline-flex items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                                        >
+                                            Call
+                                        </a>
+                                    @endif
+                                    <a
+                                        href="{{ StudentProfilePage::getUrl(['record' => $student->id]) }}"
+                                        class="inline-flex items-center rounded-lg bg-primary-50 px-2.5 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-primary-200 hover:bg-primary-100 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-500/30"
+                                    >
+                                        Open profile
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

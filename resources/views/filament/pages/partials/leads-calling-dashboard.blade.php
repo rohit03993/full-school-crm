@@ -7,7 +7,7 @@
 <div class="w-full space-y-4 pb-24 lg:pb-8">
     {{-- Date Range Filter Bar --}}
     <div class="flex flex-col gap-3 rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200/80 sm:flex-row sm:items-center sm:justify-between dark:bg-gray-900 dark:ring-white/10">
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             @foreach ([
                 'today' => 'Today',
                 'yesterday' => 'Yesterday',
@@ -21,7 +21,7 @@
                     type="button"
                     wire:click="setDatePreset('{{ $presetKey }}')"
                     @class([
-                        'rounded-full px-3 py-1.5 text-xs font-semibold transition',
+                        'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition',
                         'bg-amber-500 text-white shadow-2xs' => $datePreset === $presetKey,
                         'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10' => $datePreset !== $presetKey,
                     ])

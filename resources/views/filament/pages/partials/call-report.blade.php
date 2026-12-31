@@ -363,9 +363,15 @@
                         @else
                             <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $caller['name'] }}</p>
                         @endif
-                        <div class="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold">
+                        @if (($caller['active_days'] ?? 0) > 0)
+                            <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">{{ $caller['active_days'] }}d active · {{ $caller['calls_per_day'] ?? 0 }} calls/day</p>
+                        @endif
+                        <div class="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
                             <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-indigo-700">Talk: {{ $caller['talk_time_label'] ?? '0m' }} (avg {{ $caller['avg_talk_label'] ?? '—' }})</span>
-                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">Speed to lead: {{ $caller['speed_to_lead_label'] ?? '—' }}</span>
+                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">Speed: {{ $caller['speed_to_lead_label'] ?? '—' }}</span>
+                            @if (($caller['short_connected_calls'] ?? 0) >= 3)
+                                <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{{ $caller['short_connected_calls'] }} short ({{ $caller['very_short_pct'] ?? 0 }}%)</span>
+                            @endif
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             @foreach ([
@@ -386,8 +392,13 @@
                                     <dt class="text-gray-500">{{ $label }}</dt>
                                     <dd>
                                         <button type="button" wire:click.stop="openCallerDetail({{ (int) $caller['user_id'] }}, '{{ $metric }}')" class="font-semibold text-gray-950 dark:text-white">
-                                            {{ number_format($caller[$metric] ?? 0) }}@if ($metric === 'connected') · {{ (int) $caller['connected_rate'] }}%@endif
+                                            {{ number_format($caller[$metric] ?? 0) }}@if ($metric === 'connected') · {{ (int) $caller['connected_rate'] }}%@elseif ($metric === 'calls' && ($caller['unique_leads'] ?? 0) > 0) ({{ $caller['unique_leads'] }} uniq)@endif
                                         </button>
+                                        @if ($metric === 'followups_due' && ($caller['followups_upcoming'] ?? 0) > 0)
+                                            <button type="button" wire:click.stop="openCallerDetail({{ (int) $caller['user_id'] }}, 'followups_upcoming')" class="ml-1 text-[11px] font-medium text-sky-700 hover:underline">
+                                                +{{ $caller['followups_upcoming'] }} 7d
+                                            </button>
+                                        @endif
                                     </dd>
                                 </div>
                             @endforeach

@@ -32,18 +32,39 @@
                 default => 'bg-gray-100 text-gray-700',
             };
         @endphp
-        <div class="space-y-3 rounded-3xl bg-slate-100 p-3 lg:hidden dark:bg-white/5">
+        <div class="space-y-3 rounded-3xl bg-slate-100 p-3 pb-24 lg:hidden dark:bg-white/5">
+            {{-- Mobile 3-Tile KPI Strip --}}
+            <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-2xl bg-white px-3 py-2.5 shadow-2xs ring-1 ring-slate-200/80 dark:bg-gray-900 dark:ring-white/10">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Left</p>
+                    <p class="mt-0.5 text-lg font-extrabold tabular-nums text-slate-950 dark:text-white">{{ $stats['queue_count'] ?? 0 }}</p>
+                    <p class="text-[10px] font-semibold {{ ($stats['overdue_count'] ?? 0) > 0 ? 'text-rose-600' : 'text-slate-500' }}">{{ $stats['overdue_count'] ?? 0 }} overdue</p>
+                </div>
+                <div class="rounded-2xl bg-white px-3 py-2.5 shadow-2xs ring-1 ring-slate-200/80 dark:bg-gray-900 dark:ring-white/10">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Calls</p>
+                    <p class="mt-0.5 text-lg font-extrabold tabular-nums text-sky-700 dark:text-sky-400">{{ $stats['calls_today'] ?? 0 }}</p>
+                    <p class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{{ $stats['unique_today'] ?? 0 }} unique</p>
+                </div>
+                <div class="rounded-2xl bg-white px-3 py-2.5 shadow-2xs ring-1 ring-slate-200/80 dark:bg-gray-900 dark:ring-white/10">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Pickup</p>
+                    <p class="mt-0.5 text-lg font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">{{ $stats['connect_rate_today'] ?? 0 }}%</p>
+                    <p class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{{ $stats['talk_time_today'] ?? '0s' }} talk</p>
+                </div>
+            </div>
+
             <div class="flex items-center justify-between gap-3 px-1">
                 <p class="text-sm font-bold text-slate-800 dark:text-gray-100">
                     @if ($phoneTotal > 0 && ! ($dayListPassed ?? false))
-                        {{ $phonePlace }} of {{ $phoneTotal }}
+                        Lead {{ $phonePlace }} of {{ $phoneTotal }}
                     @else
                         Today
                     @endif
                 </p>
-                <p class="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-sm dark:bg-gray-900 dark:text-gray-300">
-                    {{ $stats['queue_count'] ?? 0 }} left · {{ $stats['calls_today'] ?? 0 }} calls ({{ $stats['unique_today'] ?? 0 }} unique · {{ $stats['connect_rate_today'] ?? 0 }}% pickup)
-                </p>
+                @if (($stats['scheduled_count'] ?? 0) > 0)
+                    <p class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 shadow-2xs dark:bg-gray-900 dark:text-gray-300">
+                        {{ $stats['scheduled_count'] }} scheduled later
+                    </p>
+                @endif
             </div>
 
             @if ($phoneTotal === 0)
@@ -117,6 +138,15 @@
                             <div class="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-500/30 dark:bg-amber-500/10">
                                 <p class="text-[11px] font-bold uppercase tracking-wide text-amber-700">Note for this call</p>
                                 <p class="mt-1 text-sm font-medium text-amber-950 dark:text-amber-100">{{ $phoneLead['calling_handoff_note'] }}</p>
+                            </div>
+                        @endif
+
+                        @if (filled($phoneLead['last_call_notes'] ?? null))
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/5">
+                                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    Last call @if (filled($phoneLead['last_call_at'] ?? null)) · {{ $phoneLead['last_call_at'] }} @endif
+                                </p>
+                                <p class="mt-0.5 line-clamp-2 text-xs font-medium text-slate-700 dark:text-slate-200">{{ $phoneLead['last_call_notes'] }}</p>
                             </div>
                         @endif
 
@@ -220,6 +250,45 @@
                             @endforeach
                         </div>
                     @endif
+                </div>
+
+                {{-- Sticky Thumb-Zone Action Bar (Mobile) --}}
+                <div class="fixed inset-x-0 bottom-16 z-30 border-t border-slate-200/90 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md lg:hidden dark:border-white/10 dark:bg-gray-900/95">
+                    <div class="mx-auto flex max-w-lg items-center gap-2">
+                        @if ($canDirectDial)
+                            <button
+                                type="button"
+                                onclick="sessionStorage.setItem('crmCallStartedFor', '{{ $phoneId }}'); window.dispatchEvent(new CustomEvent('crm-call-started', { detail: '{{ $phoneId }}' })); window.CrmPendingCall.start({{ $phoneLead['id'] }}, @js($phoneLead['name']), @js($phoneLead['mobile_display']), @js('tel:+91'.substr($phoneLead['mobile_raw'], -10)), {{ (int) ($phoneLead['not_connected_attempts_count'] ?? 0) }})"
+                                class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white shadow-2xs active:scale-[0.98]"
+                            >
+                                Call
+                            </button>
+                        @elseif ($canSecureDial)
+                            <button
+                                type="button"
+                                wire:click="initiateSecureDial({{ $phoneId }})"
+                                wire:loading.attr="disabled"
+                                class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white shadow-2xs active:scale-[0.98]"
+                            >
+                                Call
+                            </button>
+                        @endif
+                        <button
+                            type="button"
+                            wire:click="openLogCallModal"
+                            class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-sky-600 px-3 text-sm font-bold text-white shadow-2xs active:scale-[0.98]"
+                        >
+                            Log result
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="skipToNextDayLead"
+                            onclick="sessionStorage.removeItem('crmCallStartedFor')"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 text-sm font-bold text-white active:scale-[0.98] dark:bg-slate-700"
+                        >
+                            Skip
+                        </button>
+                    </div>
                 </div>
             @endif
         </div>
