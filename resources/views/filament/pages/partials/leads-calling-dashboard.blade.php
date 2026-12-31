@@ -30,9 +30,9 @@
             @endforeach
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
             @if (! empty($importOptions))
-                <select wire:model.live="importId" class="fi-crm-input min-h-9 max-w-[210px] rounded-lg text-xs" aria-label="Filter by import batch">
+                <select wire:model.live="importId" class="fi-crm-input min-h-9 max-w-[220px] rounded-xl text-xs font-medium" aria-label="Filter by import batch">
                     <option value="">All batches / sources</option>
                     @foreach ($importOptions as $impId => $impName)
                         <option value="{{ $impId }}">{{ \Illuminate\Support\Str::limit($impName, 28) }}</option>
@@ -40,11 +40,11 @@
                 </select>
             @endif
             @if ($datePreset === 'custom')
-                <input type="date" wire:model.live="customFrom" class="fi-crm-input min-h-9 rounded-lg text-xs" aria-label="From date" />
+                <input type="date" wire:model.live="customFrom" class="fi-crm-input min-h-9 rounded-xl text-xs" aria-label="From date" />
                 <span class="text-xs text-slate-400">to</span>
-                <input type="date" wire:model.live="customTo" class="fi-crm-input min-h-9 rounded-lg text-xs" aria-label="To date" />
+                <input type="date" wire:model.live="customTo" class="fi-crm-input min-h-9 rounded-xl text-xs" aria-label="To date" />
             @else
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Showing: {{ $rangeLabel }}</span>
+                <span class="inline-flex items-center rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:bg-white/5 dark:text-slate-300">{{ $rangeLabel }}</span>
             @endif
         </div>
     </div>
@@ -75,8 +75,8 @@
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-white/10">
         @foreach ([
             ['key' => 'overview', 'label' => 'Funnel & Channel ROI', 'badge' => null, 'badgeClass' => ''],
-            ['key' => 'visits_booked', 'label' => 'Visits Booked', 'badge' => $visitBookedTotal, 'badgeClass' => 'bg-amber-100 text-amber-800'],
-            ['key' => 'converted', 'label' => 'Converted Students', 'badge' => $convertedTotal, 'badgeClass' => 'bg-emerald-100 text-emerald-800'],
+            ['key' => 'visits_booked', 'label' => 'All Live Visits Booked', 'badge' => $visitBookedTotal, 'badgeClass' => 'bg-amber-100 text-amber-800'],
+            ['key' => 'converted', 'label' => 'Enrolled in Period', 'badge' => $convertedTotal, 'badgeClass' => 'bg-emerald-100 text-emerald-800'],
             ['key' => 'sla_risk', 'label' => 'SLA Risk & Reclaim', 'badge' => $slaStuckTotal, 'badgeClass' => $slaStuckTotal > 0 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600'],
         ] as $tab)
             <button
@@ -103,25 +103,39 @@
         {{-- Conversion Funnel Strip --}}
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             @foreach ([
-                ['label' => 'Total Leads', 'value' => $funnel['total_leads'], 'sub' => number_format($funnel['unassigned']).' unassigned', 'accent' => 'border-t-slate-500', 'tone' => 'text-slate-950 dark:text-white', 'click' => null],
-                ['label' => 'Contacted', 'value' => $funnel['contacted'], 'sub' => $funnel['contacted_pct'].'% dialed', 'accent' => 'border-t-sky-500', 'tone' => 'text-sky-700 dark:text-sky-400', 'click' => null],
-                ['label' => 'Connected', 'value' => $funnel['connected'], 'sub' => $funnel['connect_rate_pct'].'% pickup rate', 'accent' => 'border-t-indigo-500', 'tone' => 'text-indigo-700 dark:text-indigo-400', 'click' => null],
-                ['label' => 'Visits Booked', 'value' => $funnel['visit_booked'], 'sub' => 'View list →', 'accent' => 'border-t-amber-500', 'tone' => 'text-amber-700 dark:text-amber-400', 'click' => 'visits_booked'],
-                ['label' => 'Campus Visited', 'value' => $funnel['campus_visited'], 'sub' => $funnel['visit_showup_pct'].'% show-up', 'accent' => 'border-t-purple-500', 'tone' => 'text-purple-700 dark:text-purple-400', 'click' => null],
-                ['label' => 'Converted', 'value' => $funnel['converted'], 'sub' => $funnel['conversion_pct'].'% conv · View →', 'accent' => 'border-t-emerald-500', 'tone' => 'text-emerald-700 dark:text-emerald-400', 'click' => 'converted'],
+                ['label' => 'Total Leads', 'value' => $funnel['total_leads'], 'sub' => number_format($funnel['unassigned']).' unassigned →', 'accent' => 'border-t-slate-500', 'tone' => 'text-slate-950 dark:text-white', 'click' => null, 'href' => $allLeadsUrl ? $allLeadsUrl.'?activeTab=unassigned' : null],
+                ['label' => 'Contacted', 'value' => $funnel['contacted'], 'sub' => $funnel['contacted_pct'].'% dialed', 'accent' => 'border-t-sky-500', 'tone' => 'text-sky-700 dark:text-sky-400', 'click' => null, 'href' => null],
+                ['label' => 'Connected', 'value' => $funnel['connected'], 'sub' => $funnel['connect_rate_pct'].'% pickup rate', 'accent' => 'border-t-indigo-500', 'tone' => 'text-indigo-700 dark:text-indigo-400', 'click' => null, 'href' => null],
+                ['label' => 'Visits Booked', 'value' => $funnel['visit_booked'], 'sub' => 'Cohort · View all →', 'accent' => 'border-t-amber-500', 'tone' => 'text-amber-700 dark:text-amber-400', 'click' => 'visits_booked', 'href' => null],
+                ['label' => 'Campus Visited', 'value' => $funnel['campus_visited'], 'sub' => $funnel['visit_showup_pct'].'% show-up', 'accent' => 'border-t-purple-500', 'tone' => 'text-purple-700 dark:text-purple-400', 'click' => null, 'href' => null],
+                ['label' => 'Converted', 'value' => $funnel['converted'], 'sub' => $funnel['conversion_pct'].'% of cohort · View →', 'accent' => 'border-t-emerald-500', 'tone' => 'text-emerald-700 dark:text-emerald-400', 'click' => 'converted', 'href' => null],
             ] as $card)
-                <div
-                    @if ($card['click']) wire:click="setActiveSection('{{ $card['click'] }}')" role="button" tabindex="0" @endif
-                    @class([
-                        'rounded-2xl border-t-2 bg-white px-4 py-3.5 shadow-sm ring-1 ring-slate-200/70 dark:bg-gray-900 dark:ring-white/10',
-                        $card['accent'],
-                        'cursor-pointer transition hover:ring-amber-400' => $card['click'] !== null,
-                    ])
-                >
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $card['label'] }}</p>
-                    <p class="mt-1.5 text-2xl font-extrabold tabular-nums {{ $card['tone'] }}">{{ number_format($card['value']) }}</p>
-                    <p class="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{{ $card['sub'] }}</p>
-                </div>
+                @if ($card['href'])
+                    <a
+                        href="{{ $card['href'] }}"
+                        @class([
+                            'block rounded-2xl border-t-2 bg-white px-4 py-3.5 shadow-sm ring-1 ring-slate-200/70 transition hover:ring-amber-400 dark:bg-gray-900 dark:ring-white/10',
+                            $card['accent'],
+                        ])
+                    >
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $card['label'] }}</p>
+                        <p class="mt-1.5 text-2xl font-extrabold tabular-nums {{ $card['tone'] }}">{{ number_format($card['value']) }}</p>
+                        <p class="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">{{ $card['sub'] }}</p>
+                    </a>
+                @else
+                    <div
+                        @if ($card['click']) wire:click="setActiveSection('{{ $card['click'] }}')" role="button" tabindex="0" @endif
+                        @class([
+                            'rounded-2xl border-t-2 bg-white px-4 py-3.5 shadow-sm ring-1 ring-slate-200/70 dark:bg-gray-900 dark:ring-white/10',
+                            $card['accent'],
+                            'cursor-pointer transition hover:ring-amber-400' => $card['click'] !== null,
+                        ])
+                    >
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $card['label'] }}</p>
+                        <p class="mt-1.5 text-2xl font-extrabold tabular-nums {{ $card['tone'] }}">{{ number_format($card['value']) }}</p>
+                        <p class="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{{ $card['sub'] }}</p>
+                    </div>
+                @endif
             @endforeach
         </div>
 
@@ -145,9 +159,9 @@
         {{-- Pipeline Snapshot Pills --}}
         <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 px-4 py-2.5 text-xs text-slate-700 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:text-slate-300 dark:ring-white/10">
             <span class="font-bold text-slate-900 dark:text-white">Pipeline snapshot:</span>
-            <span class="rounded-full bg-white px-2.5 py-0.5 font-semibold ring-1 ring-slate-200 dark:bg-gray-900 dark:ring-white/10">Not called: <strong>{{ number_format($funnel['not_called']) }}</strong></span>
-            <span class="rounded-full bg-sky-50 px-2.5 py-0.5 font-semibold text-sky-800 ring-1 ring-sky-200">Active nurture (Interested / Follow-up / Ready): <strong>{{ number_format($funnel['in_progress']) }}</strong></span>
-            <span class="rounded-full bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-800 ring-1 ring-rose-200">Closed / Lost: <strong>{{ number_format($funnel['closed_lost']) }}</strong></span>
+            <a href="{{ $allLeadsUrl ? $allLeadsUrl.'?activeTab=open' : '#' }}" class="rounded-full bg-white px-2.5 py-0.5 font-semibold ring-1 ring-slate-200 transition hover:ring-amber-400 dark:bg-gray-900 dark:ring-white/10">Not called: <strong>{{ number_format($funnel['not_called']) }}</strong> →</a>
+            <a href="{{ $allLeadsUrl ? $allLeadsUrl.'?activeTab=open' : '#' }}" class="rounded-full bg-sky-50 px-2.5 py-0.5 font-semibold text-sky-800 ring-1 ring-sky-200 transition hover:ring-sky-400">Active nurture (Interested / Follow-up / Ready): <strong>{{ number_format($funnel['in_progress']) }}</strong> →</a>
+            <a href="{{ $allLeadsUrl ? $allLeadsUrl.'?activeTab=closed_lost' : '#' }}" class="rounded-full bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-800 ring-1 ring-rose-200 transition hover:ring-rose-400">Closed / Lost: <strong>{{ number_format($funnel['closed_lost']) }}</strong> →</a>
         </div>
 
         {{-- Marketing Channel / Source ROI Table --}}

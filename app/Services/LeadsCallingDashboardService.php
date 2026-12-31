@@ -212,13 +212,13 @@ class LeadsCallingDashboardService
      *     closed_lost: int
      * }>
      */
-    public function sourceBreakdown(?Carbon $from, ?Carbon $to): array
+    public function sourceBreakdown(?Carbon $from, ?Carbon $to, ?int $importId = null): array
     {
         return Cache::remember(
-            $this->cacheKey('source_breakdown', $from, $to),
+            $this->cacheKey('source_breakdown', $from, $to, 'import.'.($importId ?? 'all')),
             self::CACHE_SECONDS,
-            function () use ($from, $to): array {
-                $base = $this->cohortQuery($from, $to);
+            function () use ($from, $to, $importId): array {
+                $base = $this->cohortQuery($from, $to, null, $importId);
 
                 $groupCounts = static fn (Builder $query): array => $query
                     ->select('lead_source')

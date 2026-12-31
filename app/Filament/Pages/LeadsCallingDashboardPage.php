@@ -195,7 +195,7 @@ class LeadsCallingDashboardPage extends Page
                     );
 
                     $sources = $this->activeSection === 'overview'
-                        ? $service->sourceBreakdown($from, $to)
+                        ? $service->sourceBreakdown($from, $to, $this->importId)
                         : [];
 
                     $teamBoard = [];
