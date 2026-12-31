@@ -180,7 +180,7 @@ class LeadsCallingDashboardPage extends Page
                     $importOptions = LeadImport::query()
                         ->latest()
                         ->limit(50)
-                        ->pluck('filename', 'id')
+                        ->pluck('original_filename', 'id')
                         ->all();
                     $sla = $service->slaSummary();
                     $visitBooked = $service->visitBookedLeads(
