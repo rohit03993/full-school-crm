@@ -368,6 +368,10 @@ class ExamTestGroupService
         $blocked = [];
 
         foreach ($campaigns as $campaign) {
+            if ((int) $campaign->campaignVariable('only_student_id') > 0) {
+                continue;
+            }
+
             $testKey = trim((string) $campaign->campaignVariable('test_key'));
 
             if ($testKey !== '' && in_array($testKey, $groupKeys, true)) {
